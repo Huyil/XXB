@@ -34,6 +34,9 @@ publish/
 !/assets/local/haiyang/
 /assets/local/haiyang/*
 !/assets/local/haiyang/*.onnx
+!/assets/local/keng/
+/assets/local/keng/*
+!/assets/local/keng/*.onnx
 !/assets/local/ocr/
 /assets/local/ocr/*
 !/assets/local/ocr/ch_PP-OCRv6_det.onnx

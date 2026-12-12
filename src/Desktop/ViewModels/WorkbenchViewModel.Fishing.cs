@@ -177,6 +177,19 @@ internal sealed partial class WorkbenchViewModel
         }
     }
 
+    public string[] KengModels => Models(YoloModelKind.Keng);
+    public string? KengModel
+    {
+        get => YoloModelCatalog.Resolve(YoloModelKind.Keng,
+            session.GetInference(InferenceTask.Keng).Model, KengModels);
+        set
+        {
+            if (!string.IsNullOrEmpty(value))
+                session.SetInference(InferenceTask.Keng,
+                    session.GetInference(InferenceTask.Keng) with { Model = value });
+        }
+    }
+
     private string[] Models(YoloModelKind kind)
     {
         if (!modelChoices.TryGetValue(kind, out var names))
@@ -245,6 +258,9 @@ internal sealed partial class WorkbenchViewModel
             case YoloModelKind.Coastline:
                 CoastlineModel = model;
                 break;
+            case YoloModelKind.Keng:
+                KengModel = model;
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
@@ -262,6 +278,7 @@ internal sealed partial class WorkbenchViewModel
             YoloModelKind.Fish => (nameof(DetectionModels), nameof(DetectionModel)),
             YoloModelKind.WhiteLine => (nameof(LineModels), nameof(LineModel)),
             YoloModelKind.Coastline => (nameof(CoastlineModels), nameof(CoastlineModel)),
+            YoloModelKind.Keng => (nameof(KengModels), nameof(KengModel)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         PropertyChanged?.Invoke(this, new(choices));
@@ -367,6 +384,9 @@ internal sealed partial class WorkbenchViewModel
             { SliderId = "LineThreshold", InputId = "LineValue" };
         FishConfidence = new("鱼（id0）", 5, 95, _ => DetectionThreshold, () => DetectionThreshold, value => DetectionThreshold = value, "%")
             { SliderId = "DetectionThreshold", InputId = "DetectionValue" };
+        PitConfidenceField = new("坑（id0）", 5, 95, _ => PitConfidence, () => PitConfidence,
+            value => PitConfidence = value, "%")
+            { SliderId = "PitConfidenceThreshold", InputId = "PitConfidenceValue" };
         WhiteFilterFields = [.. WhiteLineFields.Skip(4).Take(4), WhiteLineFields[9]];
         CoastDetectionFields = CoastlineFields.Take(6).ToArray();
         DockMovementFields = CoastlineFields.Skip(6).Take(3).ToArray();

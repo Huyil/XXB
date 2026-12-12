@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using XXB.Core.Abstractions;
 using XXB.Core.Fishing;
@@ -27,7 +27,7 @@ internal sealed partial class WorkingSession
     private const int PreviousDefaultWhiteLineInnerRadius = 60;
     /// <summary>月卡搜索区域的旧默认值，仅用于把配置与内置模板迁到整幅宽度。</summary>
     private static readonly WindowRegion PreviousDefaultMonthCardRegion = new(1100, 580, 130, 120);
-    internal const int BuiltinPresetVersion = 15;
+    internal const int BuiltinPresetVersion = 16;
     private const string ReelOnlyTemplateName = "仅识别拉线（后台）";
     private const string DefaultFishingTemplateName = ReelOnlyTemplateName;
 
@@ -50,6 +50,7 @@ internal sealed partial class WorkingSession
             templates = MigrateBuiltinDockTimings(templates);
             templates = MigrateBuiltinWhiteLineInnerRadius(templates);
             templates = MigrateBuiltinMonthCardRegion(templates);
+            templates = MigrateBuiltinWhiteLineSector(templates);
             migrateTemplates = true;
         }
         var builtins = CreateBuiltinPresets(version);
@@ -87,8 +88,9 @@ internal sealed partial class WorkingSession
             MouseScaleX = 3.2,
             Find = new(TurnSpeed: 1500) { GeneralRegion = new(0, 108, 1920, 972) },
             StaminaVision = new() { Region = BuiltinStaminaRegion },
+            LineTurn = 120,
             WhiteLine = new(InnerRadius: 150, OuterRadius: 531, RadiusGrowth: 182, FeetGap: 58, MinimumPoints: 86,
-                MaximumHalfWidth: 35, TopComponents: 2, ResumeTo: 170),
+                MaximumHalfWidth: 35, TopComponents: 2, Arc: 110, ArcStart: 105, ResumeFrom: 133, ResumeTo: 165),
             ReelVision = new() { BiteRegion = new(206, 123, 1531, 724) },
             CastMotion = new(DragSpeed: 1200, HoldMilliseconds: 120),
             Coastline = new(TurnSpeed: 4500)
@@ -316,6 +318,35 @@ internal sealed partial class WorkingSession
             };
         }).ToArray();
 
+    private static FishingTemplateEntry[] MigrateBuiltinWhiteLineSector(
+        IReadOnlyList<FishingTemplateEntry> entries) =>
+        entries.Select(item =>
+        {
+            // 只改仍是旧默认（45→135 扇区 / 90–170 恢复窗口 / 每帧转动量 80）的内置条目。
+            if (item.Name is not ("海钓" or "湖钓" or ReelOnlyTemplateName) ||
+                item.Preset is not { } preset ||
+                preset.Options.WhiteLine is not { ArcStart: 45, Arc: 135 })
+                return item;
+
+            return item with
+            {
+                Preset = preset with
+                {
+                    Options = preset.Options with
+                    {
+                        LineTurn = preset.Options.LineTurn == 80 ? 120 : preset.Options.LineTurn,
+                        WhiteLine = preset.Options.WhiteLine with
+                        {
+                            ArcStart = 105,
+                            Arc = 110,
+                            ResumeFrom = 133,
+                            ResumeTo = 165
+                        }
+                    }
+                }
+            };
+        }).ToArray();
+
     private static FishingTemplateEntry[] MigrateBuiltinMonthCardRegion(
         IReadOnlyList<FishingTemplateEntry> entries) =>
         entries.Select(item =>
@@ -358,6 +389,7 @@ internal sealed partial class WorkingSession
     {
         Fish = MigrateModel(YoloModelKind.Fish, current.Fish),
         Line = MigrateModel(YoloModelKind.WhiteLine, current.Line),
+        Keng = MigrateModel(YoloModelKind.Keng, current.Keng ?? new(Backend.DirectML, 50)),
         Fishing = current.Fishing is { } fishing ? MigrateCoastlineModel(fishing) : null
     };
 

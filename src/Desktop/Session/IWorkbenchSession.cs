@@ -10,7 +10,7 @@ using XXB.Windows.Inference;
 namespace XXB.Desktop.Session;
 
 internal enum ModuleId { Fishing, Recognition, Wood, Cooking }
-internal enum InferenceTask { Detection, LineSegmentation }
+internal enum InferenceTask { Detection, LineSegmentation, Keng }
 internal enum Backend { CPU = 0, DirectML = 1, CUDA = 2, TensorRT = 3 }
 internal enum ScreenshotMethod { PrintWindow, WindowsGraphicsCapture }
 internal enum MainWindowCloseBehavior { Ask, Exit, HideToTray }
@@ -59,6 +59,15 @@ internal interface IWorkbenchSession
     string CalibrationStatus => "";
     void SetCalibration(bool enabled) { }
     void ApplyCalibration() { }
+    bool PitCalibrationRunning => false;
+    bool PitCalibrationEnabled => false;
+    string PitCalibrationStatus => "";
+    PitCalibrationFrame? PitCalibrationPreview => null;
+    PitCalibrationOptions PitCalibrationOptions => new();
+    bool CanEditPitCalibration => true;
+    void SetPitCalibration(bool enabled) { }
+    void SetPitCalibrationEnabled(bool enabled) { }
+    void SetPitCalibrationOptions(PitCalibrationOptions options) { }
     CapturedFrame? PreviewFrame => null;
     FishingPreviewFrame? FishingPreview => null;
     string PreviewStatus => "";

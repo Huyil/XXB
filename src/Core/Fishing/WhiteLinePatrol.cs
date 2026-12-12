@@ -1,10 +1,10 @@
 namespace XXB.Core.Fishing;
 
 public sealed record WhiteLineOptions(int FeetX = 960, int FeetY = 680, int InnerRadius = 150,
-    int OuterRadius = 500, int RadiusGrowth = 240, int FeetGap = 45, int Arc = 135, int MinimumPoints = 25,
-    int MaximumHalfWidth = 80, int TopComponents = 3, int MinimumRadialSpan = 0, int ResumeFrom = 90, int ResumeTo = 150,
+    int OuterRadius = 500, int RadiusGrowth = 240, int FeetGap = 45, int Arc = 110, int MinimumPoints = 25,
+    int MaximumHalfWidth = 80, int TopComponents = 3, int MinimumRadialSpan = 0, int ResumeFrom = 133, int ResumeTo = 165,
     bool InnerRing = false, int DPulseMilliseconds = 300, int DPulseIntervalMilliseconds = 5000,
-    int ArcStart = 45)
+    int ArcStart = 105)
 {
     /// <summary>扇区起点归一化到 0–360（0=右、90=下、180=左、270=上）。</summary>
     public int SectorStart => ((ArcStart % 360) + 360) % 360;
@@ -35,10 +35,9 @@ public sealed class WhiteLinePatrol(WhiteLineOptions options)
     {
         if (sample is { } line)
         {
-            // 恢复窗口的两条生效规则：
-            // 1) 窄扇区（Arc ≤ 180）照旧生效；
-            // 2) 扇区放宽到前方后默认不再卡恢复（否则 90–150 的旧窗口会把前方的线判成"没对准"
-            //    一直转圈），除非用户主动把窗口上沿挪到 180 以上（说明明确要按方向筛）。
+            // 恢复窗口与采样扇区有交集时按窗口筛：角度没落进窗口就继续转。
+            // 两者完全不交集时窗口会让所有采样角度都判成"没对准"、只能转到累计上限，
+            // 那种配置下自动跳过窗口，采到线即恢复行走。
             if (searching && ResumeWindowApplies &&
                 (line.Angle < options.ResumeFrom || line.Angle > options.ResumeTo) && totalTurn < 12000)
                 return Turn(turnAmount);
@@ -71,8 +70,17 @@ public sealed class WhiteLinePatrol(WhiteLineOptions options)
         return new(MovementKeys.None);
     }
 
-    private bool ResumeWindowApplies =>
-        !options.CoversFront || options.ResumeFrom > 180 || options.ResumeTo > 180;
+    /// <summary>恢复窗口与采样扇区是否相交：不相交时窗口永远无法满足，直接跳过。</summary>
+    private bool ResumeWindowApplies
+    {
+        get
+        {
+            var windowSweep = (((options.ResumeTo - options.ResumeFrom) % 360) + 360) % 360;
+            var ahead = (((options.ResumeFrom - options.SectorStart) % 360) + 360) % 360;
+            var behind = (((options.SectorStart - options.ResumeFrom) % 360) + 360) % 360;
+            return ahead < options.Arc || behind < windowSweep;
+        }
+    }
 
     private PatrolDecision Turn(int amount)
     {

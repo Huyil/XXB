@@ -146,6 +146,12 @@
                                                    Visibility="{Binding IsFishing, Converter={StaticResource VisibleWhen}}"
                                                    AutomationProperties.AutomationId="CommonMonthlyCardSwitch"
                                                    ToolTip="每天 05:59 开始循环搜索月卡，命中后按两次 Esc 跳过并记录时间" />
+                            <controls:ToggleSwitch Content="辅助校准" Style="{StaticResource Switch}" Margin="0,5,0,0"
+                                                   IsChecked="{Binding PitCalibrationEnabled, Mode=TwoWay}"
+                                                   IsEnabled="{Binding CanTogglePitCalibration}"
+                                                   Visibility="{Binding IsWood, Converter={StaticResource VisibleWhen}}"
+                                                   AutomationProperties.AutomationId="WoodPitCalibrationSwitch"
+                                                   ToolTip="识别两个及以上坑位并自动转动视角，使拟合直线接近水平" />
                         </StackPanel>
                         <StackPanel Visibility="{Binding IsFishing, Converter={StaticResource VisibleWhen}}">
                             <TextBlock Text="钓鱼模板" Style="{StaticResource Supporting}" Margin="0,0,0,4" />

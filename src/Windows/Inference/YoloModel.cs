@@ -21,6 +21,58 @@ public sealed partial class YoloModel(string path, OnnxBackend backend, string? 
         return (result.Fish, result.Float);
     }
 
+    public KengDetections DetectKeng(CapturedFrame frame, float threshold, bool includeBoxes = true)
+    {
+        var (tensor, scale, padX, padY) = Predict(frame);
+        return new KengDetections(DecodeKeng(frame, tensor, scale, padX, padY, threshold, includeBoxes));
+    }
+
+    internal static IReadOnlyList<DetectionBox>? DecodeKeng(CapturedFrame frame, Tensor<float> tensor,
+        double scale, int padX, int padY, float threshold, bool includeBoxes)
+    {
+        if (tensor.Rank != 3 || tensor.Dimensions[2] != 6 && tensor.Dimensions[1] < 5)
+            throw new InvalidOperationException("坑位模型输出格式不受支持。");
+        if (!CaptureCoordinateMapper.TryGetClientArea(frame, out var clientArea))
+            return includeBoxes ? [] : null;
+
+        var nms = tensor.Dimensions[2] == 6;
+        var count = tensor.Dimensions[nms ? 1 : 2];
+        List<DetectionBox>? boxes = includeBoxes ? [] : null;
+        for (var index = 0; index < count; index++)
+        {
+            var score = nms
+                ? tensor[0, index, 4]
+                : tensor[0, 4, index] * (tensor.Dimensions[1] > 5 ? tensor[0, 5, index] : 1);
+            if (nms && (int)tensor[0, index, 5] != 0)
+                continue;
+            if (!float.IsFinite(score) || score < threshold)
+                continue;
+
+            var x = nms ? (tensor[0, index, 0] + tensor[0, index, 2]) / 2 : tensor[0, 0, index];
+            var y = nms ? (tensor[0, index, 1] + tensor[0, index, 3]) / 2 : tensor[0, 1, index];
+            var nx = (x - padX) / scale;
+            var ny = (y - padY) / scale;
+            if (!double.IsFinite(nx) || !double.IsFinite(ny) ||
+                nx < 0 || nx >= frame.Width || ny < 0 || ny >= frame.Height ||
+                !CaptureCoordinateMapper.TryMapFramePointToReference(frame, nx, ny, out var referenceX, out var referenceY))
+                continue;
+
+            var halfWidth = nms ? (tensor[0, index, 2] - tensor[0, index, 0]) / 2 : tensor[0, 2, index] / 2;
+            var halfHeight = nms ? (tensor[0, index, 3] - tensor[0, index, 1]) / 2 : tensor[0, 3, index] / 2;
+            if (!(halfWidth > 0 && halfHeight > 0) || !float.IsFinite(halfWidth) || !float.IsFinite(halfHeight))
+                continue;
+
+            var dx = halfWidth * WindowRegion.ReferenceWidth / (scale * clientArea.Width);
+            var dy = halfHeight * WindowRegion.ReferenceHeight / (scale * clientArea.Height);
+            boxes?.Add(new DetectionBox(0,
+                Math.Max(0, referenceX - dx), Math.Max(0, referenceY - dy),
+                Math.Min(WindowRegion.ReferenceWidth, referenceX + dx),
+                Math.Min(WindowRegion.ReferenceHeight, referenceY + dy), score));
+        }
+
+        return boxes is null ? null : SuppressOverlaps(boxes, .45);
+    }
+
     public FishingDetections DetectDetailed(CapturedFrame frame, float threshold,
         float? floatThreshold = null, float? alternateThreshold = null, bool includeBoxes = false,
         WindowRegion? searchRegion = null, int overlapThreshold = 45) =>

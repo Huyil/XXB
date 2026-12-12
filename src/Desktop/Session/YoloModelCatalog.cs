@@ -3,7 +3,7 @@ using XXB.Windows.Storage;
 
 namespace XXB.Desktop.Session;
 
-internal enum YoloModelKind { Fish, WhiteLine, Coastline }
+internal enum YoloModelKind { Fish, WhiteLine, Coastline, Keng }
 
 internal sealed class YoloModelCatalog
 {
@@ -170,6 +170,7 @@ internal sealed class YoloModelCatalog
         YoloModelKind.Fish => "fish",
         YoloModelKind.WhiteLine => "baixian",
         YoloModelKind.Coastline => "haiyang",
+        YoloModelKind.Keng => "keng",
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }

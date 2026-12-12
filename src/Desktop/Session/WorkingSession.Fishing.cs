@@ -988,6 +988,7 @@ internal sealed partial class WorkingSession
         YoloModelKind.Fish => "找鱼模型",
         YoloModelKind.WhiteLine => "白线模型",
         YoloModelKind.Coastline => "海岸线模型",
+        YoloModelKind.Keng => "坑位模型",
         _ => "YOLO 模型"
     };
 

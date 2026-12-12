@@ -19,6 +19,11 @@ public partial class PreviewWindow : WorkbenchWindow
     private readonly Dictionary<PreviewMarker, CheckBox> switches = [];
     private PreviewMarker flags;
     private PreviewMarker regionFlags;
+    private CheckBox? pitBoxesSwitch;
+    private CheckBox? pitLineSwitch;
+    private Button? pitGroupButton;
+    private bool pitBoxes;
+    private bool pitLine;
     private bool markerPanelOpen;
     private bool changing;
     private RegionEdit? regionEdit;
@@ -42,9 +47,12 @@ public partial class PreviewWindow : WorkbenchWindow
             (PreviewMarker.Feet, "人物基准点"));
         AddGroup("寻路", (PreviewMarker.Ring, "采样环"), (PreviewMarker.Direction, "方向线"),
             (PreviewMarker.Points, "采样点"), (PreviewMarker.Mask, "掩码叠加"));
+        AddPitGroup();
         var preferences = session.PreviewPreferences;
         RestorePlacement(preferences);
         flags = preferences.Markers & PreviewMarker.All;
+        pitBoxes = preferences.PitBoxes;
+        pitLine = preferences.PitLine;
         Pin.IsChecked = Topmost = preferences.Topmost;
         Markers.IsChecked = markerPanelOpen = preferences.PanelOpen;
         UpdateMarkerControls();
@@ -132,12 +140,17 @@ public partial class PreviewWindow : WorkbenchWindow
         if (frame is null || detail is null || !SameSource(detail.Frame, frame) ||
             Environment.TickCount64 - detail.Timestamp > 800)
             detail = null;
+        var pit = session.PitCalibrationPreview;
+        if (frame is null || pit is null || !SameSource(pit.Frame, frame) ||
+            Environment.TickCount64 - pit.Timestamp > 800)
+            pit = null;
 
         var fishing = session.FishingOptions;
         var findRegion = session.GetModule(ModuleId.Fishing).IsRunning
             ? detail?.SearchRegion
             : fishing.AutoFind ? fishing.Find.Region(fishing.AutoPatrol) : null;
-        Canvas.UpdateFrame(frame, detail, fishing, session.Region, findRegion, ActiveMarkers);
+        Canvas.UpdateFrame(frame, detail, fishing, session.Region, findRegion, ActiveMarkers,
+            pit, pitBoxes, pitLine);
         Waiting.Text = session.PreviewStatus;
         Waiting.Visibility = frame is null ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -295,6 +308,59 @@ public partial class PreviewWindow : WorkbenchWindow
         MarkerGroups.Children.Add(row);
     }
 
+    private void AddPitGroup()
+    {
+        var row = new WrapPanel { Margin = new Thickness(0, 1, 0, 1) };
+        pitGroupButton = new Button
+        {
+            Width = 82,
+            MinHeight = 26,
+            Padding = new Thickness(8, 2, 8, 2),
+            Margin = new Thickness(0, 0, 8, 0),
+            ToolTip = "切换全部砍树标记"
+        };
+        pitGroupButton.SetResourceReference(StyleProperty, "QuietButton");
+        pitGroupButton.Click += (_, _) =>
+        {
+            var showBoth = pitBoxes && pitLine;
+            pitBoxes = pitLine = !showBoth;
+            UpdateMarkerControls();
+            Persist();
+            Refresh();
+        };
+        row.Children.Add(pitGroupButton);
+        pitBoxesSwitch = CreatePitSwitch("土坑框");
+        pitLineSwitch = CreatePitSwitch("砍树校准线");
+        row.Children.Add(pitBoxesSwitch);
+        row.Children.Add(pitLineSwitch);
+        MarkerGroups.Children.Add(row);
+
+        CheckBox CreatePitSwitch(string label)
+        {
+            var toggle = new CheckBox
+            {
+                Content = label,
+                MinHeight = 26,
+                Padding = new Thickness(4, 0, 0, 0),
+                Margin = new Thickness(0, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            toggle.Checked += OnPitOverlayChanged;
+            toggle.Unchecked += OnPitOverlayChanged;
+            return toggle;
+        }
+    }
+
+    private void OnPitOverlayChanged(object sender, RoutedEventArgs e)
+    {
+        if (changing)
+            return;
+        pitBoxes = pitBoxesSwitch?.IsChecked == true;
+        pitLine = pitLineSwitch?.IsChecked == true;
+        Persist();
+        Refresh();
+    }
+
     private PreviewMarker ActiveMarkers => RegionMode.IsChecked == true ? regionFlags : flags;
 
     private void ChangeFlags(PreviewMarker value)
@@ -324,6 +390,12 @@ public partial class PreviewWindow : WorkbenchWindow
             toggle.IsChecked = (visible & marker) != 0;
         foreach (var (button, title, mask) in groups)
             button.Content = $"{title} {BitOperations.PopCount((uint)(visible & mask))}/{BitOperations.PopCount((uint)mask)}";
+        if (pitBoxesSwitch is not null)
+            pitBoxesSwitch.IsChecked = pitBoxes;
+        if (pitLineSwitch is not null)
+            pitLineSwitch.IsChecked = pitLine;
+        if (pitGroupButton is not null)
+            pitGroupButton.Content = $"砍树 {(pitBoxes ? 1 : 0) + (pitLine ? 1 : 0)}/2";
         MarkerPanel.Visibility = Markers.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         changing = wasChanging;
     }
@@ -350,7 +422,9 @@ public partial class PreviewWindow : WorkbenchWindow
         {
             Markers = flags,
             PanelOpen = markerPanelOpen,
-            Topmost = Topmost
+            Topmost = Topmost,
+            PitBoxes = pitBoxes,
+            PitLine = pitLine
         };
         if (!bounds.IsEmpty && double.IsFinite(bounds.Left) && double.IsFinite(bounds.Top))
             preferences = preferences with { Left = bounds.Left, Top = bounds.Top, Width = bounds.Width, Height = bounds.Height };

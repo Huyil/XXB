@@ -2,40 +2,60 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="clr-namespace:XXB.Desktop.Controls">
     <DataTemplate x:Key="WoodPage">
-        <StackPanel MaxWidth="600" HorizontalAlignment="Left">
+        <StackPanel>
             <TextBlock Text="砍树" Style="{StaticResource PageTitle}" Margin="0,0,0,16" />
-            <WrapPanel Margin="0,0,0,8">
-                <Button Content="{Binding Wood.ToggleLabel}" Command="{Binding Wood.Toggle}"
-                        Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
-                <Button Content="{Binding WoodPauseLabel}" Command="{Binding ToggleWoodPause}"
-                        Style="{StaticResource ActionButton}" Margin="0,0,8,6" />
-            </WrapPanel>
             <TextBlock Text="{Binding Wood.Phase}" Style="{StaticResource Supporting}"
                        TextWrapping="Wrap" Margin="0,0,0,18" />
-            <TextBlock Text="伐木设置" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-            <ItemsControl ItemsSource="{Binding WoodFields}" IsEnabled="{Binding CanEditWood}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="105" />
-                                <ColumnDefinition Width="34" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                            <controls:IntegerBox Grid.Column="1" Minimum="{Binding Minimum}" Maximum="2147483647"
-                                                 AutomationProperties.Name="{Binding Name}"
-                                                 Value="{Binding Value, Mode=TwoWay}" />
-                            <TextBlock Grid.Column="2" Text="{Binding Unit}" VerticalAlignment="Center"
-                                       Style="{StaticResource Supporting}" Margin="6,0,0,0" />
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <controls:ModuleHotkeyEditor DataContext="{Binding Wood}" Margin="0,10,0,0" />
-            <TextBlock Text="树场摆放示例" Style="{StaticResource SectionTitle}" Margin="0,18,0,8" />
-            <Image Source="/XXB;component/Assets/WoodExample.png" MaxWidth="600" Stretch="Uniform"
-                   HorizontalAlignment="Left" />
+            <controls:SlidingTabControl SelectedIndex="{Binding WoodTab, Mode=TwoWay}"
+                                        Style="{StaticResource SlidingTabs}">
+                <TabItem Header="砍树参数">
+                    <controls:FishingColumns>
+                        <controls:FishingColumns.Left>
+                            <StackPanel IsEnabled="{Binding CanEditWood}">
+                                <TextBlock Text="伐木设置" Style="{StaticResource FishingHeading}" />
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WoodFields[0]}" />
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WoodFields[1]}" />
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WoodFields[2]}" />
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WoodFields[3]}" />
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WoodFields[4]}" />
+                            </StackPanel>
+                        </controls:FishingColumns.Left>
+                        <controls:FishingColumns.Right>
+                            <StackPanel IsEnabled="{Binding CanEditWood}">
+                                <TextBlock Text="移动与拾取" Style="{StaticResource FishingHeading}" />
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WoodFields[5]}" />
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WoodFields[6]}" />
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WoodFields[7]}" />
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WoodFields[8]}" />
+                                <Border Style="{StaticResource FishingDivider}" Margin="0,8,0,10" />
+                                <TextBlock Text="辅助校准" Style="{StaticResource FishingHeading}" />
+                                <DockPanel>
+                                    <controls:IntegerBox DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"
+                                                          Style="{StaticResource FishingNumber}"
+                                                          AutomationProperties.Name="水平容差"
+                                                          Minimum="0" Maximum="45" Value="{Binding PitAngleTolerance, Mode=TwoWay}" />
+                                    <TextBlock Text="水平容差" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <controls:IntegerBox DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"
+                                                          Style="{StaticResource FishingNumber}"
+                                                          AutomationProperties.Name="最慢转速"
+                                                          Minimum="1" Maximum="6000" Value="{Binding PitMinimumTurnSpeed, Mode=TwoWay}" />
+                                    <TextBlock Text="最慢转速" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <controls:ModuleHotkeyEditor DataContext="{Binding Wood}" Margin="0,10,0,0" />
+                                <TextBlock Text="树场摆放示例" Style="{StaticResource FishingHeading}" Margin="0,18,0,8" />
+                                <Image Source="/XXB;component/Assets/WoodExample.png" MaxWidth="600" Stretch="Uniform"
+                                       HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </controls:FishingColumns.Right>
+                    </controls:FishingColumns>
+                </TabItem>
+                <TabItem Header="辅助校准">
+                    <ContentControl Content="{Binding}" ContentTemplate="{DynamicResource AuxiliaryCalibrationPage}"
+                                    Focusable="False" />
+                </TabItem>
+            </controls:SlidingTabControl>
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

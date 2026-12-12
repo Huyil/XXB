@@ -10,6 +10,7 @@ using XXB.Core.Runtime;
 using XXB.Core.Woodcutting;
 using XXB.Windows.Capture;
 using XXB.Windows.Ocr;
+using XXB.Windows.Inference;
 using XXB.Windows.Storage;
 using XXB.Desktop;
 using XXB.Desktop.Themes;
@@ -217,7 +218,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public IReadOnlyList<RecognitionCountGroup> RecognitionRunGroups { get; private set; } = [];
     /// <summary>明细表数据：本次运行与累计并列（沿用累计的分组与排序）。</summary>
     public IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups { get; private set; } = [];
-    public CapturedFrame? PreviewFrame => PreviewVisible ? capture.PreviewFrame : null;
+    public CapturedFrame? PreviewFrame => PreviewVisible || PitCalibrationRunning ? capture.PreviewFrame : null;
     public FishingPreviewFrame? FishingPreview { get; private set; }
     public PreviewPreferences PreviewPreferences { get; private set; } = new();
     public string PreviewStatus => PreviewVisible ? capture.Latest.Reason ?? "等待截图" : "预览已关闭";
@@ -239,15 +240,28 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     public ModuleState GetModule(ModuleId module) => new(module, running.ContainsKey(module), phases.GetValueOrDefault(module, "待启动"));
 
-    public InferenceOptions GetInference(InferenceTask task) => task == InferenceTask.Detection ? settings.Fish : settings.Line;
+    public InferenceOptions GetInference(InferenceTask task) => task switch
+    {
+        InferenceTask.Detection => settings.Fish,
+        InferenceTask.LineSegmentation => settings.Line,
+        InferenceTask.Keng => settings.Keng ?? new(Backend.DirectML, 50),
+        _ => throw new ArgumentOutOfRangeException(nameof(task))
+    };
 
     public void SetInference(InferenceTask task, InferenceOptions options)
     {
         var current = GetInference(task);
-        if (CalibrationRunning || options == current ||
+        if (CalibrationRunning || (PitCalibrationRunning && task == InferenceTask.Keng) ||
+            options == current ||
             (options.Backend != current.Backend && running.ContainsKey(ModuleId.Fishing)))
             return;
-        settings = task == InferenceTask.Detection ? settings with { Fish = options } : settings with { Line = options };
+        settings = task switch
+        {
+            InferenceTask.Detection => settings with { Fish = options },
+            InferenceTask.LineSegmentation => settings with { Line = options },
+            InferenceTask.Keng => settings with { Keng = options },
+            _ => throw new ArgumentOutOfRangeException(nameof(task))
+        };
         SaveSettings();
     }
 
@@ -300,6 +314,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         if (enabled)
         {
             SetCalibration(false);
+            SetPitCalibration(false);
             SetModuleRunning(ModuleId.Wood, false);
             SetModuleRunning(ModuleId.Cooking, false);
             ReleaseFishingInput();
@@ -521,6 +536,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
         if (!enabled)
         {
+            if (module == ModuleId.Wood)
+                SetPitCalibration(false);
             if (running.TryGetValue(module, out var current))
             {
                 phases[module] = "正在停止";
@@ -568,6 +585,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         UpdateCapture();
         if (module is ModuleId.Fishing or ModuleId.Wood or ModuleId.Cooking)
             SyncStaminaWorker();
+        if (module == ModuleId.Wood && PitCalibrationEnabled)
+            SetPitCalibration(true);
         Log(LogLevel.Normal, ModuleName(module), fishingLog is null ? "已启动" : FishingStartMessage());
         Notify();
         _ = RunModuleAsync(module, run, fishingLog);
@@ -621,7 +640,10 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 SetModuleRunning(ModuleId.Recognition, false);
             }
             if (module == ModuleId.Wood)
+            {
+                SetPitCalibration(false);
                 WoodPaused = false;
+            }
             if (module == ModuleId.Cooking)
                 ReleaseFishingInput();
             run.Completion.SetResult();
@@ -771,6 +793,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         foreach (var module in running.Keys.ToArray())
             SetModuleRunning(module, false);
         SetCalibration(false);
+        SetPitCalibration(false);
     }
 
     private void UpdateCapture()
@@ -778,7 +801,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         // 砍树本身是盲操作、不需要画面；但开了补充体力时它要靠截图判定体力条，所以不能剔除。
         var blindModules = running.ContainsKey(ModuleId.Wood) && !FishingOptions.Stamina ? 1 : 0;
         var captureModules = running.Count - blindModules;
-        if (!disposed && ShouldCapture(PreviewVisible, captureModules, CalibrationRunning))
+        if (!disposed && ShouldCapture(PreviewVisible, captureModules, CalibrationRunning || PitCalibrationRunning))
         {
             capture.Start(TargetIdentity);
             timer.Start();
@@ -845,6 +868,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     {
         var latest = capture.Latest;
         CheckFishingInput(latest.Frame);
+        MonitorPitCalibration(latest.Frame);
         if (captureIssue != latest.Reason)
         {
             captureIssue = latest.Reason;
@@ -1053,7 +1077,9 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         bool OpenSourceNoticeSeen = false, ScreenshotMethod CaptureMethod = ScreenshotMethod.PrintWindow,
         WoodOptions? Wood = null, ModuleHotkey? WoodHotkey = null,
         CookingOptions? Cooking = null, ModuleHotkey? CookingHotkey = null,
-        MainWindowCloseBehavior CloseBehavior = MainWindowCloseBehavior.Ask)
+        MainWindowCloseBehavior CloseBehavior = MainWindowCloseBehavior.Ask,
+        InferenceOptions? Keng = null, PitCalibrationOptions? PitCalibration = null,
+        bool PitCalibrationEnabled = false)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));

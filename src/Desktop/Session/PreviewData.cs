@@ -18,7 +18,8 @@ internal enum PreviewMarker
 }
 
 internal sealed record PreviewPreferences(PreviewMarker Markers = PreviewMarker.None, bool PanelOpen = false,
-    bool Topmost = true, double? Left = null, double? Top = null, double Width = 900, double Height = 590);
+    bool Topmost = true, double? Left = null, double? Top = null, double Width = 900, double Height = 590,
+    bool PitBoxes = true, bool PitLine = true);
 
 internal sealed record FishingPreviewFrame(CapturedFrame Frame, FishingDetections Detections, PatrolPreview? Patrol,
     WhiteLineSample? Direction, double? CoastHeading, int Radius, long Timestamp, WindowRegion? SearchRegion);

@@ -31,6 +31,12 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+    <!-- 白线「画圈方法」：关键词强调，下拉项也跟着标红加粗加大（PickerItem 自带 Foreground/字体，必须覆盖）。 -->
+    <Style x:Key="PatrolRingItem" TargetType="ComboBoxItem" BasedOn="{StaticResource PickerItem}">
+        <Setter Property="Foreground" Value="{DynamicResource Error}" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="Bold" />
+    </Style>
     <Style x:Key="FishingModelImportButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Content" Value="导入外部模型" />
         <Setter Property="Width" Value="152" />
@@ -572,10 +578,6 @@
                                                 Command="{Binding BenchmarkPatrolModel}" />
                                     </Grid>
                                 </StackPanel>
-                            </StackPanel>
-                        </controls:FishingColumns.Left>
-                        <controls:FishingColumns.Right>
-                            <StackPanel>
                                 <StackPanel IsEnabled="{Binding CanEditPatrolMethod}">
                                     <TextBlock Text="共用" Style="{StaticResource FishingHeading}" />
                                     <UniformGrid Columns="2" AutomationProperties.AutomationId="FishingCharacterAnchorRow">
@@ -585,13 +587,20 @@
                                     <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding CoastlineFields[10]}" />
                                     <Border Style="{StaticResource FishingDivider}" />
                                 </StackPanel>
+                            </StackPanel>
+                        </controls:FishingColumns.Left>
+                        <controls:FishingColumns.Right>
+                            <StackPanel>
                                 <StackPanel Visibility="{Binding UsesWhiteLine, Converter={StaticResource VisibleWhen}}">
                                     <TextBlock Text="白线检测" Style="{StaticResource FishingHeading}" />
                                     <DockPanel IsEnabled="{Binding CanEditPatrolMethod}">
                                         <ComboBox x:Name="WhiteLineRing" DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemContainerStyle="{StaticResource PatrolRingItem}"
+                                                  FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Error}"
                                                   AutomationProperties.AutomationId="WhiteLineRing" ItemsSource="{Binding WhiteLineRings}"
                                                   SelectedIndex="{Binding WhiteLineRingIndex, Mode=TwoWay}" />
-                                        <Label Content="画圈方法" Target="{Binding ElementName=WhiteLineRing}" VerticalAlignment="Center" Padding="0" />
+                                        <Label Content="画圈方法" Target="{Binding ElementName=WhiteLineRing}" VerticalAlignment="Center" Padding="0"
+                                               FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Error}" />
                                     </DockPanel>
                                     <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding LineConfidence}"
                                                     IsEnabled="{Binding CanEditFishing}" />

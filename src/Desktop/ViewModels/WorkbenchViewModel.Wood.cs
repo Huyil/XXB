@@ -1,18 +1,30 @@
+using System.ComponentModel;
 using XXB.Core.Woodcutting;
 
 namespace XXB.Desktop.ViewModels;
 
 internal sealed partial class WorkbenchViewModel
 {
+    private int woodTab;
+
     public ModuleRow Wood { get; }
     public bool CanEditWood => !Wood.IsRunning;
-    public string WoodPauseLabel => session.WoodPaused ? "继续" : "暂停";
     public IReadOnlyList<WoodField> WoodFields { get; private set; } = [];
-    public UiCommand ToggleWoodPause { get; private set; } = null!;
+    public int WoodTab
+    {
+        get => woodTab;
+        set
+        {
+            value = Math.Clamp(value, 0, 1);
+            if (woodTab == value)
+                return;
+            woodTab = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WoodTab)));
+        }
+    }
 
     private void InitializeWoodControls()
     {
-        ToggleWoodPause = new UiCommand(_ => session.ToggleWoodPause(), () => Wood.IsRunning);
         WoodFields =
         [
             Field("树场行数", 1, "", o => o.Rows, (o, v) => o with { Rows = v }),
@@ -37,6 +49,14 @@ internal sealed class WoodField(string name, int minimum, string unit, Func<int>
 {
     public string Name => name;
     public int Minimum => minimum;
+    public int Maximum => 2_147_483_647;
     public string Unit => unit;
+    public string ActionKey => "";
+    public string AccessibleName => Name;
+    public string InputId => "";
+    public string SliderId => "";
+    public bool ShowSlider => false;
+    public string? InputError => null;
+    public bool HasInputError => false;
     public int Value { get => read(); set => write(value); }
 }

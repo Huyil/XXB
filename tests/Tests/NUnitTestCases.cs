@@ -48,7 +48,8 @@ internal enum NUnitTestCase
     FishingRedLineSlopeConsistency,
     NvidiaGpuCompatibility,
     FishingDetectionLoop,
-    Cooking
+    Cooking,
+    WoodCalibrationPage
 }
 
 internal static partial class Program
@@ -193,6 +194,9 @@ internal static partial class Program
             case NUnitTestCase.FishingDetectionLoop:
                 TestFishingDetectionLoop();
                 break;
+            case NUnitTestCase.WoodCalibrationPage:
+                TestWoodCalibrationPage();
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(testCase), testCase, "Unknown NUnit test case.");
         }
@@ -236,6 +240,10 @@ public sealed class NUnitTestCases
     [Test]
     [Category("Unit")]
     public void FishingDetectionLoop_publishes_snapshots_and_stops_cleanly() => Run(NUnitTestCase.FishingDetectionLoop);
+
+    [Test]
+    [Category("UI")]
+    public void WoodCalibrationPage_loads_inside_wood_tabs() => Run(NUnitTestCase.WoodCalibrationPage);
 
     [Test]
     [Category("Unit")]

@@ -1,0 +1,29 @@
+using XXB.Core.Abstractions;
+using XXB.Core.Woodcutting;
+
+namespace XXB.Windows.Inference;
+
+public readonly record struct KengDetections(IReadOnlyList<DetectionBox>? Boxes);
+
+public sealed record PitCalibrationOptions(
+    int Threshold = 50,
+    int AngleTolerance = 5,
+    int TurnSpeed = 900,
+    int MouseStepMilliseconds = 8,
+    int MinimumTurnSpeed = 300)
+{
+    public bool IsValid => Threshold is >= 1 and <= 99 &&
+                           AngleTolerance is >= 0 and <= 45 &&
+                           TurnSpeed is > 0 and <= 6000 &&
+                           MouseStepMilliseconds is >= 2 and <= 200 &&
+                           MinimumTurnSpeed is > 0 and <= 6000;
+}
+
+public sealed record PitCalibrationFrame(
+    CapturedFrame Frame,
+    IReadOnlyList<DetectionBox> Detections,
+    PitLineFit? Line,
+    int MouseDirection,
+    double MouseSpeed,
+    string Status,
+    long Timestamp);

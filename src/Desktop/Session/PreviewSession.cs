@@ -3,6 +3,7 @@ using XXB.Core.Cooking;
 using XXB.Core.Fishing;
 using XXB.Core.Woodcutting;
 using XXB.Desktop.Themes;
+using XXB.Windows.Inference;
 
 namespace XXB.Desktop.Session;
 
@@ -19,7 +20,8 @@ internal sealed class PreviewSession : IWorkbenchSession
     private readonly Dictionary<InferenceTask, InferenceOptions> inference = new()
     {
         [InferenceTask.Detection] = new(Backend.DirectML, 46),
-        [InferenceTask.LineSegmentation] = new(Backend.DirectML, 58)
+        [InferenceTask.LineSegmentation] = new(Backend.DirectML, 58),
+        [InferenceTask.Keng] = new(Backend.DirectML, 50)
     };
 
     private readonly Dictionary<ModuleId, ModuleHotkey> hotkeys = [];
@@ -48,7 +50,30 @@ internal sealed class PreviewSession : IWorkbenchSession
     public bool PreviewVisible { get; private set; }
     public string PreviewStatus => "等待检测画面";
     public PreviewPreferences PreviewPreferences { get; private set; } = new();
+    public bool PitCalibrationEnabled { get; private set; }
+    public bool PitCalibrationRunning => running[ModuleId.Wood] && PitCalibrationEnabled;
+    public string PitCalibrationStatus => PitCalibrationRunning ? "示例：随砍树运行" : "未启动";
+    public PitCalibrationOptions PitCalibrationOptions { get; private set; } = new();
+    public bool CanEditPitCalibration => !running[ModuleId.Wood];
     public void SavePreviewPreferences(PreviewPreferences preferences) => PreviewPreferences = preferences;
+
+    public void SetPitCalibrationEnabled(bool enabled)
+    {
+        if (running[ModuleId.Wood] || PitCalibrationEnabled == enabled)
+            return;
+        PitCalibrationEnabled = enabled;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetPitCalibration(bool enabled) => SetPitCalibrationEnabled(enabled);
+
+    public void SetPitCalibrationOptions(PitCalibrationOptions options)
+    {
+        if (!options.IsValid || running[ModuleId.Wood] || PitCalibrationOptions == options)
+            return;
+        PitCalibrationOptions = options;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
     public string LogDirectory => "data/logs";
     public bool LogCleanupEnabled { get; private set; } = true;
     public int LogRetentionDays { get; private set; }

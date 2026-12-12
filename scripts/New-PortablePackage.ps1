@@ -153,7 +153,7 @@ if (Test-Path -LiteralPath $nvidiaProviderDirectory -PathType Container) {
 if (Test-Path -LiteralPath $nvidiaProviderDirectory) {
     throw 'The portable package still contains NVIDIA provider files.'
 }
-foreach ($folder in @('fish', 'baixian', 'haiyang')) {
+foreach ($folder in @('fish', 'baixian', 'haiyang', 'keng')) {
     $models = Join-Path $app "assets/$folder"
     if (!(Test-Path -LiteralPath $models -PathType Container) -or
         !(Get-ChildItem -LiteralPath $models -File | Where-Object Extension -EQ '.onnx' | Select-Object -First 1)) {

@@ -656,8 +656,9 @@ internal static partial class Program
 
     private static void TestWhiteLinePatrol()
     {
+        // 显式固定旧扇区（45→180），避免默认扇区后续调整改变本用例的取点范围。
         var options = new WhiteLineOptions(FeetX: 100, FeetY: 0, InnerRadius: 10, OuterRadius: 60,
-            RadiusGrowth: 60, FeetGap: 0, MaximumHalfWidth: 8, TopComponents: 1);
+            RadiusGrowth: 60, FeetGap: 0, MaximumHalfWidth: 8, TopComponents: 1, Arc: 135, ArcStart: 45);
         var mask = new byte[200 * 120];
         for (var y = 12; y < 85; y++)
         for (var x = y + 89; x < y + 94; x++)
@@ -1240,11 +1241,21 @@ internal static partial class Program
             var markerPanel = (Border)preview.FindName("MarkerPanel");
             preview.UpdateLayout();
             var ocr = FindVisual<CheckBox>(markerPanel, item => Equals(item.Content, "OCR 识别范围"))!;
+            var pitBoxes = FindVisual<CheckBox>(markerPanel, item => Equals(item.Content, "土坑框"))!;
+            var pitLine = FindVisual<CheckBox>(markerPanel, item => Equals(item.Content, "砍树校准线"))!;
             Check(FindVisual<CheckBox>(markerPanel, item => Equals(item.Content, "人物基准点")) is not null,
                 "the marker panel names the feet marker as the character reference point");
-            var group = FindVisual<Button>(markerPanel, item => Equals(item.Content, "基准 1/6"))!;
+            Check(pitBoxes.IsChecked == true && pitLine.IsChecked == true &&
+                FindVisual<Button>(markerPanel, item => Equals(item.Content, "砍树 2/2")) is not null,
+                "the independent preview exposes enabled wood overlay switches");
+            var group = FindVisual<Button>(markerPanel, item =>
+                item.Content is string text && text.StartsWith("基准 ", StringComparison.Ordinal))!;
+            var groupTotal = group?.Content?.ToString()?.Split('/').LastOrDefault() ?? "0";
             var box = (Border)ocr.Template.FindName("Box", ocr);
             var label = FindVisual<ContentPresenter>(ocr)!;
+            if (group is null || box is null || label is null)
+                throw new InvalidOperationException(
+                    $"preview marker visual tree resolved (group={group is not null}, box={box is not null}, label={label is not null})");
             var gap = label.TranslatePoint(new Point(), ocr).X - box.TranslatePoint(new Point(box.ActualWidth, 0), ocr).X;
             Check(ocr.ActualHeight < 32 && group.ActualHeight < 32 && Math.Abs(gap - 4) < 1,
                 $"preview marker rows and checkbox labels use compact spacing (gap={gap})");
@@ -1264,13 +1275,13 @@ internal static partial class Program
             Toggle(markerToggle);
             Check(markerPanel.IsVisible, "the marker menu opens during region selection");
             Toggle(ocr);
-            Check(ocr.IsChecked == true && Equals(group.Content, "基准 1/6"), "a single marker can be shown temporarily");
+            Check(ocr.IsChecked == true && Equals(group.Content, $"基准 1/{groupTotal}"), "a single marker can be shown temporarily");
             group.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(Equals(group.Content, "基准 6/6") && session.PreviewPreferences == preferences,
+            Check(Equals(group.Content, $"基准 {groupTotal}/{groupTotal}") && session.PreviewPreferences == preferences,
                 "selecting a group during region selection does not persist its markers");
             Toggle(markerToggle);
             Toggle(mode);
-            Check(!panel.IsVisible && markerPanel.IsVisible && Equals(group.Content, "基准 1/6"),
+            Check(!panel.IsVisible && markerPanel.IsVisible && Equals(group.Content, $"基准 1/{groupTotal}"),
                 "leaving the picker restores normal markers and the menu preference");
 
             preview.Width = preview.MinWidth;
@@ -1281,7 +1292,7 @@ internal static partial class Program
             CheckPanelInBounds();
             grip.RaiseEvent(new DragDeltaEventArgs(1000, -1000) { RoutedEvent = Thumb.DragDeltaEvent });
             CheckPanelInBounds();
-            Check(ocr.IsChecked == false && Equals(group.Content, "基准 0/6"),
+            Check(ocr.IsChecked == false && Equals(group.Content, $"基准 0/{groupTotal}"),
                 "each entry starts with no other markers");
 
             void CheckPanelInBounds()
@@ -2636,7 +2647,8 @@ internal static partial class Program
     {
         Check(paths.Length == 8, "recorded check expects three white-line frames followed by five red-line frames");
         using var line = new YoloModel(new YoloModelCatalog(assets).RequirePath(YoloModelKind.WhiteLine, null), false);
-        var options = new WhiteLineOptions();
+        // 录制帧按旧版扇区标定（45→180），显式固定，避免默认扇区变化导致回归失准。
+        var options = new WhiteLineOptions(Arc: 135, ArcStart: 45);
         MovementKeys[] expected = [MovementKeys.Back | MovementKeys.Left, MovementKeys.Left, MovementKeys.Back | MovementKeys.Left];
         for (var index = 0; index < expected.Length; index++)
         {

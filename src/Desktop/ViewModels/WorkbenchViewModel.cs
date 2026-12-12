@@ -10,11 +10,13 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using XXB.Core.Fishing;
+using XXB.Core.Abstractions;
 using XXB.Desktop;
 using XXB.Desktop.ChildSession;
 using XXB.Desktop.Session;
 using XXB.Desktop.Themes;
 using XXB.Desktop.Views;
+using XXB.Windows.Inference;
 
 namespace XXB.Desktop.ViewModels;
 
@@ -376,6 +378,41 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     public bool SupportsCalibration => session.SupportsCalibration;
     public string CalibrationLabel => session.CalibrationRunning ? "取消拖动修正" : "拖动修正";
     public string CalibrationStatus => session.CalibrationStatus;
+    public bool PitCalibrationRunning => session.PitCalibrationRunning;
+    public bool PitCalibrationEnabled => session.PitCalibrationEnabled;
+    public bool CanEditPitCalibration => session.CanEditPitCalibration;
+    public string PitCalibrationStatus => session.PitCalibrationStatus;
+    private bool pitShowBoxes = true;
+    private bool pitShowLine = true;
+    public bool PitShowBoxes
+    {
+        get => pitShowBoxes;
+        set
+        {
+            if (pitShowBoxes == value)
+                return;
+            pitShowBoxes = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PitShowBoxes)));
+        }
+    }
+    public bool PitShowLine
+    {
+        get => pitShowLine;
+        set
+        {
+            if (pitShowLine == value)
+                return;
+            pitShowLine = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PitShowLine)));
+        }
+    }
+    public int PitConfidence
+    {
+        get => session.PitCalibrationOptions.Threshold;
+        set => session.SetPitCalibrationOptions(session.PitCalibrationOptions with { Threshold = value });
+    }
+    public FishingField PitConfidenceField { get; private set; } = null!;
+    public PitCalibrationFrame? PitCalibrationPreview => session.PitCalibrationPreview;
     public UiCommand RefreshTargets { get; }
     public UiCommand EditCatalog { get; }
     public UiCommand ExportRecognition { get; }
@@ -491,6 +528,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         }
     }
     public bool PreviewVisible => session.PreviewVisible;
+    public CapturedFrame? PreviewFrame => session.PreviewFrame;
     internal IWorkbenchSession Session => session;
     public string DataDirectory => session.DataDirectory;
     public IReadOnlyList<string> CloseBehaviorChoices { get; } = ["每次询问", "退出软件", "最小化到托盘"];
@@ -715,6 +753,48 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         set => session.SetInference(InferenceTask.LineSegmentation, session.GetInference(InferenceTask.LineSegmentation) with { Backend = value });
     }
 
+    public Backend KengBackend
+    {
+        get => session.GetInference(InferenceTask.Keng).Backend;
+        set => session.SetInference(InferenceTask.Keng,
+            session.GetInference(InferenceTask.Keng) with { Backend = value });
+    }
+
+    public int KengThreshold
+    {
+        get => session.GetInference(InferenceTask.Keng).Threshold;
+        set => session.SetInference(InferenceTask.Keng,
+            session.GetInference(InferenceTask.Keng) with { Threshold = value });
+    }
+
+    public int PitAngleTolerance
+    {
+        get => session.PitCalibrationOptions.AngleTolerance;
+        set => session.SetPitCalibrationOptions(session.PitCalibrationOptions with
+            { AngleTolerance = value });
+    }
+
+    public int PitTurnSpeed
+    {
+        get => session.PitCalibrationOptions.TurnSpeed;
+        set => session.SetPitCalibrationOptions(session.PitCalibrationOptions with
+            { TurnSpeed = value });
+    }
+
+    public int PitMinimumTurnSpeed
+    {
+        get => session.PitCalibrationOptions.MinimumTurnSpeed;
+        set => session.SetPitCalibrationOptions(session.PitCalibrationOptions with
+            { MinimumTurnSpeed = value });
+    }
+
+    public int PitMouseStepMilliseconds
+    {
+        get => session.PitCalibrationOptions.MouseStepMilliseconds;
+        set => session.SetPitCalibrationOptions(session.PitCalibrationOptions with
+            { MouseStepMilliseconds = value });
+    }
+
     public int DetectionThreshold
     {
         get => session.GetInference(InferenceTask.Detection).Threshold;
@@ -765,7 +845,6 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         foreach (var row in Modules)
             row.Refresh();
-        ToggleWoodPause.Requery();
         RefreshChildModuleControls();
         stopAll.Requery();
         RefreshTargets.Requery();
@@ -781,6 +860,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         PatrolAngle.End.Refresh();
         LineConfidence.Refresh();
         FishConfidence.Refresh();
+        PitConfidenceField.Refresh();
         foreach (var region in regionEditors)
             region.Refresh();
     }
@@ -887,6 +967,17 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public bool IsRecognition => id == ModuleId.Recognition;
     public bool IsWood => id == ModuleId.Wood;
     public bool IsCooking => id == ModuleId.Cooking;
+    public bool PitCalibrationEnabled
+    {
+        get => IsWood && session.PitCalibrationEnabled;
+        set
+        {
+            if (IsWood)
+                session.SetPitCalibrationEnabled(value);
+        }
+    }
+    public bool CanTogglePitCalibration =>
+        IsWood && !IsRunning && session.CanEditPitCalibration;
     public bool CanEditCooking => IsCooking && !IsRunning && !IsBlocked;
     public int CookingNoMatchTimeoutSeconds
     {

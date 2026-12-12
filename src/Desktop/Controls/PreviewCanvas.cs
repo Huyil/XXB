@@ -26,6 +26,8 @@ public sealed class PreviewCanvas : FrameworkElement
     private static readonly Pen NewCatchPen = MakePen(Colors.LightCoral);
     private static readonly Pen RingPen = MakePen(Colors.LightBlue);
     private static readonly Pen DirectionPen = MakePen(Colors.Yellow, 4);
+    private static readonly Pen PitBoxPen = MakePen(Colors.OrangeRed, 3);
+    private static readonly Pen PitLinePen = MakePen(Colors.Yellow, 4);
     private static readonly Pen PreviousRegionPen = new(Brushes.White, 1.5) { DashStyle = DashStyles.Dash };
     private static readonly Pen DraftPen = MakePen(Colors.Cyan, 2);
     private static readonly Typeface LabelTypeface = new(SystemFonts.MessageFontFamily, FontStyles.Normal,
@@ -37,6 +39,9 @@ public sealed class PreviewCanvas : FrameworkElement
     private PatrolMask? paintedMask;
     private CapturedFrame? frame;
     private FishingPreviewFrame? detail;
+    private PitCalibrationFrame? pitDetail;
+    private bool showPitBoxes = true;
+    private bool showPitLine = true;
     private FishingOptions? options;
     private WindowRegion? roi;
     private WindowRegion? findRegion;
@@ -177,10 +182,12 @@ public sealed class PreviewCanvas : FrameworkElement
     }
 
     internal void UpdateFrame(CapturedFrame? next, FishingPreviewFrame? overlays, FishingOptions fishing,
-        WindowRegion recognition, WindowRegion? searchRegion, PreviewMarker flags)
+        WindowRegion recognition, WindowRegion? searchRegion, PreviewMarker flags,
+        PitCalibrationFrame? pit = null, bool showPitBoxes = true, bool showPitLine = true)
     {
         if (ReferenceEquals(frame, next) && ReferenceEquals(detail, overlays) && options == fishing &&
-            roi == recognition && findRegion == searchRegion && flags == markers)
+            roi == recognition && findRegion == searchRegion && flags == markers &&
+            ReferenceEquals(pitDetail, pit) && this.showPitBoxes == showPitBoxes && this.showPitLine == showPitLine)
             return;
 
         if (!ReferenceEquals(frame, next))
@@ -205,6 +212,9 @@ public sealed class PreviewCanvas : FrameworkElement
         }
         frame = next;
         detail = overlays;
+        pitDetail = pit;
+        this.showPitBoxes = showPitBoxes;
+        this.showPitLine = showPitLine;
         options = fishing;
         roi = recognition;
         findRegion = searchRegion;
@@ -215,7 +225,7 @@ public sealed class PreviewCanvas : FrameworkElement
     internal void SetMarkers(PreviewMarker flags)
     {
         if (options is { } fishing && roi is { } recognition)
-            UpdateFrame(frame, detail, fishing, recognition, findRegion, flags);
+            UpdateFrame(frame, detail, fishing, recognition, findRegion, flags, pitDetail, showPitBoxes, showPitLine);
     }
 
     private void CopyFrame(CapturedFrame next)
@@ -277,6 +287,19 @@ public sealed class PreviewCanvas : FrameworkElement
                 DrawRegion(isFish ? PreviewMarker.Fish : PreviewMarker.Float, isFish ? "鱼" : "水漂",
                     isFish ? FishPen : FloatPen, new Rect(box.Left, box.Top, box.Right - box.Left, box.Bottom - box.Top));
             }
+        if (pitDetail?.Detections is { } pitDetections)
+        {
+            if (showPitBoxes)
+                foreach (var box in pitDetections)
+                {
+                    if (box.Right > box.Left && box.Bottom > box.Top)
+                        drawing.DrawRectangle(null, PitBoxPen,
+                            new Rect(box.Left, box.Top, box.Right - box.Left, box.Bottom - box.Top));
+                }
+            if (showPitLine && pitDetail.Line is { } pitLine)
+                drawing.DrawLine(PitLinePen, new Point(pitLine.Start.X, pitLine.Start.Y),
+                    new Point(pitLine.End.X, pitLine.End.Y));
+        }
         foreach (var school in schools)
             DrawRegion(PreviewMarker.School, "鱼群", SchoolPen, school);
         if (Shows(PreviewMarker.Center) && detail is { } result)
