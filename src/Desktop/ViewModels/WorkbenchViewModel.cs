@@ -95,6 +95,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
             () => !modelImportInProgress);
         TogglePreview = new UiCommand(_ => session.SetPreview(!session.PreviewVisible));
         OpenFishingTutorial = new UiCommand(_ => ShowFishingTutorial());
+        OpenWoodHelp = new UiCommand(_ => ShowWoodHelp());
         OpenDesktopTwinHelp = new UiCommand(_ => ShowDesktopTwinHelp());
         OpenGitHubRepository = new UiCommand(_ => OpenGitHubRepositoryPage());
         SelectChildSessionGame = new UiCommand(SelectChildSessionGamePath, () => !this.isChildSession);
@@ -146,6 +147,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CatalogError)));
         }, () => session.HasCatalogEditor && !Recognition.IsRunning);
         ExportRecognition = new UiCommand(_ => ExportRecognitionStatistics());
+        ClearRecognition = new UiCommand(_ => ClearRecognitionStatistics());
         AlignFields =
         [
             Field("左侧到位区起点", 0, 99, o => o.LeftStart, (o, x) => o with { LeftStart = Math.Min(x, o.LeftEnd) }, "%"),
@@ -252,7 +254,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
                 (o, x) => o with { Coastline = o.Coastline with { MouseStepMilliseconds = x } }, "ms"),
             Field("无鱼移鼠间隔", 5, 300, o => o.Coastline.NoFishNudgeSeconds,
                 (o, x) => o with { Coastline = o.Coastline with { NoFishNudgeSeconds = x } }, "s"),
-            Field("无鱼移鼠距离", 1, 300, o => o.Coastline.NoFishNudgePixels,
+            Field("无鱼移鼠距离", 1, 500, o => o.Coastline.NoFishNudgePixels,
                 (o, x) => o with { Coastline = o.Coastline with { NoFishNudgePixels = x } }, "px")
         ];
         InitializeVisionFields();
@@ -267,6 +269,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     public ICommand Navigate { get; }
     public UiCommand OpenLogDirectory { get; }
     public UiCommand OpenFishingTutorial { get; }
+    public UiCommand OpenWoodHelp { get; }
     public UiCommand OpenDesktopTwinHelp { get; }
     public UiCommand OpenGitHubRepository { get; }
     public UiCommand SelectChildSessionGame { get; }
@@ -318,6 +321,28 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         ShowChildSessionWindow.Requery();
         StopChildSession.Requery();
         LaunchChildSessionGame.Requery();
+    }
+
+    private void ClearRecognitionStatistics()
+    {
+        const string prompt = "清空「本次运行」与「本进程累计」的识别统计？\n此操作不可撤销。";
+        var owner = Application.Current?.MainWindow;
+        var answer = owner is null
+            ? MessageBox.Show(prompt, "清空统计", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+            : MessageBox.Show(owner, prompt, "清空统计", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        session.ClearRecognitionCounts();
+        // 时长一起归零：运行中从此刻重新计时，停止后显示 00:00:00 而不是「尚未运行」。
+        recognitionAccumulatedDuration = TimeSpan.Zero;
+        recognitionRunDuration = TimeSpan.Zero;
+        var now = Stopwatch.GetTimestamp();
+        if (recognitionStartedTimestamp is not null)
+            recognitionStartedTimestamp = now;
+        if (recognitionRunStartedTimestamp is not null)
+            recognitionRunStartedTimestamp = now;
+        Refresh();
     }
 
     private void ExportRecognitionStatistics()
@@ -416,6 +441,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     public UiCommand RefreshTargets { get; }
     public UiCommand EditCatalog { get; }
     public UiCommand ExportRecognition { get; }
+    public UiCommand ClearRecognition { get; }
     internal string RecognitionExportStatus { get; private set; } = "";
     public string? CatalogError => catalogError;
     public ModuleRow Fishing { get; }
@@ -689,6 +715,15 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     private static void ShowFishingTutorial()
     {
         var dialog = new Views.FishingTutorialDialog
+        {
+            Owner = Application.Current?.MainWindow
+        };
+        dialog.ShowDialog();
+    }
+
+    private static void ShowWoodHelp()
+    {
+        var dialog = new Views.WoodHelpDialog
         {
             Owner = Application.Current?.MainWindow
         };
@@ -981,17 +1016,6 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public bool IsRecognition => id == ModuleId.Recognition;
     public bool IsWood => id == ModuleId.Wood;
     public bool IsCooking => id == ModuleId.Cooking;
-    public bool PitCalibrationEnabled
-    {
-        get => IsWood && session.PitCalibrationEnabled;
-        set
-        {
-            if (IsWood)
-                session.SetPitCalibrationEnabled(value);
-        }
-    }
-    public bool CanTogglePitCalibration =>
-        IsWood && !IsRunning && session.CanEditPitCalibration;
     public bool CanEditCooking => IsCooking && !IsRunning && !IsBlocked;
     public int CookingNoMatchTimeoutSeconds
     {
@@ -1022,7 +1046,15 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public bool AutoFind { get => owner.AutoFind; set => owner.AutoFind = value; }
     public bool AutoCast { get => owner.AutoCast; set => owner.AutoCast = value; }
     public bool AutoReel { get => owner.AutoReel; set => owner.AutoReel = value; }
-    public bool RefillStamina { get => owner.RefillStamina; set => owner.RefillStamina = value; }
+    public bool RefillStamina
+    {
+        get => IsWood || owner.RefillStamina;
+        set
+        {
+            if (IsFishing)
+                owner.RefillStamina = value;
+        }
+    }
     /// <summary>补充体力只对会消耗体力的模块有意义（钓鱼、砍树）。</summary>
     public bool SupportsStamina => IsFishing || IsWood;
     public bool MonthlyCard { get => owner.MonthlyCard; set => owner.MonthlyCard = value; }
@@ -1037,7 +1069,8 @@ internal sealed class ModuleRow : INotifyPropertyChanged
             owner.RecognitionStatistics = value;
         }
     }
-    public bool CanToggleStamina => owner.CanEditFishing && !owner.Fishing.IsRunning && !owner.Wood.IsRunning;
+    public bool CanToggleStamina =>
+        IsFishing && owner.CanEditFishing && !owner.Fishing.IsRunning && !owner.Wood.IsRunning;
     public bool CanToggleRecognition => owner.CanEditFishing && !owner.Fishing.IsRunning && !owner.Wood.IsRunning;
     public string RecognitionRuntime => owner.RecognitionRuntime;
     public string RecognitionRunRuntime => owner.RecognitionRunRuntime;

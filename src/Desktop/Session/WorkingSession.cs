@@ -731,6 +731,16 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         RecognitionDetailGroups = MergeDetailGroups(RecognitionGroups, RecognitionRunGroups);
     }
 
+    /// <summary>清空统计页的「本次」与「累计」；历史总量（settings.CreatureTotals）保留不动。</summary>
+    public void ClearRecognitionCounts()
+    {
+        // 原地清空字典：识别线程里的 RecognitionHistory 持有同一引用，清完继续从 0 累加。
+        runCounts.Clear();
+        sessionCounts.Clear();
+        UpdateCounts(CreatureCatalog.Locations(GetCatalog()));
+        Notify();
+    }
+
     /// <summary>按累计的分组与顺序生成明细，本次计数按名字对上；本次是累计的子集，不会漏行。</summary>
     private static IReadOnlyList<RecognitionDetailGroup> MergeDetailGroups(
         IReadOnlyList<RecognitionCountGroup> total, IReadOnlyList<RecognitionCountGroup> run) =>
@@ -803,10 +813,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     private void UpdateCapture()
     {
-        // 砍树本身是盲操作、不需要画面；但开了补充体力时它要靠截图判定体力条，所以不能剔除。
-        var blindModules = running.ContainsKey(ModuleId.Wood) && !FishingOptions.Stamina ? 1 : 0;
-        var captureModules = running.Count - blindModules;
-        if (!disposed && ShouldCapture(PreviewVisible, captureModules, CalibrationRunning || PitCalibrationRunning))
+        if (!disposed && ShouldCapture(PreviewVisible, running.Count, CalibrationRunning || PitCalibrationRunning))
         {
             capture.Start(TargetIdentity);
             timer.Start();
@@ -822,7 +829,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     internal static bool ShouldCapture(bool previewVisible, int runningModules, bool calibrationRunning) =>
         previewVisible || runningModules > 0 || calibrationRunning;
 
-    /// <summary>补充体力跟随消耗体力的模块启停：钓鱼与砍树都算。</summary>
+    /// <summary>补充体力 worker 只供钓鱼使用；砍树在路线任务中检查体力。</summary>
     internal static bool ShouldRunStaminaWorker(bool staminaModuleRunning, bool staminaEnabled) =>
         staminaModuleRunning && staminaEnabled;
 
@@ -831,7 +838,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     private void SyncStaminaWorker()
     {
-        var staminaModuleActive = IsModuleActive(ModuleId.Fishing) || IsModuleActive(ModuleId.Wood);
+        var staminaModuleActive = IsModuleActive(ModuleId.Fishing);
         if (disposed || !ShouldRunStaminaWorker(staminaModuleActive, FishingOptions.Stamina))
         {
             staminaWorker?.Dispose();
@@ -872,8 +879,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 timing: StaminaScanTiming.Default with
                 {
                     MonitoringInterval = TimeSpan.FromSeconds(intervalSeconds)
-                },
-                onDemand: IsModuleActive(ModuleId.Wood));
+                });
         }
     }
 

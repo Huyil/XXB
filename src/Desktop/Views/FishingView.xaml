@@ -812,7 +812,12 @@
                 <TabItem Header="体力" IsEnabled="{Binding RefillStamina}">
                     <controls:FishingColumns IsEnabled="{Binding CanEditPatrolMethod}">
                         <controls:FishingColumns.Left>
-                            <ContentControl ContentTemplate="{StaticResource RegionEditor}" Content="{Binding StaminaRegion}" Focusable="False" />
+                            <StackPanel>
+                                <TextBlock Text="体力检测" Style="{StaticResource FishingHeading}" />
+                                <ContentControl ContentTemplate="{StaticResource RegionEditor}" Content="{Binding StaminaRegion}" Focusable="False" />
+                                <!-- StaminaFields[0..3] 是区域坐标（已由 RegionEditor 渲染），[4] 是检测轮询间隔。 -->
+                                <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding StaminaFields[4]}" />
+                            </StackPanel>
                         </controls:FishingColumns.Left>
                     </controls:FishingColumns>
                 </TabItem>

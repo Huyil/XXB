@@ -56,6 +56,18 @@
                             </Style>
                         </Button.Style>
                     </Button>
+                    <Button Content="?" Command="{Binding OpenWoodHelp}"
+                            Visibility="{Binding SelectedModule.IsWood, Converter={StaticResource VisibleWhen}}"
+                            AutomationProperties.Name="砍树树场摆放示例" ToolTip="查看砍树树场摆放示例"
+                            Width="24" Height="24" MinHeight="24" FontSize="13"
+                            Margin="6,0,0,0" VerticalAlignment="Center">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </StackPanel>
                 <Border Grid.Column="1" Grid.RowSpan="2" Width="1" Background="{DynamicResource Line}" />
                 <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
@@ -133,7 +145,7 @@
                                                    IsEnabled="{Binding CanToggleStamina}"
                                                    Visibility="{Binding SupportsStamina, Converter={StaticResource VisibleWhen}}"
                                                    AutomationProperties.AutomationId="CommonStaminaSwitch"
-                                                   ToolTip="钓鱼或砍树时体力不足自动补充；模块运行期间不可修改" />
+                                                   ToolTip="钓鱼或砍树时体力不足自动补充；砍树固定开启，运行期间不可修改" />
                             <controls:ToggleSwitch Content="识别统计" Style="{StaticResource Switch}"
                                                    IsChecked="{Binding RecognitionEnabled, Mode=TwoWay}"
                                                    IsEnabled="{Binding CanToggleRecognition}"
@@ -146,12 +158,6 @@
                                                    Visibility="{Binding IsFishing, Converter={StaticResource VisibleWhen}}"
                                                    AutomationProperties.AutomationId="CommonMonthlyCardSwitch"
                                                    ToolTip="每天 05:59 开始循环搜索月卡，命中后按两次 Esc 跳过并记录时间" />
-                            <controls:ToggleSwitch Content="辅助校准" Style="{StaticResource Switch}" Margin="0,5,0,0"
-                                                   IsChecked="{Binding PitCalibrationEnabled, Mode=TwoWay}"
-                                                   IsEnabled="{Binding CanTogglePitCalibration}"
-                                                   Visibility="{Binding IsWood, Converter={StaticResource VisibleWhen}}"
-                                                   AutomationProperties.AutomationId="WoodPitCalibrationSwitch"
-                                                   ToolTip="识别两个及以上坑位并自动转动视角，使拟合直线接近水平" />
                         </StackPanel>
                         <StackPanel Visibility="{Binding IsFishing, Converter={StaticResource VisibleWhen}}">
                             <TextBlock Text="钓鱼模板" Style="{StaticResource Supporting}" Margin="0,0,0,4" />

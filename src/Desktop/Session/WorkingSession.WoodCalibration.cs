@@ -19,7 +19,7 @@ internal sealed partial class WorkingSession
     private readonly PitSceneSource pitScene = new();
 
     public bool PitCalibrationRunning => pitCancellation is not null;
-    public bool PitCalibrationEnabled => settings.PitCalibrationEnabled;
+    public bool PitCalibrationEnabled => settings.PitCalibrationEnabled || running.ContainsKey(ModuleId.Wood);
     /// <summary>供砍树路线读取的坑位实时快照，与校准开关无关。</summary>
     public IWoodVision PitVision => pitScene;
     public string PitCalibrationStatus { get; private set; } = "未启动";

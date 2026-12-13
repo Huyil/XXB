@@ -115,6 +115,8 @@ internal interface IWorkbenchSession
     IReadOnlyList<RecognitionCountGroup> RecognitionRunGroups => [];
     /// <summary>明细：本次运行与累计并列，供统计页表格使用。</summary>
     IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups => [];
+    /// <summary>清空「本次运行」与「本进程累计」计数；历史总量不受影响。</summary>
+    void ClearRecognitionCounts() { }
     ModuleState GetModule(ModuleId module);
     ModuleHotkey? GetModuleHotkey(ModuleId module);
     void SetModuleHotkey(ModuleId module, ModuleHotkey? hotkey);

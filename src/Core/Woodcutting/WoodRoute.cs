@@ -6,29 +6,33 @@ public enum WoodKey { Forward, Backward, Left, Right }
 /// 砍树路线参数。<see cref="Columns"/> 表示一行里的树木数量，不是屏幕列数。
 /// </summary>
 public sealed record WoodOptions(
-    int Rows = 3,
-    int Columns = 6,
-    int RisePulse = 300,
-    int RowAdvance = 5000,
-    int BaselineDistance = 140,
+    int Rows = 4,
+    int Columns = 12,
+    int RisePulse = 100,
+    int RowAdvance = 4000,
+    int BaselineDistance = 300,
     int ChopHold = 2000,
-    bool PickupEnabled = false)
+    bool PickupEnabled = true)
 {
     public const int MinimumRowAdvance = 1000;
     public const int MaximumRowAdvance = 5000;
+    public const int MinimumStaminaMonitorWindow = 100;
+    public const int MaximumStaminaMonitorWindow = 10000;
 
-    public int RowShift { get; init; } = 500;
+    public int RowShift { get; init; } = 600;
     public int RowEntryPulse { get; init; } = 300;
-    public int PitSideDistance { get; init; } = 110;
-    public int PitSideAlignHold { get; init; } = 500;
-    public int InitialMouseDown { get; init; } = 600;
-    public int InitialMouseLift { get; init; } = 40;
+    public int PitSideDistance { get; init; } = 500;
+    public int PitSideAlignHold { get; init; } = 400;
+    public int InitialMouseDown { get; init; } = 1000;
+    public int InitialMouseLift { get; init; } = 300;
+    public int StaminaMonitorWindowMilliseconds { get; init; } = 550;
     public int EffectiveRowAdvance => Math.Clamp(RowAdvance, MinimumRowAdvance, MaximumRowAdvance);
 
     public bool IsValid => Rows > 0 && Columns > 0 && RisePulse > 0 &&
         RowAdvance > 0 &&
         RowShift > 0 && RowEntryPulse > 0 && PitSideDistance >= 0 && PitSideAlignHold > 0 &&
         InitialMouseDown >= 0 && InitialMouseLift >= 0 &&
+        StaminaMonitorWindowMilliseconds is >= MinimumStaminaMonitorWindow and <= MaximumStaminaMonitorWindow &&
         BaselineDistance >= 0 && ChopHold > 0;
 }
 
@@ -96,9 +100,9 @@ public interface IWoodVision
 /// <summary>人物基点，取自钓鱼白线参数里的「人物坐标 X/Y」。</summary>
 public readonly record struct WoodViewport(int FeetX, int FeetY);
 
-public sealed record WoodRunResult(int Rows, int Columns)
+public sealed record WoodRunResult(int Rows, int Columns, int TreesChopped)
 {
-    public int Total => Rows * Columns;
+    public int Total => TreesChopped;
 }
 
 public static class WoodRoute
@@ -111,6 +115,8 @@ public static class WoodRoute
     private const int MinPulse = 20;
     private const int MaxPulse = 240;
     private const double MoveScale = 2.0;
+    private const int RowEdgeConfirmationFrames = 2;
+    private const int RowEdgeConfirmationTimeout = 750;
     /// <summary>人物基点与坑框 x 中心的距离在此范围内即判定「走到坑上」。</summary>
     private const double PitCenterTolerance = 30;
     /// <summary>排除集里的框与当前框 x 相差在此范围内，视为同一棵，跳过判定。</summary>
@@ -124,45 +130,55 @@ public static class WoodRoute
     public static async Task<WoodRunResult> RunAsync(WoodOptions options, IWoodInput input, IWoodVision vision,
         WoodViewport viewport, Action<int, int> progress, CancellationToken cancellationToken,
         Func<CancellationToken, Task>? waitForPickup = null,
-        Func<CancellationToken, Task>? waitForStaminaRecovery = null)
+        Func<CancellationToken, Task>? waitForStaminaRecovery = null,
+        Func<CancellationToken, Task<bool>>? detectPickup = null)
     {
         if (!options.IsValid)
             throw new ArgumentException("砍树参数无效。", nameof(options));
 
+        var treesChopped = 0;
         for (var row = 1; row <= options.Rows; row++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var direction = row % 2 == 1 ? WoodKey.Right : WoodKey.Left;
-            var firstTree = 1;
 
             if (row > 1)
             {
                 await AdvanceRowAsync(options, input, vision, viewport, row,
-                    waitForStaminaRecovery, waitForPickup, cancellationToken);
-                progress(row, 1);
-                firstTree = 2;
+                    waitForStaminaRecovery, waitForPickup, detectPickup, cancellationToken);
             }
             else
             {
-                progress(row, 1);
                 await input.ChopAsync(options.ChopHold, cancellationToken);
                 await WaitForPostChopAsync(options.PickupEnabled, waitForStaminaRecovery,
-                    waitForPickup, cancellationToken);
-                firstTree = 2;
+                    waitForPickup, detectPickup, cancellationToken);
             }
 
-            for (var tree = firstTree; tree <= options.Columns; tree++)
+            treesChopped++;
+            progress(row, 1);
+            if (options.Columns > 1 &&
+                await HasPassedRowEdgeAsync(input, vision, viewport, direction, cancellationToken))
+            {
+                await input.ReleaseAllAsync(cancellationToken);
+                continue;
+            }
+
+            for (var tree = 2; tree <= options.Columns; tree++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 await AdvanceTreeAsync(options, input, vision, viewport, direction,
-                    options.PickupEnabled, waitForPickup, waitForStaminaRecovery, cancellationToken);
+                    options.PickupEnabled, waitForPickup, waitForStaminaRecovery, detectPickup, cancellationToken);
+                treesChopped++;
                 progress(row, tree);
+                if (tree < options.Columns &&
+                    await HasPassedRowEdgeAsync(input, vision, viewport, direction, cancellationToken))
+                    break;
             }
 
             await input.ReleaseAllAsync(cancellationToken);
         }
 
-        return new WoodRunResult(options.Rows, options.Columns);
+        return new WoodRunResult(options.Rows, options.Columns, treesChopped);
     }
 
     /// <summary>
@@ -172,7 +188,8 @@ public static class WoodRoute
     private static async Task AdvanceTreeAsync(WoodOptions options, IWoodInput input, IWoodVision vision,
         WoodViewport viewport, WoodKey direction, bool pickupEnabled,
         Func<CancellationToken, Task>? waitForPickup,
-        Func<CancellationToken, Task>? waitForStaminaRecovery, CancellationToken cancellationToken)
+        Func<CancellationToken, Task>? waitForStaminaRecovery,
+        Func<CancellationToken, Task<bool>>? detectPickup, CancellationToken cancellationToken)
     {
         await input.PressAsync(direction, cancellationToken);
         try
@@ -192,7 +209,47 @@ public static class WoodRoute
             await input.ReleaseChopAsync(cancellationToken);
         }
 
-        await WaitForPostChopAsync(pickupEnabled, waitForStaminaRecovery, waitForPickup, cancellationToken);
+        await WaitForPostChopAsync(pickupEnabled, waitForStaminaRecovery, waitForPickup,
+            detectPickup, cancellationToken);
+    }
+
+    private static async Task<bool> HasPassedRowEdgeAsync(IWoodInput input, IWoodVision vision,
+        WoodViewport viewport, WoodKey direction, CancellationToken cancellationToken)
+    {
+        var elapsed = 0;
+        var lastSequence = vision.Scene?.Sequence ?? -1;
+        var confirmedFrames = 0;
+
+        while (elapsed < RowEdgeConfirmationTimeout)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await input.DelayAsync(PollInterval, cancellationToken);
+            elapsed += PollInterval;
+
+            var scene = vision.Scene;
+            if (scene is null || scene.Sequence <= lastSequence)
+                continue;
+
+            lastSequence = scene.Sequence;
+            var realPits = scene.Pits.Where(pit => !pit.IsPredicted).ToArray();
+            if (realPits.Length < 2)
+            {
+                confirmedFrames = 0;
+                continue;
+            }
+
+            var edgePit = direction == WoodKey.Right
+                ? realPits.MaxBy(pit => pit.CenterX)!
+                : realPits.MinBy(pit => pit.CenterX)!;
+            var passed = direction == WoodKey.Right
+                ? viewport.FeetX >= edgePit.CenterX - PitCenterTolerance
+                : viewport.FeetX <= edgePit.CenterX + PitCenterTolerance;
+            confirmedFrames = passed ? confirmedFrames + 1 : 0;
+            if (confirmedFrames >= RowEdgeConfirmationFrames)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -263,7 +320,8 @@ public static class WoodRoute
 
     private static async Task AdvanceRowAsync(WoodOptions options, IWoodInput input, IWoodVision vision,
         WoodViewport viewport, int destinationRow, Func<CancellationToken, Task>? waitForStaminaRecovery,
-        Func<CancellationToken, Task>? waitForPickup, CancellationToken cancellationToken)
+        Func<CancellationToken, Task>? waitForPickup,
+        Func<CancellationToken, Task<bool>>? detectPickup, CancellationToken cancellationToken)
     {
         var movingRight = destinationRow % 2 == 0;
         var shiftDirection = movingRight ? WoodKey.Right : WoodKey.Left;
@@ -280,19 +338,28 @@ public static class WoodRoute
         await input.HoldAsync(WoodKey.Forward, options.RowEntryPulse, cancellationToken);
         await input.ChopAsync(options.ChopHold, cancellationToken);
         await WaitForPostChopAsync(options.PickupEnabled, waitForStaminaRecovery, waitForPickup,
-            cancellationToken);
+            detectPickup, cancellationToken);
     }
 
     private static async Task WaitForPostChopAsync(bool pickupEnabled,
         Func<CancellationToken, Task>? waitForStaminaRecovery,
-        Func<CancellationToken, Task>? waitForPickup, CancellationToken cancellationToken)
+        Func<CancellationToken, Task>? waitForPickup,
+        Func<CancellationToken, Task<bool>>? detectPickup, CancellationToken cancellationToken)
     {
         await WaitForStaminaRecoveryAsync(waitForStaminaRecovery, cancellationToken);
         if (!pickupEnabled)
             return;
         if (waitForPickup is null)
             throw new InvalidOperationException("已开启拾取提示识别，但没有提供识别器。");
-        await waitForPickup(cancellationToken);
+
+        if (detectPickup is null)
+        {
+            await waitForPickup(cancellationToken);
+            return;
+        }
+
+        if (await detectPickup(cancellationToken))
+            await waitForPickup(cancellationToken);
     }
 
     private static Task WaitForStaminaRecoveryAsync(

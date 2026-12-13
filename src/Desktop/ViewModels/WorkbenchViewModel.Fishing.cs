@@ -352,7 +352,7 @@ internal sealed partial class WorkbenchViewModel
 
     public IReadOnlyList<FishingField> BiteFields { get; private set; } = [];
     public IReadOnlyList<FishingField> ReelFields { get; private set; } = [];
-    private IReadOnlyList<FishingField> StaminaFields { get; set; } = [];
+    public IReadOnlyList<FishingField> StaminaFields { get; private set; } = [];
     public FishingRange DetectionRing { get; }
     public FishingRange ResumeAngle { get; }
     public FishingRange PatrolAngle { get; }
@@ -487,7 +487,7 @@ internal sealed partial class WorkbenchViewModel
         [
             .. RegionFields("体力", RecognitionRegion.Stamina),
             Field("检测间隔", 1, 60, o => o.StaminaVision.MonitoringSeconds,
-                (o, x) => o with { StaminaVision = o.StaminaVision with { MonitoringSeconds = x } }, "s", "体力")
+                (o, x) => o with { StaminaVision = o.StaminaVision with { MonitoringSeconds = x } }, "s")
         ];
     }
 

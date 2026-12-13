@@ -45,7 +45,11 @@ internal sealed partial class WorkbenchViewModel
             Field("启动鼠标下移", 0, "px",
                 o => o.InitialMouseDown, (o, v) => o with { InitialMouseDown = v }),
             Field("启动鼠标回抬", 0, "px",
-                o => o.InitialMouseLift, (o, v) => o with { InitialMouseLift = v })
+                o => o.InitialMouseLift, (o, v) => o with { InitialMouseLift = v }),
+            Field("体力监测时间", WoodOptions.MinimumStaminaMonitorWindow, "ms",
+                o => o.StaminaMonitorWindowMilliseconds,
+                (o, v) => o with { StaminaMonitorWindowMilliseconds = v },
+                maximum: WoodOptions.MaximumStaminaMonitorWindow)
         ];
     }
 

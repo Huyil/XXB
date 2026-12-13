@@ -9,6 +9,7 @@ namespace XXB.Desktop.Session;
 
 internal sealed class PreviewSession : IWorkbenchSession
 {
+    private bool pitCalibrationPreference;
     private readonly Dictionary<ModuleId, bool> running = new()
     {
         [ModuleId.Fishing] = false,
@@ -50,7 +51,7 @@ internal sealed class PreviewSession : IWorkbenchSession
     public bool PreviewVisible { get; private set; }
     public string PreviewStatus => "等待检测画面";
     public PreviewPreferences PreviewPreferences { get; private set; } = new();
-    public bool PitCalibrationEnabled { get; private set; }
+    public bool PitCalibrationEnabled => pitCalibrationPreference || running[ModuleId.Wood];
     public bool PitCalibrationRunning => running[ModuleId.Wood] && PitCalibrationEnabled;
     public string PitCalibrationStatus => PitCalibrationRunning ? "示例：随砍树运行" : "未启动";
     public PitCalibrationOptions PitCalibrationOptions { get; private set; } = new();
@@ -59,9 +60,9 @@ internal sealed class PreviewSession : IWorkbenchSession
 
     public void SetPitCalibrationEnabled(bool enabled)
     {
-        if (running[ModuleId.Wood] || PitCalibrationEnabled == enabled)
+        if (running[ModuleId.Wood] || pitCalibrationPreference == enabled)
             return;
-        PitCalibrationEnabled = enabled;
+        pitCalibrationPreference = enabled;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

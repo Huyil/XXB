@@ -220,8 +220,10 @@ internal sealed class FishingImageSearch : IDisposable
         return new(bounds.X, bounds.Y, bounds.Width, bounds.Height);
     }
 
-    public ImageSearchHit? Find(Mat frame, WindowRegion referenceRegion, CapturedFrame? coordinateFrame = null)
+    public ImageSearchHit? Find(Mat frame, WindowRegion referenceRegion,
+        CapturedFrame? coordinateFrame = null, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Rect bounds;
         if (coordinateFrame is null)
             bounds = SearchBounds(referenceRegion, frame.Width, frame.Height);
@@ -234,6 +236,7 @@ internal sealed class FishingImageSearch : IDisposable
             return null;
 
         using var cropped = new Mat(frame, bounds);
+        cancellationToken.ThrowIfCancellationRequested();
         using var imageBuffer = new Mat();
         var image = cropped;
         switch (cropped.Channels())
@@ -242,10 +245,12 @@ internal sealed class FishingImageSearch : IDisposable
                 break;
             case 3:
                 Cv2.CvtColor(cropped, imageBuffer, ColorConversionCodes.BGR2GRAY);
+                cancellationToken.ThrowIfCancellationRequested();
                 image = imageBuffer;
                 break;
             case 4:
                 Cv2.CvtColor(cropped, imageBuffer, ColorConversionCodes.BGRA2GRAY);
+                cancellationToken.ThrowIfCancellationRequested();
                 image = imageBuffer;
                 break;
             default:
@@ -256,6 +261,7 @@ internal sealed class FishingImageSearch : IDisposable
         var coarseHeight = Math.Max(1, (int)Math.Round(image.Height * CoarseScale));
         using var coarseImage = new Mat();
         Cv2.Resize(image, coarseImage, new Size(coarseWidth, coarseHeight), 0, 0, InterpolationFlags.Area);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var candidates = new List<Candidate>(coarseVariants.Length);
         var coarseScaleX = coarseWidth / (double)image.Width;
@@ -264,11 +270,13 @@ internal sealed class FishingImageSearch : IDisposable
         Candidate? exactScaleCandidate = null;
         ImageSearchHit? best = null;
         if (exactScaleVariant is not null &&
-            Match(coarseImage, exactScaleVariant, measurePeakSeparation: IsScaleInRange(1)) is { } exactMatch)
+            Match(coarseImage, exactScaleVariant, measurePeakSeparation: IsScaleInRange(1),
+                cancellationToken: cancellationToken) is { } exactMatch)
         {
             exactScaleCandidate = new(exactMatch.X, exactMatch.Y, exactMatch.Score, exactScaleVariant.Scale);
             var exactVariant = variants.First(item => Math.Abs(item.Scale - 1) < 1e-7);
-            var exactHit = Refine(image, bounds, coarseScaleX, coarseScaleY, exactScaleCandidate.Value, [exactVariant]);
+            var exactHit = Refine(image, bounds, coarseScaleX, coarseScaleY,
+                exactScaleCandidate.Value, [exactVariant], cancellationToken);
             if (IsScaleInRange(1))
             {
                 best = exactHit;
@@ -282,9 +290,10 @@ internal sealed class FishingImageSearch : IDisposable
 
         foreach (var variant in coarseVariants)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (Math.Abs(variant.Scale - 1) < 1e-7)
                 continue;
-            var match = Match(coarseImage, variant);
+            var match = Match(coarseImage, variant, cancellationToken: cancellationToken);
             if (match is { } hit)
                 candidates.Add(new(hit.X, hit.Y, hit.Score, variant.Scale));
         }
@@ -298,11 +307,13 @@ internal sealed class FishingImageSearch : IDisposable
             .ThenByDescending(item => item.Score);
         foreach (var candidate in refinementCandidates)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var candidateVariants = variants.Where(item =>
                 IsScaleInRange(item.Scale) && Math.Abs(item.Scale - candidate.Scale) <= .12501);
             if (exactScaleCandidate == candidate)
                 candidateVariants = candidateVariants.Where(item => Math.Abs(item.Scale - 1) >= 1e-7);
-            var refined = Refine(image, bounds, coarseScaleX, coarseScaleY, candidate, candidateVariants);
+            var refined = Refine(image, bounds, coarseScaleX, coarseScaleY,
+                candidate, candidateVariants, cancellationToken);
             if (refined is { } hit && (best is null || hit.Score > best.Value.Score))
                 best = hit;
 
@@ -333,6 +344,7 @@ internal sealed class FishingImageSearch : IDisposable
             result.Score, result.Scale);
         foreach (var percent in boundaryPercents.Distinct())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var scale = percent / 100d;
             var boundaryVariant = boundaryVariants.FirstOrDefault(item => Math.Abs(item.Scale - scale) < 1e-7) ??
                 variants.FirstOrDefault(item => Math.Abs(item.Scale - scale) < 1e-7);
@@ -340,7 +352,7 @@ internal sealed class FishingImageSearch : IDisposable
                 continue;
 
             var outsideHit = Refine(image, bounds, coarseScaleX, coarseScaleY,
-                boundaryCandidate, [boundaryVariant]);
+                boundaryCandidate, [boundaryVariant], cancellationToken);
             if (outsideHit is { } outside && outside.Score > result.Score + 1e-5)
                 return null;
         }
@@ -368,8 +380,10 @@ internal sealed class FishingImageSearch : IDisposable
     }
 
     private ImageSearchHit? Refine(Mat image, Rect bounds, double coarseScaleX, double coarseScaleY,
-        Candidate candidate, IEnumerable<TemplateVariant> candidateVariants)
+        Candidate candidate, IEnumerable<TemplateVariant> candidateVariants,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var nativeVariant = variants.First(item => Math.Abs(item.Scale - 1) < 1e-7);
         var centerX = (int)Math.Round(candidate.X / coarseScaleX);
         var centerY = (int)Math.Round(candidate.Y / coarseScaleY);
@@ -387,7 +401,8 @@ internal sealed class FishingImageSearch : IDisposable
         ImageSearchHit? best = null;
         foreach (var variant in candidateVariants)
         {
-            var match = Match(local, variant);
+            cancellationToken.ThrowIfCancellationRequested();
+            var match = Match(local, variant, cancellationToken: cancellationToken);
             if (match is not { } hit)
                 continue;
 
@@ -400,8 +415,10 @@ internal sealed class FishingImageSearch : IDisposable
         return best;
     }
 
-    private static MatchResult? Match(Mat image, TemplateVariant variant, bool measurePeakSeparation = false)
+    private static MatchResult? Match(Mat image, TemplateVariant variant, bool measurePeakSeparation = false,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (variant.Image.Width > image.Width || variant.Image.Height > image.Height)
             return null;
 
@@ -414,6 +431,7 @@ internal sealed class FishingImageSearch : IDisposable
         else
             Cv2.MatchTemplate(image, variant.Image, result, mode, variant.Mask);
 
+        cancellationToken.ThrowIfCancellationRequested();
         Cv2.MinMaxLoc(result, out var minimum, out var maximum, out var min, out var max);
         var location = variant.UsesSquaredDifference ? min : max;
         var score = ToScore(variant.UsesSquaredDifference ? minimum : maximum, variant);

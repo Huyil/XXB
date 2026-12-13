@@ -142,9 +142,14 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="获取统计" Style="{StaticResource PageTitle}" Margin="0,0,18,0" />
                 <Button Grid.Column="1" Content="目录" Command="{Binding EditCatalog}" VerticalAlignment="Center" />
-                <Button Grid.Column="2" Content="导出" Command="{Binding ExportRecognition}"
-                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"
-                        AutomationProperties.AutomationId="ExportRecognition" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Margin="0,0,14,0">
+                    <Button Content="清空" Command="{Binding ClearRecognition}" VerticalAlignment="Center" Margin="0,0,10,0"
+                            ToolTip="清空「本次运行」与「本进程累计」统计，不可撤销"
+                            AutomationProperties.AutomationId="ClearRecognition" />
+                    <Button Content="导出" Command="{Binding ExportRecognition}" VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="ExportRecognition" />
+                </StackPanel>
                 <Grid Grid.Column="3" DataContext="{Binding OcrRegion}" VerticalAlignment="Center"
                       IsEnabled="{Binding CanEdit}" AutomationProperties.AutomationId="RegionSummaryRow">
                     <Grid.ColumnDefinitions>

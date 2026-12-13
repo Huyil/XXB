@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Xml;
 using System.Xml.Linq;
 using XXB.Core.Abstractions;
+using XXB.Core.Fishing;
 using XXB.Core.Woodcutting;
 using XXB.Windows.Input;
 using XXB.Windows.Inference;
@@ -16,6 +17,22 @@ namespace XXB.Desktop.Session;
 
 internal sealed partial class WorkingSession
 {
+    private static readonly TimeSpan WoodPickupDetectionTimeout = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan WoodPickupPollInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan WoodStaminaPollInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan WoodStaminaKeyDuration = TimeSpan.FromMilliseconds(80);
+    private const int WoodStaminaDetectionHitThreshold = 2;
+
+    private enum WoodStaminaScanState
+    {
+        Unknown,
+        Depleted,
+        Recovered
+    }
+
+    private readonly record struct WoodStaminaScan(
+        WoodStaminaScanState State, CapturedFrame? Frame, long LastSequence);
+
     public WoodOptions WoodOptions => settings.Wood is { IsValid: true } wood ? wood : new();
     public bool WoodPaused { get; private set; }
 
@@ -50,6 +67,7 @@ internal sealed partial class WorkingSession
         var controls = new WoodInput(TargetIdentity, () => WoodPaused, ToggleWoodPause,
             () => SetModuleRunning(ModuleId.Wood, false),
             hint => SetPhase(ModuleId.Wood, hint ?? progress));
+        var staminaInput = new FishingInput();
         var viewport = new WoodViewport(FishingOptions.WhiteLine.FeetX, FishingOptions.WhiteLine.FeetY);
         using var pickupVision = options.PickupEnabled
             ? new PickupVision(Path.Combine(AppContext.BaseDirectory, "assets", "templates", "pickup.png"))
@@ -68,20 +86,114 @@ internal sealed partial class WorkingSession
                 progress = $"第 {row}/{options.Rows} 行 · 第 {tree}/{options.Columns} 棵";
                 SetPhase(ModuleId.Wood, progress);
             }, cancellationToken, options.PickupEnabled
-                ? token => WaitForWoodPickupAsync(controls, pickupVision!, token)
+                ? token => PerformWoodPickupAsync(controls, token)
                 : null,
                 waitForStaminaRecovery: async token =>
                 {
-                    if (staminaWorker is { } worker)
-                        await worker.WaitForRecoveryAsync(token);
+                    await WaitForWoodStaminaRecoveryAsync(controls, staminaInput,
+                        options.StaminaMonitorWindowMilliseconds, token);
                     SetPhase(ModuleId.Wood, progress);
-                });
+                },
+                detectPickup: options.PickupEnabled
+                    ? token => WaitForWoodPickupAsync(controls, pickupVision!, token)
+                    : null);
             ShowWoodSummary(result, Stopwatch.GetElapsedTime(startedAt));
         }
         finally
         {
+            staminaInput.ReleaseStamina();
             await controls.ReleaseAllAsync(CancellationToken.None);
         }
+    }
+
+    private async Task WaitForWoodStaminaRecoveryAsync(WoodInput input, FishingInput staminaInput,
+        int monitorWindowMilliseconds, CancellationToken cancellationToken)
+    {
+        SetPhase(ModuleId.Wood, "监测体力");
+        var options = FishingOptions.StaminaVision;
+        var lastSequence = capture.Latest.Frame?.Sequence ?? -1;
+        var scan = await ScanWoodStaminaWindowAsync(input, options, monitorWindowMilliseconds,
+            lastSequence, cancellationToken);
+        lastSequence = scan.LastSequence;
+        if (scan.State != WoodStaminaScanState.Depleted || scan.Frame is not { } depletedFrame)
+            return;
+
+        SetPhase(ModuleId.Wood, "体力耗尽，正在补充");
+        var sent = staminaInput.PressStamina(depletedFrame, SafeMode || CalibrationRunning);
+        try
+        {
+            if (sent)
+                await Task.Delay(WoodStaminaKeyDuration, cancellationToken);
+        }
+        finally
+        {
+            staminaInput.ReleaseStamina();
+        }
+
+        Log(LogLevel.Normal, "体力", sent
+            ? "砍树后检测到体力耗尽，已发送 Z，等待体力恢复"
+            : "砍树后检测到体力耗尽，但当前无法发送 Z");
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            scan = await ScanWoodStaminaWindowAsync(input, options, monitorWindowMilliseconds,
+                lastSequence, cancellationToken);
+            lastSequence = scan.LastSequence;
+            if (scan.State == WoodStaminaScanState.Recovered)
+            {
+                Log(LogLevel.Normal, "体力", "检测到体力恢复，继续砍树流程");
+                return;
+            }
+        }
+    }
+
+    private async Task<WoodStaminaScan> ScanWoodStaminaWindowAsync(WoodInput input,
+        StaminaVisionOptions options, int monitorWindowMilliseconds, long afterSequence,
+        CancellationToken cancellationToken)
+    {
+        var elapsedMilliseconds = 0;
+        var lastSequence = afterSequence;
+        var lastWindow = nint.Zero;
+        uint lastProcessId = 0;
+        var depletedFrames = 0;
+        var recoveredFrames = 0;
+
+        while (elapsedMilliseconds < monitorWindowMilliseconds)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var delay = (int)Math.Min(WoodStaminaPollInterval.TotalMilliseconds,
+                monitorWindowMilliseconds - elapsedMilliseconds);
+            await input.DelayAsync(delay, cancellationToken);
+            elapsedMilliseconds += delay;
+
+            if (capture.Latest.Frame is not { } frame || frame.Sequence <= lastSequence)
+                continue;
+            lastSequence = frame.Sequence;
+
+            if (frame.Window != lastWindow || frame.ProcessId != lastProcessId)
+            {
+                lastWindow = frame.Window;
+                lastProcessId = frame.ProcessId;
+                depletedFrames = 0;
+                recoveredFrames = 0;
+            }
+
+            if (FishingVision.DetectStamina(frame, options))
+            {
+                recoveredFrames = 0;
+                if (++depletedFrames >= WoodStaminaDetectionHitThreshold)
+                    return new(WoodStaminaScanState.Depleted, frame, lastSequence);
+            }
+            else
+            {
+                depletedFrames = 0;
+                if (++recoveredFrames >= WoodStaminaDetectionHitThreshold)
+                    return new(WoodStaminaScanState.Recovered, null, lastSequence);
+            }
+        }
+
+        return new(WoodStaminaScanState.Unknown, null, lastSequence);
     }
 
     private static async Task WaitForWoodLineAlignmentAsync(IWoodInput input, IWoodVision vision,
@@ -119,40 +231,74 @@ internal sealed partial class WorkingSession
         throw new TimeoutException("等待坑位直线调平超时，尚未开始砍树。请检查辅助校准与坑位识别。");
     }
 
-    private async Task WaitForWoodPickupAsync(WoodInput input, PickupVision vision,
+    private async Task<bool> WaitForWoodPickupAsync(WoodInput input, PickupVision vision,
         CancellationToken cancellationToken)
     {
         SetPhase(ModuleId.Wood, "等待识别“拾取”图片");
+        var startedAt = Stopwatch.GetTimestamp();
         long lastSequence = -1;
-        while (true)
+        while (Stopwatch.GetElapsedTime(startedAt) < WoodPickupDetectionTimeout)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await input.DelayAsync(250, cancellationToken);
-            if (capture.Latest.Frame is not { } frame || frame.Sequence == lastSequence)
-                continue;
+            if (capture.Latest.Frame is { } frame && frame.Sequence != lastSequence)
+            {
+                lastSequence = frame.Sequence;
+                var remaining = WoodPickupDetectionTimeout - Stopwatch.GetElapsedTime(startedAt);
+                if (remaining <= TimeSpan.Zero)
+                    break;
 
-            lastSequence = frame.Sequence;
-            var matched = await Task.Run(
-                () => vision.Find(frame),
-                cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!matched)
-                continue;
+                using var matchDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                matchDeadline.CancelAfter(remaining);
+                bool matched;
+                try
+                {
+                    matched = await Task.Run(
+                        () => vision.Find(frame, matchDeadline.Token),
+                        matchDeadline.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    return false;
+                }
 
-            SetPhase(ModuleId.Wood, "识别到拾取，按住 F");
-            Log(LogLevel.Normal, "砍树", "识别到拾取提示，按住 F 1 秒");
-            await input.HoldPickupAsync(1000, cancellationToken);
-            SetPhase(ModuleId.Wood, "拾取完成，继续砍树");
-            Log(LogLevel.Normal, "砍树", "拾取按键完成，继续砍树路线");
-            return;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Stopwatch.GetElapsedTime(startedAt) >= WoodPickupDetectionTimeout)
+                    break;
+                if (matched)
+                {
+                    SetPhase(ModuleId.Wood, "识别到拾取，等待体力流程结束");
+                    Log(LogLevel.Normal, "砍树", "识别到拾取提示，等待体力流程结束后按 F");
+                    return true;
+                }
+            }
+
+            var delay = WoodPickupDetectionTimeout - Stopwatch.GetElapsedTime(startedAt);
+            if (delay <= TimeSpan.Zero)
+                break;
+            var pollDelay = delay < WoodPickupPollInterval ? delay : WoodPickupPollInterval;
+            var delayMilliseconds = (int)Math.Clamp(
+                Math.Ceiling(pollDelay.TotalMilliseconds), 1, 250);
+            await input.DelayAsync(delayMilliseconds, cancellationToken);
         }
+
+        SetPhase(ModuleId.Wood, "未识别到拾取，继续砍树");
+        return false;
+    }
+
+    private async Task PerformWoodPickupAsync(WoodInput input, CancellationToken cancellationToken)
+    {
+        SetPhase(ModuleId.Wood, "识别到拾取，按住 F");
+        Log(LogLevel.Normal, "砍树", "识别到拾取提示，按住 F 1 秒");
+        await input.HoldPickupAsync(1000, cancellationToken);
+        SetPhase(ModuleId.Wood, "拾取完成，继续砍树");
+        Log(LogLevel.Normal, "砍树", "拾取按键完成，继续砍树路线");
     }
 
     private static void ShowWoodSummary(WoodRunResult result, TimeSpan elapsed)
     {
         var message = $"本次砍树完成\n\n" +
-            $"砍伐路线：{result.Rows} 行 × {result.Columns} 棵\n" +
-            $"完成数量：{result.Total} 棵\n" +
+            $"计划路线：{result.Rows} 行，每行最多 {result.Columns} 棵\n" +
+            $"实际砍伐：{result.Total} 棵\n" +
             $"总用时：{FormatWoodElapsed(elapsed)}";
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is { } pending && !pending.CheckAccess())
@@ -201,7 +347,9 @@ internal sealed partial class WorkingSession
                     ChopHold = Read("ChopHold", defaults.ChopHold),
                     PickupEnabled = ReadFlag("PickupEnabled", defaults.PickupEnabled),
                     InitialMouseDown = Read("InitialMouseDown", defaults.InitialMouseDown),
-                    InitialMouseLift = Read("InitialMouseLift", defaults.InitialMouseLift)
+                    InitialMouseLift = Read("InitialMouseLift", defaults.InitialMouseLift),
+                    StaminaMonitorWindowMilliseconds = Read(
+                        "StaminaMonitorWindowMilliseconds", defaults.StaminaMonitorWindowMilliseconds)
                 };
                 if (options.IsValid)
                     settings = settings with { Wood = options };

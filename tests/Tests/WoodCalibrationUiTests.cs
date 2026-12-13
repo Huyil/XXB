@@ -79,19 +79,18 @@ internal static partial class Program
             window.UpdateLayout();
             Check(FindVisual<ToggleSwitch>(window, toggle =>
                     toggle.IsVisible &&
-                    AutomationProperties.GetAutomationId(toggle) == "WoodPitCalibrationSwitch") is { IsEnabled: true },
-                "辅助校准启停改为运行详细页开关");
+                    AutomationProperties.GetAutomationId(toggle) == "WoodPitCalibrationSwitch") is null,
+                "运行页不再显示辅助校准开关");
 
             viewModel.WoodFields[1].Value = 1;
             viewModel.Session.SetSafeMode(false);
-            viewModel.Wood.PitCalibrationEnabled = true;
             viewModel.Wood.Toggle.Execute(null);
-            Check(viewModel.Wood.IsRunning && viewModel.Wood.PitCalibrationEnabled &&
+            Check(viewModel.Wood.IsRunning && viewModel.Session.PitCalibrationEnabled &&
                 viewModel.Session.PitCalibrationRunning,
-                "辅助校准偏好随砍树模块启动");
+                "砍树运行期间自动启动辅助校准");
             viewModel.Wood.Toggle.Execute(null);
-            Check(!viewModel.Wood.IsRunning && viewModel.Wood.PitCalibrationEnabled,
-                "砍树停止后保留辅助校准偏好");
+            Check(!viewModel.Wood.IsRunning && !viewModel.Session.PitCalibrationRunning,
+                "砍树停止后自动停止辅助校准");
         }
         finally
         {

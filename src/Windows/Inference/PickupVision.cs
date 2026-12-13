@@ -28,13 +28,15 @@ public sealed class PickupVision : IDisposable
         });
     }
 
-    public bool Find(CapturedFrame frame)
+    public bool Find(CapturedFrame frame, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!CaptureCoordinateMapper.TryGetClientArea(frame, out _))
             return false;
 
         using var image = FishingVision.NativeImage(frame);
-        return search.Find(image, SearchRegion, frame) is not null;
+        cancellationToken.ThrowIfCancellationRequested();
+        return search.Find(image, SearchRegion, frame, cancellationToken) is not null;
     }
 
     public void Dispose() => search.Dispose();
