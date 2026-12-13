@@ -28,6 +28,13 @@ internal sealed class PreviewSession : IWorkbenchSession
     private readonly Dictionary<ModuleId, ModuleHotkey> hotkeys = [];
     private readonly List<LogEntry> logs = [];
     private long logSequence;
+    private bool recognitionGroupByQuality;
+    private static readonly (string Name, string Habitat, string Quality, int Count)[] RecognitionSamples =
+    [
+        ("暗雷龙", "山地湖泊", "金色", 6),
+        ("白云金丝鱼", "平原湖泊", "紫色", 4),
+        ("暗纹东方鲀", "山地湖泊", "白色", 2)
+    ];
 
     public PreviewSession()
     {
@@ -107,16 +114,39 @@ internal sealed class PreviewSession : IWorkbenchSession
     public PatrolMethod PatrolMethod => FishingOptions.PatrolMethod;
     public bool BackgroundReel { get; private set; }
     public IReadOnlyList<LogEntry> Logs => logs.ToArray();
-    public IReadOnlyList<RecognitionCountGroup> RecognitionGroups { get; } =
-        [new("河流", [new("溪鱼", 6), new("河螺", 2)]), new("海岸", [new("银鳍鱼", 4)])];
+    public bool RecognitionGroupByQuality => recognitionGroupByQuality;
+    public IReadOnlyList<RecognitionCountGroup> RecognitionGroups => PreviewGroups()
+        .Select(group => new RecognitionCountGroup(group.Key,
+            group.Select(row => new RecognitionCount(row.Name, row.Count)).ToArray())).ToArray();
     public IReadOnlyList<RecognitionCountGroup> RecognitionRunGroups => RecognitionGroups;
-    public IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups { get; } =
-    [
-        new("河流", [new("溪鱼", 6, 6), new("河螺", 2, 2)]),
-        new("海岸", [new("银鳍鱼", 4, 4)])
-    ];
+    public IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups => PreviewGroups()
+        .Select(group => new RecognitionDetailGroup(group.Key,
+            group.Select(row => new RecognitionDetailRow(row.Name, row.Count, row.Count)).ToArray())).ToArray();
+
+    public void SetRecognitionGroupByQuality(bool enabled)
+    {
+        if (recognitionGroupByQuality == enabled)
+            return;
+        recognitionGroupByQuality = enabled;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     private bool IsBusy => running.Values.Any(active => active);
+
+    private IGrouping<string, (string Name, string Habitat, string Quality, int Count)>[] PreviewGroups() =>
+        RecognitionSamples.GroupBy(row => recognitionGroupByQuality ? row.Quality : row.Habitat)
+            .OrderBy(group => recognitionGroupByQuality ? QualityGroupOrder(group.Key) : 0)
+            .ThenBy(group => group.Key, StringComparer.Ordinal).ToArray();
+
+    private static int QualityGroupOrder(string group) => group switch
+    {
+        "金色" => 0,
+        "紫色" => 1,
+        "蓝色" => 2,
+        "白色" => 3,
+        "未标注" => 99,
+        _ => 4
+    };
 
     public ModuleState GetModule(ModuleId module)
     {

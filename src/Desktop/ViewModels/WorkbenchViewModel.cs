@@ -354,7 +354,8 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
             var existing = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : null;
             var csv = RecognitionCsvExport.Build(
                 session.RecognitionDetailGroups, DateTime.Now, RecognitionRuntime,
-                RecognitionTotalCount, existing);
+                RecognitionTotalCount, existing,
+                session.RecognitionGroupByQuality ? "品质" : "栖息地");
             var temporary = path + ".tmp";
             File.WriteAllText(temporary, csv, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             File.Move(temporary, path, overwrite: true);
@@ -672,6 +673,24 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     }
     public IReadOnlyList<RecognitionCountGroup> RecognitionGroups => session.RecognitionGroups;
     public IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups => session.RecognitionDetailGroups;
+    public bool RecognitionGroupByQuality
+    {
+        get => session.RecognitionGroupByQuality;
+        set
+        {
+            if (value != session.RecognitionGroupByQuality)
+                session.SetRecognitionGroupByQuality(value);
+        }
+    }
+    public bool RecognitionGroupByHabitat
+    {
+        get => !session.RecognitionGroupByQuality;
+        set
+        {
+            if (value && session.RecognitionGroupByQuality)
+                session.SetRecognitionGroupByQuality(false);
+        }
+    }
     public ReadOnlyObservableCollection<LogRow> Logs { get; }
 
     private void OnLogAdded(LogEntry entry)
@@ -1078,6 +1097,16 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public int RecognitionRunTotalCount => owner.RecognitionRunTotalCount;
     public IReadOnlyList<RecognitionCountGroup> RecognitionGroups => owner.RecognitionGroups;
     public IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups => owner.RecognitionDetailGroups;
+    public bool RecognitionGroupByQuality
+    {
+        get => owner.RecognitionGroupByQuality;
+        set => owner.RecognitionGroupByQuality = value;
+    }
+    public bool RecognitionGroupByHabitat
+    {
+        get => owner.RecognitionGroupByHabitat;
+        set => owner.RecognitionGroupByHabitat = value;
+    }
     public UiCommand ExportRecognition => owner.ExportRecognition;
     public string RecognitionExportStatus => owner.RecognitionExportStatus;
     public bool ShowPhase => Phase != "待启动" || IsBlocked;

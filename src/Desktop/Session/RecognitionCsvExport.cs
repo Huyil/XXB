@@ -11,6 +11,7 @@ namespace XXB.Desktop.Session;
 internal static class RecognitionCsvExport
 {
     private const string HabitatHeader = "栖息地";
+    private const string QualityHeader = "品质";
     private const string NameHeader = "名称";
     private const string TotalHeader = "累计";
     private const string UncataloguedHabitat = "未收录";
@@ -20,7 +21,8 @@ internal static class RecognitionCsvExport
         DateTime date,
         string runtime,
         int total,
-        string? existing)
+        string? existing,
+        string groupHeader = HabitatHeader)
     {
         var days = Parse(existing);
         var day = GetOrAdd(days, date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -35,7 +37,8 @@ internal static class RecognitionCsvExport
                     .OrderByDescending(row => row.TotalCount)
                     .ThenBy(row => row.Name, StringComparer.Ordinal)
                     .Select(row => new Row(group.Habitat, row.Name, row.TotalCount)))
-                .ToList()));
+                .ToList(),
+            groupHeader == QualityHeader ? QualityHeader : HabitatHeader));
         return Render(days);
     }
 
@@ -63,7 +66,8 @@ internal static class RecognitionCsvExport
                 builder.Append("  时间,").Append(entry.Time).Append("\r\n");
                 builder.Append("  累计时间,").Append(FormatDuration(entry.Runtime)).Append("\r\n");
                 builder.Append("  总计,").Append(entry.Total.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
-                builder.Append("  ").Append(HabitatHeader).Append(',').Append(NameHeader).Append(',').Append(TotalHeader).Append("\r\n");
+                builder.Append("  ").Append(entry.GroupHeader).Append(',').Append(NameHeader).Append(',')
+                    .Append(TotalHeader).Append("\r\n");
                 foreach (var row in entry.Rows)
                     builder.Append("  ").Append(Escape(row.Habitat)).Append(',')
                         .Append(Escape(row.Name)).Append(',')
@@ -139,7 +143,9 @@ internal static class RecognitionCsvExport
                     if (heading == "entry" && entry is not null)
                         entry.Total = total;
                     break;
-                case HabitatHeader:
+                case HabitatHeader or QualityHeader:
+                    if (entry is not null)
+                        entry.GroupHeader = key;
                     inBody = true;
                     break;
             }
@@ -155,7 +161,8 @@ internal static class RecognitionCsvExport
         line.StartsWith("累计时间,", StringComparison.Ordinal) ||
         line.StartsWith("总计,", StringComparison.Ordinal) ||
         line.StartsWith("总数,", StringComparison.Ordinal) ||
-        line.StartsWith(HabitatHeader + ",", StringComparison.Ordinal);
+        line.StartsWith(HabitatHeader + ",", StringComparison.Ordinal) ||
+        line.StartsWith(QualityHeader + ",", StringComparison.Ordinal);
 
     private static Day GetOrAdd(List<Day> days, string date)
     {
@@ -237,12 +244,18 @@ internal static class RecognitionCsvExport
         public List<Entry> Entries { get; } = [];
     }
 
-    private sealed class Entry(string time, TimeSpan runtime, int total, List<Row> rows)
+    private sealed class Entry(
+        string time,
+        TimeSpan runtime,
+        int total,
+        List<Row> rows,
+        string groupHeader = HabitatHeader)
     {
         public string Time { get; } = time;
         public TimeSpan Runtime { get; set; } = runtime;
         public int Total { get; set; } = total;
         public List<Row> Rows { get; } = rows;
+        public string GroupHeader { get; set; } = groupHeader;
     }
 
     private sealed record Row(string Habitat, string Name, int Count);

@@ -14,20 +14,35 @@
         </DataTemplate.Resources>
         <Grid MaxWidth="900" AutomationProperties.AutomationId="DesktopTwinContent">
             <StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                    <TextBlock Text="桌面分身" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
-                    <Button Content="?" Command="{Binding OpenDesktopTwinHelp}"
-                            AutomationProperties.Name="桌面分身使用说明" ToolTip="打开桌面分身使用说明"
-                            Width="24" Height="24" MinHeight="24" FontSize="13"
-                            Margin="6,0,0,0" VerticalAlignment="Center">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
-                                <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-                                <Setter Property="Foreground" Value="{DynamicResource Muted}" />
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                </StackPanel>
+                <DockPanel Margin="0,0,0,16">
+                    <!-- 分身画布入口固定在标题栏右侧：连接后随时可见，不用滚到会话状态行。 -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="显示分身窗口" Style="{StaticResource QuietButton}"
+                                Command="{Binding ShowChildSessionWindow}"
+                                Visibility="{Binding CanShowChildSessionWindow, Converter={StaticResource VisibleWhen}}"
+                                AutomationProperties.AutomationId="ShowChildSessionWindow" />
+                        <Button Content="分身 XXB 显示" Margin="8,0,0,0" Style="{StaticResource QuietButton}"
+                                Command="{Binding ActivateChildSessionXxb}"
+                                IsEnabled="{Binding CanActivateChildSessionXxb}"
+                                Visibility="{Binding CanShowChildSessionWindow, Converter={StaticResource VisibleWhen}}"
+                                ToolTip="显示分身窗口，并把分身中的 XXB 切到前台"
+                                AutomationProperties.AutomationId="ActivateChildSessionXxb" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="桌面分身" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
+                        <Button Content="?" Command="{Binding OpenDesktopTwinHelp}"
+                                AutomationProperties.Name="桌面分身使用说明" ToolTip="打开桌面分身使用说明"
+                                Width="24" Height="24" MinHeight="24" FontSize="13"
+                                Margin="6,0,0,0" VerticalAlignment="Center">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
                 <controls:SlidingTabControl SelectedIndex="{Binding DesktopTwinTab, Mode=TwoWay}"
                                             Style="{StaticResource SlidingTabs}">
                     <TabItem Header="连接与启动">
@@ -78,18 +93,6 @@
                                             <Button Content="连接分身" Style="{StaticResource PrimaryButton}"
                                                     Command="{Binding ConnectChildSession}"
                                                     AutomationProperties.AutomationId="ConnectChildSession" />
-                                            <Button Content="显示分身窗口" Margin="8,0,0,0"
-                                                    Style="{StaticResource QuietButton}"
-                                                    Command="{Binding ShowChildSessionWindow}"
-                                                    Visibility="{Binding CanShowChildSessionWindow, Converter={StaticResource VisibleWhen}}"
-                                                    AutomationProperties.AutomationId="ShowChildSessionWindow" />
-                                            <Button Content="切到 XXB 前台" Margin="8,0,0,0"
-                                                    Style="{StaticResource QuietButton}"
-                                                    Command="{Binding ActivateChildSessionXxb}"
-                                                    IsEnabled="{Binding CanActivateChildSessionXxb}"
-                                                    Visibility="{Binding CanShowChildSessionWindow, Converter={StaticResource VisibleWhen}}"
-                                                    ToolTip="显示分身窗口并将分身中的 XXB 切到前台"
-                                                    AutomationProperties.AutomationId="ActivateChildSessionXxb" />
                                             <Button Content="停止分身" Margin="8,0,0,0"
                                                     Style="{StaticResource DangerButton}"
                                                     Command="{Binding StopChildSession}"

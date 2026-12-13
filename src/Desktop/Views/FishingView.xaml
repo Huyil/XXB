@@ -580,10 +580,14 @@
                                 </StackPanel>
                                 <StackPanel IsEnabled="{Binding CanEditPatrolMethod}">
                                     <TextBlock Text="共用" Style="{StaticResource FishingHeading}" />
-                                    <UniformGrid Columns="2" AutomationProperties.AutomationId="FishingCharacterAnchorRow">
-                                        <ContentControl Style="{StaticResource FishingPairItem}" Content="{Binding CommonFields[0]}" />
-                                        <ContentControl Style="{StaticResource FishingPairItem}" Content="{Binding CommonFields[1]}" />
-                                    </UniformGrid>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="人物基准点" VerticalAlignment="Center"
+                                                   Margin="0,0,8,6" />
+                                        <UniformGrid Columns="2" AutomationProperties.AutomationId="FishingCharacterAnchorRow">
+                                            <ContentControl Style="{StaticResource FishingPairItem}" Content="{Binding CommonFields[0]}" />
+                                            <ContentControl Style="{StaticResource FishingPairItem}" Content="{Binding CommonFields[1]}" />
+                                        </UniformGrid>
+                                    </DockPanel>
                                     <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding CoastlineFields[10]}" />
                                     <Border Style="{StaticResource FishingDivider}" />
                                 </StackPanel>

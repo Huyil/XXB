@@ -13,7 +13,8 @@ public static class CreatureCatalog
     public static IReadOnlyList<CatalogEntry> ReadLegacyEntries(JsonElement document)
     {
         var entries = new List<CatalogEntry>();
-        if (document.GetProperty("version").GetInt32() != 1)
+        var version = document.GetProperty("version").GetInt32();
+        if (version is not (1 or 2))
             throw new InvalidDataException("旧版生物目录版本不受支持。");
         var habitats = new HashSet<string>();
         foreach (var group in document.GetProperty("categories").EnumerateArray())
@@ -25,7 +26,10 @@ public static class CreatureCatalog
             {
                 var name = Label(species.GetProperty("name").GetString());
                 var id = Label(species.GetProperty("id").GetString());
-                entries.Add(new(id, name, habitat));
+                var quality = version == 2 && species.TryGetProperty("quality", out var value)
+                    ? QualityLabel(value.GetString())
+                    : "未标注";
+                entries.Add(new(id, name, habitat, quality));
             }
         }
         return Validate(entries);
@@ -37,15 +41,46 @@ public static class CreatureCatalog
 
     public static JsonElement ToDocument(IEnumerable<CatalogEntry> entries) => JsonSerializer.SerializeToElement(new
     {
-        version = 1,
+        version = 2,
         categories = Validate(entries).GroupBy(entry => entry.Habitat).Select(group => new
         {
             name = group.Key,
-            species = group.Select(entry => new { id = entry.Id, name = entry.Name })
+            species = group.Select(entry => new
+            {
+                id = entry.Id,
+                name = entry.Name,
+                quality = entry.Quality
+            })
         })
     });
 
     public static Dictionary<string, string> ReadWorkbook(string path) => Locations(ReadWorkbookEntries(path));
+
+    public static Dictionary<string, string> Qualities(IEnumerable<CatalogEntry> entries) =>
+        entries.GroupBy(entry => entry.Name).ToDictionary(group => group.Key,
+            group => group.Select(entry => QualityLabel(entry.Quality)).Distinct().Take(2).Count() == 1
+                ? QualityLabel(group.First().Quality) : "未标注");
+
+    public static IReadOnlyList<CatalogEntry> ApplyVerifiedQualities(
+        IEnumerable<CatalogEntry> entries,
+        IEnumerable<CatalogEntry> verifiedEntries)
+    {
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["彩虹鳟"] = "虹鳟",
+            ["黄金突额隆头鱼"] = "金黄突额隆头鱼",
+            ["黑珍珠鳉"] = "黑珍珠鱂"
+        };
+        var verified = Qualities(verifiedEntries);
+        return entries.Select(entry =>
+        {
+            if (QualityLabel(entry.Quality) != "未标注")
+                return entry with { Quality = QualityLabel(entry.Quality) };
+
+            var sourceName = aliases.GetValueOrDefault(entry.Name, entry.Name);
+            return entry with { Quality = verified.GetValueOrDefault(sourceName, "未标注") };
+        }).ToArray();
+    }
 
     public static IReadOnlyList<CatalogEntry> ReadWorkbookEntries(string path)
     {
@@ -73,6 +108,8 @@ public static class CreatureCatalog
                 })).ToArray();
         var nameColumn = rows[0].Single(cell => cell.Value == "名字").Key;
         var habitatColumn = rows[0].Single(cell => cell.Value == "出没地").Key;
+        var qualityColumn = rows[0].Where(cell => cell.Value == "品质")
+            .Select(cell => cell.Key).FirstOrDefault();
         var result = new List<CatalogEntry>();
         var seen = new HashSet<(string, string)>();
         foreach (var row in rows.Skip(1))
@@ -80,7 +117,8 @@ public static class CreatureCatalog
             var name = row.GetValueOrDefault(nameColumn);
             var habitat = row.GetValueOrDefault(habitatColumn);
             if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(habitat) && seen.Add((habitat, name)))
-                result.Add(new(StableId(habitat, name), name, habitat));
+                result.Add(new(StableId(habitat, name), name, habitat,
+                    qualityColumn is not null ? QualityLabel(row.GetValueOrDefault(qualityColumn)) : "未标注"));
         }
         return result;
     }
@@ -101,9 +139,13 @@ public static class CreatureCatalog
     private static string Label(string? value) => !string.IsNullOrWhiteSpace(value)
         ? value.Trim() : throw new InvalidDataException("名称或生物标识不能为空。");
 
+    private static string QualityLabel(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "未标注" : value.Trim();
+
     private static CatalogEntry[] Validate(IEnumerable<CatalogEntry> entries)
     {
-        var result = entries.Select(entry => new CatalogEntry(Label(entry.Id), Label(entry.Name), Label(entry.Habitat))).ToArray();
+        var result = entries.Select(entry => new CatalogEntry(
+            Label(entry.Id), Label(entry.Name), Label(entry.Habitat), QualityLabel(entry.Quality))).ToArray();
         if (result.Any(entry => entry.Habitat == "未收录"))
             throw new InvalidDataException("“未收录”是保留分类。");
         if (result.GroupBy(entry => entry.Id).Any(group => group.Count() > 1))

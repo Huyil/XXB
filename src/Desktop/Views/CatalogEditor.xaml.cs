@@ -23,7 +23,7 @@ public partial class CatalogEditor : WorkbenchWindow
     {
         InitializeComponent();
         this.session = session;
-        draft = new(session.GetCatalog().Select(entry => new Row(entry.Id, entry.Name, entry.Habitat)));
+        draft = new(session.GetCatalog().Select(entry => new Row(entry.Id, entry.Name, entry.Habitat, entry.Quality)));
         catalogView = new ListCollectionView(draft);
         catalogView.Filter = Matches;
         Entries.ItemsSource = catalogView;
@@ -39,12 +39,14 @@ public partial class CatalogEditor : WorkbenchWindow
         var existing = draft.Select(row => (row.Name.Trim(), row.Habitat.Trim())).ToArray();
         var categories = existing.Select(entry => entry.Item2).Where(value => value.Length > 0)
             .Distinct(StringComparer.Ordinal).ToArray();
-        var dialog = new CatalogEntryDialog(category, categories, existing) { Owner = this };
+        var qualities = draft.Select(row => row.Quality.Trim()).Where(value => value.Length > 0)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        var dialog = new CatalogEntryDialog(category, categories, qualities, existing) { Owner = this };
         if (!ShowCatalogDialog(dialog))
             return;
 
         ErrorText.Text = "";
-        var row = new Row(Guid.NewGuid().ToString("N"), dialog.SpeciesName, dialog.Category);
+        var row = new Row(Guid.NewGuid().ToString("N"), dialog.SpeciesName, dialog.Category, dialog.Quality);
         selectedCategory = row.Habitat;
         draft.Insert(0, row);
         SearchInput.Clear();
@@ -87,7 +89,8 @@ public partial class CatalogEditor : WorkbenchWindow
         var query = SearchInput.Text.Trim();
         return (selectedCategory is null || row.Habitat.Trim() == selectedCategory) &&
                (query.Length == 0 ||
-                $"{row.Name.Trim()} {row.Habitat.Trim()}".Contains(query, StringComparison.CurrentCultureIgnoreCase));
+                $"{row.Name.Trim()} {row.Habitat.Trim()} {row.Quality.Trim()}"
+                    .Contains(query, StringComparison.CurrentCultureIgnoreCase));
     }
 
     private void SearchChanged(object sender, TextChangedEventArgs args)
@@ -163,7 +166,8 @@ public partial class CatalogEditor : WorkbenchWindow
             return;
         try
         {
-            session.SaveCatalog(draft.Select(row => new CatalogEntry(row.Id, row.Name, row.Habitat)).ToArray());
+            session.SaveCatalog(draft.Select(row =>
+                new CatalogEntry(row.Id, row.Name, row.Habitat, row.Quality)).ToArray());
             DialogResult = true;
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
@@ -175,11 +179,12 @@ public partial class CatalogEditor : WorkbenchWindow
     private bool CommitEdit() => !catalogView.IsEditingItem ||
         (Entries.CommitEdit(DataGridEditingUnit.Cell, true) && Entries.CommitEdit(DataGridEditingUnit.Row, true));
 
-    private sealed class Row(string id, string name, string habitat)
+    private sealed class Row(string id, string name, string habitat, string quality)
     {
         public string Id { get; } = id;
         public string Name { get; set; } = name;
         public string Habitat { get; set; } = habitat;
+        public string Quality { get; set; } = quality;
     }
 
     private sealed record CategoryOption(string Name, int Count, bool IsAll = false);

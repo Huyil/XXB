@@ -11,11 +11,14 @@ public partial class CatalogEntryDialog : WorkbenchWindow
     internal CatalogEntryDialog(
         string category,
         string[] categories,
+        string[] qualities,
         (string Name, string Category)[] existingEntries)
     {
         InitializeComponent();
         CategoryInput.ItemsSource = categories;
         CategoryInput.Text = category;
+        QualityInput.ItemsSource = qualities;
+        QualityInput.Text = "未标注";
         this.existingEntries = existingEntries;
         Loaded += (_, _) =>
         {
@@ -26,6 +29,7 @@ public partial class CatalogEntryDialog : WorkbenchWindow
 
     internal string Category => CategoryInput.Text.Trim();
     internal string SpeciesName => NameInput.Text.Trim();
+    internal string Quality => string.IsNullOrWhiteSpace(QualityInput.Text) ? "未标注" : QualityInput.Text.Trim();
 
     private void Confirm(object sender, RoutedEventArgs args)
     {

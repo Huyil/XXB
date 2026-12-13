@@ -193,6 +193,24 @@
             </ContentControl>
             <TextBlock Text="{Binding CatalogError}" Style="{StaticResource InputErrorText}"
                        TextWrapping="Wrap" Margin="0,0,0,10" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                <TextBlock Text="分组" Style="{StaticResource Supporting}" VerticalAlignment="Center"
+                           Margin="0,0,8,0" />
+                <Border Style="{StaticResource SegmentGroup}">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Content="出没地" GroupName="RecognitionGrouping"
+                                     IsChecked="{Binding RecognitionGroupByHabitat, Mode=TwoWay}"
+                                     Style="{StaticResource SegmentButton}"
+                                     AutomationProperties.Name="按出没地分组"
+                                     AutomationProperties.AutomationId="RecognitionGroupByHabitat" />
+                        <RadioButton Content="品质" GroupName="RecognitionGrouping"
+                                     IsChecked="{Binding RecognitionGroupByQuality, Mode=TwoWay}"
+                                     Style="{StaticResource SegmentButton}"
+                                     AutomationProperties.Name="按品质分组"
+                                     AutomationProperties.AutomationId="RecognitionGroupByQuality" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
             <ContentControl Content="{Binding Recognition}" Focusable="False"
                             ContentTemplate="{StaticResource RecognitionStatisticsBlock}" />
         </StackPanel>

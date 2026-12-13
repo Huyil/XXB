@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:XXB.Desktop.Controls"
-        Title="目录" Width="860" Height="500" MinWidth="640" MinHeight="440" ResizeMode="CanResize"
+        Title="目录" Width="940" Height="500" MinWidth="700" MinHeight="440" ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Style="{DynamicResource CatalogWindowStyle}">
     <controls:WorkbenchWindow.Resources>
@@ -198,7 +198,7 @@
                             </Style>
                         </DataGrid.ColumnHeaderStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="名称" Width="*" Binding="{Binding Name}">
+                            <DataGridTextColumn Header="名称" Width="1.3*" Binding="{Binding Name}">
                                 <DataGridTextColumn.CellStyle>
                                     <Style TargetType="DataGridCell" BasedOn="{StaticResource CatalogCell}">
                                         <Setter Property="BorderThickness" Value="3,0,0,0" />
@@ -211,7 +211,16 @@
                                     </Style>
                                 </DataGridTextColumn.CellStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="类别" Width="*" Binding="{Binding Habitat}">
+                            <DataGridTextColumn Header="出没地" Width="1.2*" Binding="{Binding Habitat}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+                                        <Setter Property="Margin" Value="2,0" />
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="品质" Width="*" Binding="{Binding Quality}">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Foreground" Value="{DynamicResource Muted}" />

@@ -99,6 +99,8 @@ internal interface IWorkbenchSession
     bool HasCatalogEditor => false;
     IReadOnlyList<CatalogEntry> GetCatalog() => [];
     void SaveCatalog(IReadOnlyList<CatalogEntry> entries) { }
+    bool RecognitionGroupByQuality => false;
+    void SetRecognitionGroupByQuality(bool enabled) { }
     PatrolMethod PatrolMethod => PatrolMethod.WhiteLine;
     void SetPatrolMethod(PatrolMethod method) { }
     FishingOptions FishingOptions => new();

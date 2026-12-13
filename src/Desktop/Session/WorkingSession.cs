@@ -46,6 +46,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private Dictionary<string, int> sessionCounts = [];
     /// <summary>本次运行（识别统计模块一次启停）的计数，模块启动时清零。</summary>
     private Dictionary<string, int> runCounts = [];
+    private IReadOnlyList<CatalogEntry>? verifiedCatalog;
     private string? captureIssue;
     private bool logWriteFailed;
     private bool logDiskWritesStopped;
@@ -198,6 +199,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public string ThemeModeKey => ThemeManager.GetKey(settings.ThemeModeKey);
     public string AccentThemeKey => AccentThemeManager.Get(settings.AccentThemeKey).Key;
     public bool HasCatalogEditor => true;
+    public bool RecognitionGroupByQuality => settings.RecognitionGroupByQuality;
     public bool SupportsCalibration => true;
     public YoloModelCatalog ModelCatalog { get; }
     public bool BackgroundReel => settings.BackgroundReel;
@@ -664,7 +666,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         // 本次运行从零开始计数；本进程累计（sessionCounts）与历史总量（totals）继续累加。
         runCounts = [];
         var history = new RecognitionHistory(catalog, totals, sessionCounts, runCounts);
-        UpdateCounts(catalog);
+        UpdateCounts();
         using var recognizer = await LoadOcrRecognizerAsync(modelDirectory, ct);
         phases[ModuleId.Recognition] = "等待画面";
         Notify();
@@ -682,7 +684,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 if (history.Observe(text) is { } name)
                 {
                     totals = new(history.Total);
-                    UpdateCounts(catalog);
+                    UpdateCounts();
                     settings = settings with { CreatureTotals = totals };
                     SaveSettings();
                     Log(LogLevel.Normal, "获取统计", $"已识别 {name}");
@@ -724,10 +726,14 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         }
     }
 
-    private void UpdateCounts(IReadOnlyDictionary<string, string> catalog)
+    private void UpdateCounts(IReadOnlyList<CatalogEntry>? entries = null)
     {
-        RecognitionGroups = GroupCounts(sessionCounts, catalog);
-        RecognitionRunGroups = GroupCounts(runCounts, catalog);
+        var catalog = entries ?? GetCatalog();
+        var groups = settings.RecognitionGroupByQuality
+            ? CreatureCatalog.Qualities(catalog)
+            : CreatureCatalog.Locations(catalog);
+        RecognitionGroups = GroupCounts(sessionCounts, groups, settings.RecognitionGroupByQuality);
+        RecognitionRunGroups = GroupCounts(runCounts, groups, settings.RecognitionGroupByQuality);
         RecognitionDetailGroups = MergeDetailGroups(RecognitionGroups, RecognitionRunGroups);
     }
 
@@ -737,7 +743,17 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         // 原地清空字典：识别线程里的 RecognitionHistory 持有同一引用，清完继续从 0 累加。
         runCounts.Clear();
         sessionCounts.Clear();
-        UpdateCounts(CreatureCatalog.Locations(GetCatalog()));
+        UpdateCounts();
+        Notify();
+    }
+
+    public void SetRecognitionGroupByQuality(bool enabled)
+    {
+        if (settings.RecognitionGroupByQuality == enabled)
+            return;
+        settings = settings with { RecognitionGroupByQuality = enabled };
+        UpdateCounts();
+        SaveSettings();
         Notify();
     }
 
@@ -754,18 +770,56 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         }).ToArray();
 
     private static IReadOnlyList<RecognitionCountGroup> GroupCounts(Dictionary<string, int> counts,
-        IReadOnlyDictionary<string, string> catalog) => counts
+        IReadOnlyDictionary<string, string> catalog, bool byQuality) => counts
         .GroupBy(item => catalog.GetValueOrDefault(item.Key, "未收录"))
-        .OrderBy(group => group.Key == "未收录").ThenBy(group => group.Key)
-        .Select(group => new RecognitionCountGroup(group.Key, group
+        .OrderBy(group => GroupOrder(group.Key, byQuality))
+        .ThenBy(group => group.Key, StringComparer.Ordinal)
+        .Select(group => new RecognitionCountGroup(byQuality ? ShortQuality(group.Key) : group.Key, group
             .OrderByDescending(item => item.Value).ThenBy(item => item.Key)
             .Select(item => new RecognitionCount(item.Key, item.Value)).ToArray())).ToArray();
 
-    public IReadOnlyList<CatalogEntry> GetCatalog() => settings.Catalog is { } imported
-        ? CreatureCatalog.ReadLegacyEntries(imported)
-        : store.Read<Dictionary<string, string>>(CatalogFile) is { } earlier
-            ? earlier.Select(entry => new CatalogEntry(CreatureCatalog.StableId(entry.Value, entry.Key), entry.Key, entry.Value)).ToArray()
-            : CreatureCatalog.ReadWorkbookEntries(Path.Combine(AppContext.BaseDirectory, "assets", "creature_catalog.xlsx"));
+    /// <summary>品质分组显示去掉末尾的「色」：白色 → 白、紫色 → 紫。</summary>
+    private static string ShortQuality(string quality) =>
+        quality.Length > 1 && quality.EndsWith('色') ? quality[..^1] : quality;
+
+    private static int GroupOrder(string group, bool byQuality)
+    {
+        if (group == "未收录")
+            return 100;
+        if (!byQuality)
+            return 0;
+        return group switch
+        {
+            "金色" => 0,
+            "紫色" => 1,
+            "蓝色" => 2,
+            "白色" => 3,
+            "未标注" => 99,
+            _ => 4
+        };
+    }
+
+    public IReadOnlyList<CatalogEntry> GetCatalog()
+    {
+        if (settings.Catalog is { } imported)
+        {
+            var entries = CreatureCatalog.ReadLegacyEntries(imported);
+            return imported.GetProperty("version").GetInt32() == 1
+                ? CreatureCatalog.ApplyVerifiedQualities(entries, VerifiedCatalog())
+                : entries;
+        }
+        if (store.Read<Dictionary<string, string>>(CatalogFile) is { } earlier)
+        {
+            var legacyEntries = earlier.Select(entry =>
+                new CatalogEntry(CreatureCatalog.StableId(entry.Value, entry.Key), entry.Key, entry.Value));
+            return CreatureCatalog.ApplyVerifiedQualities(legacyEntries, VerifiedCatalog());
+        }
+        return VerifiedCatalog();
+    }
+
+    private IReadOnlyList<CatalogEntry> VerifiedCatalog() =>
+        verifiedCatalog ??= CreatureCatalog.ReadWorkbookEntries(
+            Path.Combine(AppContext.BaseDirectory, "assets", "creature_catalog.xlsx"));
 
     public void SaveCatalog(IReadOnlyList<CatalogEntry> entries)
     {
@@ -792,7 +846,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         totals = renamedTotals;
         sessionCounts = renamedSession;
         runCounts = renamedRun;
-        UpdateCounts(CreatureCatalog.Locations(entries));
+        UpdateCounts(entries);
     }
 
     private static Dictionary<string, int> RenameCounts(Dictionary<string, int> counts, Dictionary<string, string> renames) =>
@@ -1110,7 +1164,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         CookingOptions? Cooking = null, ModuleHotkey? CookingHotkey = null,
         MainWindowCloseBehavior CloseBehavior = MainWindowCloseBehavior.Ask,
         InferenceOptions? Keng = null, PitCalibrationOptions? PitCalibration = null,
-        bool PitCalibrationEnabled = false)
+        bool PitCalibrationEnabled = false, bool RecognitionGroupByQuality = false)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));
