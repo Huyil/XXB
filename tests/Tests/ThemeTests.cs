@@ -160,7 +160,7 @@ internal static partial class Program
                     window.UpdateLayout();
                 }
 
-                var catalogDialog = new CatalogEntryDialog("", [], []) { Owner = window };
+                var catalogDialog = new CatalogEntryDialog("", [], [], []) { Owner = window };
                 catalogDialog.Show();
                 catalogDialog.UpdateLayout();
                 CheckDarkTextContrast(catalogDialog, "Catalog dialog");
