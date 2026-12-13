@@ -27,7 +27,9 @@ public sealed class PreviewCanvas : FrameworkElement
     private static readonly Pen RingPen = MakePen(Colors.LightBlue);
     private static readonly Pen DirectionPen = MakePen(Colors.Yellow, 4);
     private static readonly Pen PitBoxPen = MakePen(Colors.OrangeRed, 3);
+    private static readonly Pen PitPredictedBoxPen = MakeDashedPen(Colors.DeepSkyBlue, 3);
     private static readonly Pen PitLinePen = MakePen(Colors.Yellow, 4);
+    private static readonly Pen PitRegionPen = MakeDashedPen(Colors.DeepSkyBlue, 2);
     private static readonly Pen PreviousRegionPen = new(Brushes.White, 1.5) { DashStyle = DashStyles.Dash };
     private static readonly Pen DraftPen = MakePen(Colors.Cyan, 2);
     private static readonly Typeface LabelTypeface = new(SystemFonts.MessageFontFamily, FontStyles.Normal,
@@ -40,8 +42,10 @@ public sealed class PreviewCanvas : FrameworkElement
     private CapturedFrame? frame;
     private FishingPreviewFrame? detail;
     private PitCalibrationFrame? pitDetail;
+    private PitCalibrationOptions? pitOptions;
     private bool showPitBoxes = true;
     private bool showPitLine = true;
+    private bool showPitMiddleRegion = true;
     private FishingOptions? options;
     private WindowRegion? roi;
     private WindowRegion? findRegion;
@@ -183,11 +187,14 @@ public sealed class PreviewCanvas : FrameworkElement
 
     internal void UpdateFrame(CapturedFrame? next, FishingPreviewFrame? overlays, FishingOptions fishing,
         WindowRegion recognition, WindowRegion? searchRegion, PreviewMarker flags,
-        PitCalibrationFrame? pit = null, bool showPitBoxes = true, bool showPitLine = true)
+        PitCalibrationFrame? pit = null, bool showPitBoxes = true, bool showPitLine = true,
+        PitCalibrationOptions? pitOptions = null, bool showPitMiddleRegion = true)
     {
         if (ReferenceEquals(frame, next) && ReferenceEquals(detail, overlays) && options == fishing &&
             roi == recognition && findRegion == searchRegion && flags == markers &&
-            ReferenceEquals(pitDetail, pit) && this.showPitBoxes == showPitBoxes && this.showPitLine == showPitLine)
+            ReferenceEquals(pitDetail, pit) && this.pitOptions == pitOptions &&
+            this.showPitBoxes == showPitBoxes && this.showPitLine == showPitLine &&
+            this.showPitMiddleRegion == showPitMiddleRegion)
             return;
 
         if (!ReferenceEquals(frame, next))
@@ -213,8 +220,10 @@ public sealed class PreviewCanvas : FrameworkElement
         frame = next;
         detail = overlays;
         pitDetail = pit;
+        this.pitOptions = pitOptions;
         this.showPitBoxes = showPitBoxes;
         this.showPitLine = showPitLine;
+        this.showPitMiddleRegion = showPitMiddleRegion;
         options = fishing;
         roi = recognition;
         findRegion = searchRegion;
@@ -225,7 +234,8 @@ public sealed class PreviewCanvas : FrameworkElement
     internal void SetMarkers(PreviewMarker flags)
     {
         if (options is { } fishing && roi is { } recognition)
-            UpdateFrame(frame, detail, fishing, recognition, findRegion, flags, pitDetail, showPitBoxes, showPitLine);
+            UpdateFrame(frame, detail, fishing, recognition, findRegion, flags, pitDetail, showPitBoxes,
+                showPitLine, pitOptions, showPitMiddleRegion);
     }
 
     private void CopyFrame(CapturedFrame next)
@@ -264,6 +274,15 @@ public sealed class PreviewCanvas : FrameworkElement
         if (paintedMask is { } mask && maskBitmap is not null)
             drawing.DrawImage(maskBitmap, new Rect(mask.Left, mask.Top, mask.Width * mask.Scale, maskBitmap.PixelHeight * mask.Scale));
 
+        if (showPitMiddleRegion && pitOptions is { IsValid: true } regionOptions)
+        {
+            var top = regionOptions.MiddleRegionTopPercent * WindowRegion.ReferenceHeight / 100d;
+            var bottom = regionOptions.MiddleRegionBottomPercent * WindowRegion.ReferenceHeight / 100d;
+            var region = new Rect(0, top, WindowRegion.ReferenceWidth, bottom - top);
+            drawing.DrawRectangle(null, PitRegionPen, region);
+            AddLabel("土坑中间区域", PitRegionPen.Brush, region);
+        }
+
         var feet = new Point(options.WhiteLine.FeetX, options.WhiteLine.FeetY);
         var reel = options.ReelVision;
         if (findRegion is { } find)
@@ -293,7 +312,7 @@ public sealed class PreviewCanvas : FrameworkElement
                 foreach (var box in pitDetections)
                 {
                     if (box.Right > box.Left && box.Bottom > box.Top)
-                        drawing.DrawRectangle(null, PitBoxPen,
+                        drawing.DrawRectangle(null, box.IsPredicted ? PitPredictedBoxPen : PitBoxPen,
                             new Rect(box.Left, box.Top, box.Right - box.Left, box.Bottom - box.Top));
                 }
             if (showPitLine && pitDetail.Line is { } pitLine)
@@ -482,6 +501,14 @@ public sealed class PreviewCanvas : FrameworkElement
     private static Pen MakePen(Color color, double thickness = 3)
     {
         var pen = new Pen(new SolidColorBrush(color), thickness);
+        pen.Freeze();
+        return pen;
+    }
+
+    private static Pen MakeDashedPen(Color color, double thickness)
+    {
+        var pen = new Pen(new SolidColorBrush(color), thickness);
+        pen.DashStyle = DashStyles.Dash;
         pen.Freeze();
         return pen;
     }

@@ -36,19 +36,37 @@ internal static partial class Program
             Check(FindVisual<Button>(page, button => button.Content is "暂停" or "继续") is null,
                 "砍树参数页顶部不显示暂停按钮");
             Check(FindVisual<IntegerBox>(tabs, box =>
-                    box.IsVisible && AutomationProperties.GetName(box) == "水平容差") is not null,
-                "水平容差已放入砍树参数页");
+                    box.IsVisible && AutomationProperties.GetName(box) == "水平容差") is null,
+                "砍树参数页不重复显示辅助校准参数");
             Check(FindVisual<IntegerBox>(tabs, box =>
-                    box.IsVisible && AutomationProperties.GetName(box) == "最慢转速") is not null,
-                "最慢转速已放入砍树参数页");
+                    box.IsVisible && AutomationProperties.GetName(box) == "最慢转速") is null,
+                "砍树参数页不重复显示最慢转速");
 
             tabs.SetCurrentValue(Selector.SelectedIndexProperty, 1);
             window.UpdateLayout();
-            Check(FindVisual<PitCalibrationCanvas>(tabs, canvas => canvas.IsVisible) is not null,
-                "辅助校准分页可实例化坑位预览画布");
+            Check(FindVisual<PitCalibrationCanvas>(tabs, canvas => canvas.IsVisible) is null,
+                "辅助校准分页不显示预览画布");
             Check(FindVisual<IntegerBox>(tabs, box =>
                     box.IsVisible && AutomationProperties.GetName(box) == "坑（id0）") is not null,
                 "坑位置信度复用钓鱼百分比字段模板");
+            Check(FindVisual<IntegerBox>(tabs, box =>
+                    box.IsVisible && AutomationProperties.GetName(box) == "水平容差") is not null,
+                "水平容差已放入辅助校准页");
+            Check(FindVisual<IntegerBox>(tabs, box =>
+                    box.IsVisible && AutomationProperties.GetName(box) == "最大转速") is not null,
+                "最大转速已放入辅助校准页");
+            Check(FindVisual<IntegerBox>(tabs, box =>
+                    box.IsVisible && AutomationProperties.GetName(box) == "最慢转速") is not null,
+                "最慢转速已放入辅助校准页");
+            Check(FindVisual<IntegerBox>(tabs, box =>
+                    box.IsVisible && AutomationProperties.GetName(box) == "鼠标发送周期") is not null,
+                "鼠标发送周期已放入辅助校准页");
+            Check(FindVisual<IntegerBox>(tabs, box =>
+                    box.IsVisible && AutomationProperties.GetName(box) == "中间区域上边界") is not null,
+                "中间区域上边界已放入辅助校准页");
+            Check(FindVisual<IntegerBox>(tabs, box =>
+                    box.IsVisible && AutomationProperties.GetName(box) == "中间区域下边界") is not null,
+                "中间区域下边界已放入辅助校准页");
             Check(FindVisual<ToggleSwitch>(tabs, toggle =>
                     toggle.IsVisible && toggle.Content is "土坑框") is null,
                 "辅助校准分页不重复显示土坑框开关");
@@ -81,6 +99,6 @@ internal static partial class Program
             app.Shutdown();
         }
 
-        Console.WriteLine("PASS wood calibration page navigation and canvas loading");
+        Console.WriteLine("PASS wood calibration page navigation and parameter placement");
     }
 }

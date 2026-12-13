@@ -679,7 +679,7 @@ internal static partial class Program
         Check(patrol.Update(null, TimeSpan.FromSeconds(12), false, 40).Stop &&
             !patrol.Update(null, TimeSpan.FromSeconds(12), true, 40).Stop, "respect patrol timeout and safe debug mode");
         // 内圈寻路只在「找不到线」时换向：外圈向右（TurnLeft=false），内圈向左。
-        var outerLost = new WhiteLinePatrol(options);
+        var outerLost = new WhiteLinePatrol(options with { InnerRing = false });
         outerLost.Update(null, TimeSpan.FromSeconds(1), false, 40);
         var outerTurn = outerLost.Update(null, TimeSpan.FromSeconds(2), false, 40);
         var innerLost = new WhiteLinePatrol(options with { InnerRing = true });
@@ -1243,11 +1243,21 @@ internal static partial class Program
             var ocr = FindVisual<CheckBox>(markerPanel, item => Equals(item.Content, "OCR 识别范围"))!;
             var pitBoxes = FindVisual<CheckBox>(markerPanel, item => Equals(item.Content, "土坑框"))!;
             var pitLine = FindVisual<CheckBox>(markerPanel, item => Equals(item.Content, "砍树校准线"))!;
+            var pitRegion = FindVisual<CheckBox>(markerPanel, item => Equals(item.Content, "土坑中间区域"))!;
             Check(FindVisual<CheckBox>(markerPanel, item => Equals(item.Content, "人物基准点")) is not null,
                 "the marker panel names the feet marker as the character reference point");
-            Check(pitBoxes.IsChecked == true && pitLine.IsChecked == true &&
-                FindVisual<Button>(markerPanel, item => Equals(item.Content, "砍树 2/2")) is not null,
+            Check(pitBoxes.IsChecked == true && pitLine.IsChecked == true && pitRegion.IsChecked == true &&
+                FindVisual<Button>(markerPanel, item => Equals(item.Content, "砍树 3/3")) is not null,
                 "the independent preview exposes enabled wood overlay switches");
+            Toggle(pitRegion);
+            Check(pitRegion.IsChecked == false &&
+                FindVisual<Button>(markerPanel, item => Equals(item.Content, "砍树 2/3")) is not null &&
+                session.PreviewPreferences.PitMiddleRegion == false,
+                "the middle pit region marker can be hidden and persisted");
+            Toggle(pitRegion);
+            Check(pitRegion.IsChecked == true && session.PreviewPreferences.PitMiddleRegion,
+                "the middle pit region marker can be shown again");
+            preferences = session.PreviewPreferences;
             var group = FindVisual<Button>(markerPanel, item =>
                 item.Content is string text && text.StartsWith("基准 ", StringComparison.Ordinal))!;
             var groupTotal = group?.Content?.ToString()?.Split('/').LastOrDefault() ?? "0";

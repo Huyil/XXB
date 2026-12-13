@@ -113,7 +113,9 @@ public partial class App : Application
         if (workingSession is { HasSeenOpenSourceNotice: false } firstRunSession)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            if (!FirstRunNoticeDialog.IsAcknowledged(new FirstRunNoticeDialog().ShowDialog()))
+            var notice = new FirstRunNoticeDialog();
+            if (!FirstRunNoticeDialog.IsAcknowledged(
+                    ForegroundDialogPresenter.ShowModal(notice, MainWindow)))
             {
                 UpdateService.SignalUpdatedStartup(e.Args, succeeded: false);
                 Shutdown();

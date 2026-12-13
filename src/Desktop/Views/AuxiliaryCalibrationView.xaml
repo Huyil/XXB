@@ -27,30 +27,56 @@
                         </DockPanel>
                         <TextBlock Text="识别置信度" Style="{StaticResource FishingHeading}" Margin="0,10,0,8" />
                         <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding PitConfidenceField}" />
-                        <Border Style="{StaticResource FishingDivider}" />
+                    </StackPanel>
+                </controls:FishingColumns.Left>
+                <controls:FishingColumns.Right>
+                    <StackPanel>
                         <TextBlock Text="视角修正" Style="{StaticResource FishingHeading}" />
                         <DockPanel>
                             <controls:IntegerBox DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"
                                                   Style="{StaticResource FishingNumber}"
+                                                  AutomationProperties.Name="水平容差"
+                                                  Minimum="0" Maximum="45" Value="{Binding PitAngleTolerance, Mode=TwoWay}" />
+                            <TextBlock Text="水平容差" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DockPanel>
+                            <controls:IntegerBox DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"
+                                                  Style="{StaticResource FishingNumber}"
+                                                  AutomationProperties.Name="最大转速"
                                                   Minimum="1" Maximum="6000" Value="{Binding PitTurnSpeed, Mode=TwoWay}" />
                             <TextBlock Text="最大转速" VerticalAlignment="Center" />
                         </DockPanel>
                         <DockPanel>
                             <controls:IntegerBox DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"
                                                   Style="{StaticResource FishingNumber}"
+                                                  AutomationProperties.Name="最慢转速"
+                                                  Minimum="1" Maximum="6000" Value="{Binding PitMinimumTurnSpeed, Mode=TwoWay}" />
+                            <TextBlock Text="最慢转速" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DockPanel>
+                            <controls:IntegerBox DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"
+                                                  Style="{StaticResource FishingNumber}"
+                                                  AutomationProperties.Name="鼠标发送周期"
                                                   Minimum="2" Maximum="200" Value="{Binding PitMouseStepMilliseconds, Mode=TwoWay}" />
                             <TextBlock Text="鼠标发送周期" VerticalAlignment="Center" />
                         </DockPanel>
-                    </StackPanel>
-                </controls:FishingColumns.Left>
-                <controls:FishingColumns.Right>
-                    <StackPanel>
-                        <TextBlock Text="实时预览" Style="{StaticResource FishingHeading}" />
-                        <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                                CornerRadius="{StaticResource ControlRadius}" MinHeight="360">
-                            <controls:PitCalibrationCanvas Frame="{Binding PreviewFrame}"
-                                                            Detail="{Binding PitCalibrationPreview}" />
-                        </Border>
+                        <TextBlock Text="识别区域" Style="{StaticResource FishingHeading}" Margin="0,10,0,8" />
+                        <DockPanel>
+                            <controls:IntegerBox DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"
+                                                  Style="{StaticResource FishingNumber}"
+                                                  AutomationProperties.Name="中间区域上边界"
+                                                  Minimum="0" Maximum="99"
+                                                  Value="{Binding PitMiddleRegionTopPercent, Mode=TwoWay}" />
+                            <TextBlock Text="中间区域上边界 (%)" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DockPanel>
+                            <controls:IntegerBox DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"
+                                                  Style="{StaticResource FishingNumber}"
+                                                  AutomationProperties.Name="中间区域下边界"
+                                                  Minimum="1" Maximum="100"
+                                                  Value="{Binding PitMiddleRegionBottomPercent, Mode=TwoWay}" />
+                            <TextBlock Text="中间区域下边界 (%)" VerticalAlignment="Center" />
+                        </DockPanel>
                     </StackPanel>
                 </controls:FishingColumns.Right>
             </controls:FishingColumns>

@@ -2,7 +2,8 @@ using XXB.Core.Fishing;
 
 namespace XXB.Windows.Inference;
 
-public readonly record struct DetectionBox(int ClassId, double Left, double Top, double Right, double Bottom, float Score)
+public readonly record struct DetectionBox(int ClassId, double Left, double Top, double Right, double Bottom, float Score,
+    bool IsPredicted = false)
 {
     public double X => (Left + Right) / 2;
     public double Y => (Top + Bottom) / 2;

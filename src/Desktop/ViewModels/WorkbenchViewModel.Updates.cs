@@ -266,7 +266,7 @@ internal sealed partial class WorkbenchViewModel
         {
             Owner = Application.Current?.MainWindow
         };
-        dialog.ShowDialog();
+        ForegroundDialogPresenter.ShowModal(dialog, dialog.Owner);
         return dialog.SelectedAction;
     }
 

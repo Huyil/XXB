@@ -14,9 +14,14 @@ internal sealed partial class WorkingSession
     private Task<PitCalibrationFrame?>? pitDetection;
     private CapturedFrame? pitDetectionFrame;
     private string? pitModelError;
+    private PitLayoutPredictor? pitPredictor;
+    private volatile bool pitCorrectionPaused;
+    private readonly PitSceneSource pitScene = new();
 
     public bool PitCalibrationRunning => pitCancellation is not null;
     public bool PitCalibrationEnabled => settings.PitCalibrationEnabled;
+    /// <summary>供砍树路线读取的坑位实时快照，与校准开关无关。</summary>
+    public IWoodVision PitVision => pitScene;
     public string PitCalibrationStatus { get; private set; } = "未启动";
     public PitCalibrationFrame? PitCalibrationPreview { get; private set; }
     public PitCalibrationOptions PitCalibrationOptions => settings.PitCalibration is { IsValid: true } options
@@ -27,6 +32,8 @@ internal sealed partial class WorkingSession
 
     public void SetPitCalibrationOptions(PitCalibrationOptions options)
     {
+        if (options.MinimumTurnSpeed > options.TurnSpeed)
+            options = options with { MinimumTurnSpeed = options.TurnSpeed };
         if (!options.IsValid || PitCalibrationRunning || options == PitCalibrationOptions)
             return;
         settings = settings with { PitCalibration = options };
@@ -61,16 +68,26 @@ internal sealed partial class WorkingSession
         pitDetection = null;
         pitDetectionFrame = null;
         pitModelError = null;
+        pitPredictor = new PitLayoutPredictor();
         PitCalibrationPreview = null;
-        PitCalibrationStatus = "正在连接目标窗口";
+        PitCalibrationStatus = PitCalibrationEnabled ? "正在连接目标窗口" : "正在连接目标窗口（仅识别，不修正视角）";
         UpdateCapture();
-        Log(LogLevel.Normal, "辅助校准", "已启动坑位水平校准");
+        Log(LogLevel.Normal, "辅助校准",
+            PitCalibrationEnabled ? "已启动坑位水平校准" : "已启动坑位识别（水平校准已关闭）");
         Notify();
+    }
+
+    private void SetPitCorrectionPaused(bool paused)
+    {
+        pitCorrectionPaused = paused;
+        if (paused)
+            pitMouse?.StopImmediate();
     }
 
     private void StopPitCalibration()
     {
         var wasRunning = pitCancellation is not null;
+        pitCorrectionPaused = false;
         var route = pitRoute;
         var detection = pitDetection;
         pitCancellation?.Cancel();
@@ -83,6 +100,8 @@ internal sealed partial class WorkingSession
         pitDetection = null;
         pitDetectionFrame = null;
         pitModelError = null;
+        pitPredictor = null;
+        pitScene.Clear();
         if (wasRunning)
         {
             PitCalibrationStatus = "已停止";
@@ -112,6 +131,7 @@ internal sealed partial class WorkingSession
                 if (completed.IsCompletedSuccessfully && completed.Result is { } result)
                 {
                     PitCalibrationPreview = result;
+                    pitScene.Publish(result.Detections, result.Line);
                     ApplyPitCorrection(result);
                     PitCalibrationStatus = result.Status;
                     Notify();
@@ -162,9 +182,16 @@ internal sealed partial class WorkingSession
         pitDetectionFrame = frame;
         var options = PitCalibrationOptions;
         var model = pitRoute.Model;
+        var predictor = pitPredictor ?? new PitLayoutPredictor();
         pitDetection = Task.Run<PitCalibrationFrame?>(() =>
         {
-            var detections = model.DetectKeng(frame, options.Threshold / 100f).Boxes?.ToArray() ?? [];
+            var realDetections = model.DetectKeng(frame, options.Threshold / 100f).Boxes?
+                .Where(box => options.IsInMiddleRegion((box.Top + box.Bottom) / 2))
+                .ToArray() ?? [];
+            var prediction = predictor.Observe(realDetections);
+            var detections = prediction.Detections
+                .Where(box => options.IsInMiddleRegion((box.Top + box.Bottom) / 2))
+                .ToArray();
             var points = detections.Select(box => new PitLinePoint(
                 (box.Left + box.Right) / 2,
                 (box.Top + box.Bottom) / 2)).ToArray();
@@ -176,9 +203,12 @@ internal sealed partial class WorkingSession
                 ? PitLineCalibration.ProportionalSpeed(
                     angled, options.AngleTolerance, options.TurnSpeed, options.MinimumTurnSpeed)
                 : 0;
+            var predictedCount = detections.Count(box => box.IsPredicted);
             var status = line is not { } result
-                ? $"已识别 {detections.Length} 个坑，至少需要 2 个"
-                : $"已识别 {detections.Length} 个坑｜拟合角度 {result.AngleDegrees:+0.0;-0.0;0.0}°｜" +
+                ? $"已识别 {realDetections.Length} 个坑，至少需要 2 个"
+                : $"已识别 {realDetections.Length} 个坑" +
+                  (predictedCount > 0 ? $"，预测补齐 {predictedCount} 个" : "") +
+                  $"｜拟合角度 {result.AngleDegrees:+0.0;-0.0;0.0}°｜" +
                   (direction == 0 ? "角度已在容差内" : direction > 0 ? "向右平滑修正" : "向左平滑修正");
             return new PitCalibrationFrame(frame, detections, line, direction, speed, status,
                 Environment.TickCount64);
@@ -187,7 +217,8 @@ internal sealed partial class WorkingSession
 
     private void ApplyPitCorrection(PitCalibrationFrame result)
     {
-        if (result.Line is null || result.MouseDirection == 0 || SafeMode ||
+        if (pitCorrectionPaused || !PitCalibrationEnabled || result.Line is null ||
+            result.MouseDirection == 0 || SafeMode ||
             !FishingInput.IsForeground(result.Frame))
         {
             pitMouse?.StopImmediate();

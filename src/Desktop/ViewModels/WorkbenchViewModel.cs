@@ -795,6 +795,20 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
             { MouseStepMilliseconds = value });
     }
 
+    public int PitMiddleRegionTopPercent
+    {
+        get => session.PitCalibrationOptions.MiddleRegionTopPercent;
+        set => session.SetPitCalibrationOptions(session.PitCalibrationOptions with
+            { MiddleRegionTopPercent = value });
+    }
+
+    public int PitMiddleRegionBottomPercent
+    {
+        get => session.PitCalibrationOptions.MiddleRegionBottomPercent;
+        set => session.SetPitCalibrationOptions(session.PitCalibrationOptions with
+            { MiddleRegionBottomPercent = value });
+    }
+
     public int DetectionThreshold
     {
         get => session.GetInference(InferenceTask.Detection).Threshold;

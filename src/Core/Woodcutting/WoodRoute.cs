@@ -1,74 +1,408 @@
 namespace XXB.Core.Woodcutting;
 
-public sealed record WoodOptions(int Rows = 999, int Columns = 0, int ChopInterval = 900,
-    int TurnDelay = 200, int Horizontal = 700, int Vertical = 1000, int AfterBoundary = 300)
-{
-    public int PickupDelay { get; init; } = 1800;
-    public int PickupHold { get; init; } = 800;
+public enum WoodKey { Forward, Backward, Left, Right }
 
-    public bool IsValid => Rows > 0 && Columns >= 0 && ChopInterval > 0 && TurnDelay >= 0 &&
-        Horizontal > 0 && Vertical > 0 && AfterBoundary > 0 && PickupDelay >= 0 && PickupHold >= 0;
+/// <summary>
+/// 砍树路线参数。<see cref="Columns"/> 表示一行里的树木数量，不是屏幕列数。
+/// </summary>
+public sealed record WoodOptions(
+    int Rows = 3,
+    int Columns = 6,
+    int RisePulse = 300,
+    int RowAdvance = 5000,
+    int BaselineDistance = 140,
+    int ChopHold = 2000,
+    bool PickupEnabled = false)
+{
+    public const int MinimumRowAdvance = 1000;
+    public const int MaximumRowAdvance = 5000;
+
+    public int RowShift { get; init; } = 500;
+    public int RowEntryPulse { get; init; } = 300;
+    public int PitSideDistance { get; init; } = 110;
+    public int PitSideAlignHold { get; init; } = 500;
+    public int InitialMouseDown { get; init; } = 600;
+    public int InitialMouseLift { get; init; } = 40;
+    public int EffectiveRowAdvance => Math.Clamp(RowAdvance, MinimumRowAdvance, MaximumRowAdvance);
+
+    public bool IsValid => Rows > 0 && Columns > 0 && RisePulse > 0 &&
+        RowAdvance > 0 &&
+        RowShift > 0 && RowEntryPulse > 0 && PitSideDistance >= 0 && PitSideAlignHold > 0 &&
+        InitialMouseDown >= 0 && InitialMouseLift >= 0 &&
+        BaselineDistance >= 0 && ChopHold > 0;
 }
 
-public enum WoodDirection { Forward, Left, Right }
-
+/// <summary>
+/// 键鼠动作接口。新路线需要「同时按住方向键时插入 W 脉冲，再按左键后一起抬起」，
+/// 所以必须拆成按下/抬起原语，而不是一次只按一个键的阻塞式 Hold。
+/// </summary>
 public interface IWoodInput
 {
-    Task HoldAsync(WoodDirection direction, int milliseconds, CancellationToken cancellationToken);
-    Task HoldPickupAsync(int milliseconds, CancellationToken cancellationToken);
-    Task ClickAsync(CancellationToken cancellationToken);
+    Task PressAsync(WoodKey key, CancellationToken cancellationToken);
+    Task ReleaseAsync(WoodKey key, CancellationToken cancellationToken);
+    Task ReleaseAllAsync(CancellationToken cancellationToken);
+    Task PressChopAsync(CancellationToken cancellationToken);
+    Task ReleaseChopAsync(CancellationToken cancellationToken);
     Task DelayAsync(int milliseconds, CancellationToken cancellationToken);
+
+    async Task HoldAsync(WoodKey key, int milliseconds, CancellationToken cancellationToken)
+    {
+        await PressAsync(key, cancellationToken);
+        try
+        {
+            await DelayAsync(milliseconds, cancellationToken);
+        }
+        finally
+        {
+            await ReleaseAsync(key, cancellationToken);
+        }
+    }
+
+    async Task ChopAsync(int milliseconds, CancellationToken cancellationToken)
+    {
+        await PressChopAsync(cancellationToken);
+        try
+        {
+            await DelayAsync(milliseconds, cancellationToken);
+        }
+        finally
+        {
+            await ReleaseChopAsync(cancellationToken);
+        }
+    }
+}
+
+/// <summary>屏幕参考坐标（1920×1080）下的一个坑位框。</summary>
+public sealed record WoodPit(double CenterX, double CenterY, double Width, double Height,
+    bool IsPredicted = false);
+
+/// <summary>坑位检测的只读快照。由独立的视觉线程发布，砍树线程只读。</summary>
+public sealed record WoodScene(IReadOnlyList<WoodPit> Pits, PitLineFit? Line, long Sequence = 0)
+{
+    public static readonly WoodScene Empty = new([], null);
+
+    public bool HasLine => Line is { IsValid: true };
+
+    public IReadOnlyList<WoodPit> Ordered =>
+        Pits.Count < 2 ? Pits : Pits.OrderBy(pit => pit.CenterX).ToArray();
+}
+
+public interface IWoodVision
+{
+    /// <summary>最近一帧的坑位场景；视觉线程未就绪时为 null。</summary>
+    WoodScene? Scene { get; }
+}
+
+/// <summary>人物基点，取自钓鱼白线参数里的「人物坐标 X/Y」。</summary>
+public readonly record struct WoodViewport(int FeetX, int FeetY);
+
+public sealed record WoodRunResult(int Rows, int Columns)
+{
+    public int Total => Rows * Columns;
 }
 
 public static class WoodRoute
 {
-    public static async Task RunAsync(WoodOptions options, IWoodInput input, Action<int, int> progress,
-        CancellationToken cancellationToken)
+    private const int PollInterval = 16;
+    private const int AlignTolerance = 8;
+    private const int BaselineTolerance = 5;
+    private const int NextPitTimeout = 5000;
+    private const int AlignTimeout = 6000;
+    private const int MinPulse = 20;
+    private const int MaxPulse = 240;
+    private const double MoveScale = 2.0;
+    /// <summary>人物基点与坑框 x 中心的距离在此范围内即判定「走到坑上」。</summary>
+    private const double PitCenterTolerance = 30;
+    /// <summary>排除集里的框与当前框 x 相差在此范围内，视为同一棵，跳过判定。</summary>
+    private const double IgnoredMatchDistance = 60;
+    /// <summary>
+    /// 第一行向右、下一行向左的蛇形路线：
+    /// 行首长按右键砍第一棵 → 按住方向键行进，人物基点与某个坑框 x 中心相差 30px 内即算到达 →
+    /// 按住 W 插入脉冲，按下左键后再释放方向键和 W；重复 (Columns-1) 次。
+    /// 换行后使用新行真实坑框拟合线对齐基线，再按行号锁定边缘坑框并对齐到对应一侧。
+    /// </summary>
+    public static async Task<WoodRunResult> RunAsync(WoodOptions options, IWoodInput input, IWoodVision vision,
+        WoodViewport viewport, Action<int, int> progress, CancellationToken cancellationToken,
+        Func<CancellationToken, Task>? waitForPickup = null,
+        Func<CancellationToken, Task>? waitForStaminaRecovery = null)
     {
-        if (!options.IsValid || options.Columns == 0)
-            throw new ArgumentException("A wood route needs valid settings and at least one column.", nameof(options));
+        if (!options.IsValid)
+            throw new ArgumentException("砍树参数无效。", nameof(options));
 
-        for (long row = 1; row <= options.Rows; row++)
+        for (var row = 1; row <= options.Rows; row++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var direction = row % 2 == 1 ? WoodDirection.Right : WoodDirection.Left;
+            var direction = row % 2 == 1 ? WoodKey.Right : WoodKey.Left;
+            var firstTree = 1;
+
             if (row > 1)
             {
-                await input.HoldAsync(WoodDirection.Forward, options.Vertical, cancellationToken);
-                for (var tap = 0; tap < 3; tap++)
-                {
-                    await input.HoldAsync(direction, 50, cancellationToken);
-                    await input.DelayAsync(45, cancellationToken);
-                }
-                await FaceTreeAsync();
+                await AdvanceRowAsync(options, input, vision, viewport, row,
+                    waitForStaminaRecovery, waitForPickup, cancellationToken);
+                progress(row, 1);
+                firstTree = 2;
             }
-
-            for (long column = 1; column <= options.Columns; column++)
+            else
             {
-                if (column > 1)
-                {
-                    await input.HoldAsync(direction, options.Horizontal, cancellationToken);
-                    await FaceTreeAsync();
-                }
-                for (var hit = 0; hit < 3; hit++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await input.ClickAsync(cancellationToken);
-                    await input.DelayAsync(hit < 2 ? options.ChopInterval : options.PickupDelay,
-                        cancellationToken);
-                }
-                await input.HoldPickupAsync(options.PickupHold, cancellationToken);
-                progress((int)row, (int)column);
+                progress(row, 1);
+                await input.ChopAsync(options.ChopHold, cancellationToken);
+                await WaitForPostChopAsync(options.PickupEnabled, waitForStaminaRecovery,
+                    waitForPickup, cancellationToken);
+                firstTree = 2;
             }
 
-            if (row < options.Rows)
-                await input.HoldAsync(direction, options.AfterBoundary, cancellationToken);
+            for (var tree = firstTree; tree <= options.Columns; tree++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await AdvanceTreeAsync(options, input, vision, viewport, direction,
+                    options.PickupEnabled, waitForPickup, waitForStaminaRecovery, cancellationToken);
+                progress(row, tree);
+            }
+
+            await input.ReleaseAllAsync(cancellationToken);
         }
 
-        async Task FaceTreeAsync()
+        return new WoodRunResult(options.Rows, options.Columns);
+    }
+
+    /// <summary>
+    /// 走向下一棵树：按住方向键，等人物基点 x 跨过某个坑框的 x 中心，
+    /// 补一个 W 脉冲踩到坑里，按下左键后立刻松开方向键。
+    /// </summary>
+    private static async Task AdvanceTreeAsync(WoodOptions options, IWoodInput input, IWoodVision vision,
+        WoodViewport viewport, WoodKey direction, bool pickupEnabled,
+        Func<CancellationToken, Task>? waitForPickup,
+        Func<CancellationToken, Task>? waitForStaminaRecovery, CancellationToken cancellationToken)
+    {
+        await input.PressAsync(direction, cancellationToken);
+        try
         {
-            await input.HoldAsync(WoodDirection.Forward, 50, cancellationToken);
-            await input.DelayAsync(options.TurnDelay, cancellationToken);
+            await WaitForNextPitAsync(input, vision, viewport, cancellationToken);
+            await input.PressAsync(WoodKey.Forward, cancellationToken);
+            await input.DelayAsync(options.RisePulse, cancellationToken);
+            await input.PressChopAsync(cancellationToken);
+            await input.ReleaseAsync(direction, cancellationToken);
+            await input.ReleaseAsync(WoodKey.Forward, cancellationToken);
+            await input.DelayAsync(options.ChopHold, cancellationToken);
+        }
+        finally
+        {
+            await input.ReleaseAsync(direction, cancellationToken);
+            await input.ReleaseAsync(WoodKey.Forward, cancellationToken);
+            await input.ReleaseChopAsync(cancellationToken);
+        }
+
+        await WaitForPostChopAsync(pickupEnabled, waitForStaminaRecovery, waitForPickup, cancellationToken);
+    }
+
+    /// <summary>
+    /// 按住方向键期间，只要人物基点 x 与任意一个坑框（真实框或预测框）的 x 中心相差不超过
+    /// <see cref="PitCenterTolerance"/> 像素，就判定到达。
+    /// 起步第一帧先把已经在容差内的框（刚砍完的那一棵）记入排除集，之后每帧跟随它们移动并跳过，
+    /// 避免站在原地就被判成「又走到了一棵」。
+    /// </summary>
+    private static async Task WaitForNextPitAsync(IWoodInput input, IWoodVision vision, WoodViewport viewport,
+        CancellationToken cancellationToken)
+    {
+        var deadline = Environment.TickCount64 + NextPitTimeout;
+        List<double> ignored = [];
+        var primed = false;
+        while (Environment.TickCount64 < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await input.DelayAsync(PollInterval, cancellationToken);
+
+            var scene = vision.Scene;
+            if (scene is null || scene.Pits.Count == 0)
+                continue;
+
+            var centers = new List<double>(scene.Pits.Count);
+            foreach (var pit in scene.Pits)
+                centers.Add(pit.CenterX);
+
+            if (!primed)
+            {
+                primed = true;
+                foreach (var center in centers)
+                    if (Math.Abs(center - viewport.FeetX) <= PitCenterTolerance)
+                        ignored.Add(center);
+                continue;
+            }
+
+            for (var index = 0; index < ignored.Count; index++)
+                ignored[index] = NearestCenter(centers, ignored[index]);
+
+            foreach (var center in centers)
+            {
+                if (Math.Abs(center - viewport.FeetX) > PitCenterTolerance)
+                    continue;
+                if (ignored.Any(known => Math.Abs(known - center) < IgnoredMatchDistance))
+                    continue;
+                return;
+            }
+        }
+
+        throw new TimeoutException("等待走到坑位中心超时，请检查坑位识别或移动速度。");
+    }
+
+    private static double NearestCenter(IReadOnlyList<double> centers, double x)
+    {
+        var best = x;
+        var bestDistance = double.MaxValue;
+        foreach (var candidate in centers)
+        {
+            var distance = Math.Abs(candidate - x);
+            if (distance >= bestDistance)
+                continue;
+            bestDistance = distance;
+            best = candidate;
+        }
+
+        return best;
+    }
+
+    private static async Task AdvanceRowAsync(WoodOptions options, IWoodInput input, IWoodVision vision,
+        WoodViewport viewport, int destinationRow, Func<CancellationToken, Task>? waitForStaminaRecovery,
+        Func<CancellationToken, Task>? waitForPickup, CancellationToken cancellationToken)
+    {
+        var movingRight = destinationRow % 2 == 0;
+        var shiftDirection = movingRight ? WoodKey.Right : WoodKey.Left;
+        // 换行开头第2行 D、第3行 A，后续逐行交替；再按住 W 等新行基线出现。
+        await input.HoldAsync(shiftDirection, options.RowShift, cancellationToken);
+        var beforeAdvanceSequence = vision.Scene?.Sequence ?? 0;
+        await HoldForwardUntilBaselineAsync(input, vision, options.EffectiveRowAdvance, beforeAdvanceSequence,
+            cancellationToken);
+
+        // 第2行锁定右侧边缘框，人物站在坑右侧；第3行反向，之后逐行交替。
+        await AlignToBaselineAsync(input, vision, viewport, options.BaselineDistance, cancellationToken);
+        var pitOffset = movingRight ? -options.PitSideDistance : options.PitSideDistance;
+        await AlignToPitOffsetAsync(input, vision, viewport, options, movingRight, pitOffset, cancellationToken);
+        await input.HoldAsync(WoodKey.Forward, options.RowEntryPulse, cancellationToken);
+        await input.ChopAsync(options.ChopHold, cancellationToken);
+        await WaitForPostChopAsync(options.PickupEnabled, waitForStaminaRecovery, waitForPickup,
+            cancellationToken);
+    }
+
+    private static async Task WaitForPostChopAsync(bool pickupEnabled,
+        Func<CancellationToken, Task>? waitForStaminaRecovery,
+        Func<CancellationToken, Task>? waitForPickup, CancellationToken cancellationToken)
+    {
+        await WaitForStaminaRecoveryAsync(waitForStaminaRecovery, cancellationToken);
+        if (!pickupEnabled)
+            return;
+        if (waitForPickup is null)
+            throw new InvalidOperationException("已开启拾取提示识别，但没有提供识别器。");
+        await waitForPickup(cancellationToken);
+    }
+
+    private static Task WaitForStaminaRecoveryAsync(
+        Func<CancellationToken, Task>? waitForStaminaRecovery,
+        CancellationToken cancellationToken) =>
+        waitForStaminaRecovery?.Invoke(cancellationToken) ?? Task.CompletedTask;
+
+    /// <summary>按住 W 至少 1 秒；之后等待新一行的真实坑框拟合出基线，最多按住 maxDuration 毫秒。</summary>
+    private static async Task HoldForwardUntilBaselineAsync(IWoodInput input, IWoodVision vision, int maxDuration,
+        long afterSequence, CancellationToken cancellationToken)
+    {
+        await input.PressAsync(WoodKey.Forward, cancellationToken);
+        try
+        {
+            var elapsed = WoodOptions.MinimumRowAdvance;
+            await input.DelayAsync(elapsed, cancellationToken);
+
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (HasFreshBaseline(vision.Scene, afterSequence))
+                    return;
+                if (elapsed >= maxDuration)
+                    break;
+
+                var delay = Math.Min(PollInterval, maxDuration - elapsed);
+                await input.DelayAsync(delay, cancellationToken);
+                elapsed += delay;
+            }
+
+            if (!HasFreshBaseline(vision.Scene, afterSequence))
+                throw new TimeoutException("换行前进期间未识别到新一行的坑位基线。");
+        }
+        finally
+        {
+            await input.ReleaseAsync(WoodKey.Forward, CancellationToken.None);
         }
     }
+
+    private static bool HasFreshBaseline(WoodScene? scene, long afterSequence) =>
+        scene is { HasLine: true } && scene.Sequence > afterSequence &&
+        scene.Pits.Count(pit => !pit.IsPredicted) >= 2;
+
+    /// <summary>调整到与拟合直线的垂直距离等于 target，容差 ±5px。</summary>
+    private static async Task AlignToBaselineAsync(IWoodInput input, IWoodVision vision, WoodViewport viewport,
+        int target, CancellationToken cancellationToken)
+    {
+        var deadline = Environment.TickCount64 + AlignTimeout;
+        while (Environment.TickCount64 < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await input.DelayAsync(PollInterval, cancellationToken);
+            if (vision.Scene is not { HasLine: true } scene || scene.Line is not { } line)
+                continue;
+
+            var distance = SignedDistance(line, viewport.FeetX, viewport.FeetY);
+            var error = distance - target;
+            if (Math.Abs(error) <= BaselineTolerance)
+                return;
+
+            // 距离过大说明站得太远，前进靠近；过小说明贴太近，后退拉开。
+            var key = error > 0 ? WoodKey.Forward : WoodKey.Backward;
+            await input.HoldAsync(key, PulseFor(error), cancellationToken);
+        }
+
+        throw new TimeoutException("对齐坑位基线超时。");
+    }
+
+    /// <summary>
+    /// 选取换行方向对应的边缘真实框，根据目标偏移做一次固定时长的横移。
+    /// pitOffset 是坑中心相对人物基点的偏移，因此负数表示人物站在坑右侧。
+    /// </summary>
+    private static async Task AlignToPitOffsetAsync(IWoodInput input, IWoodVision vision, WoodViewport viewport,
+        WoodOptions options, bool chooseRightmost, double pitOffset, CancellationToken cancellationToken)
+    {
+        var deadline = Environment.TickCount64 + AlignTimeout;
+        var desiredCenter = viewport.FeetX + pitOffset;
+
+        while (Environment.TickCount64 < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await input.DelayAsync(PollInterval, cancellationToken);
+            var scene = vision.Scene;
+            var realPits = scene?.Pits.Where(item => !item.IsPredicted).ToArray() ?? [];
+            if (realPits.Length == 0)
+                continue;
+
+            var pit = chooseRightmost
+                ? realPits.MaxBy(item => item.CenterX)!
+                : realPits.MinBy(item => item.CenterX)!;
+            var error = desiredCenter - pit.CenterX;
+            if (Math.Abs(error) <= AlignTolerance)
+                return;
+
+            var direction = chooseRightmost ? WoodKey.Left : WoodKey.Right;
+            await input.HoldAsync(direction, options.PitSideAlignHold, cancellationToken);
+            return;
+        }
+
+        throw new TimeoutException("横向对齐真实坑框超时。");
+    }
+
+    /// <summary>点到直线的有符号垂直距离，正数表示点在直线下方（屏幕 y 更大一侧）。</summary>
+    public static double SignedDistance(PitLineFit line, double x, double y) =>
+        (x - line.CenterX) * -line.DirectionY + (y - line.CenterY) * line.DirectionX;
+
+    private static int PulseFor(double delta)
+    {
+        var pulse = (int)Math.Round(Math.Abs(delta) * MoveScale);
+        return Math.Clamp(pulse, MinPulse, MaxPulse);
+    }
+
 }

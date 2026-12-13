@@ -27,7 +27,7 @@ internal sealed partial class WorkingSession
     private const int PreviousDefaultWhiteLineInnerRadius = 60;
     /// <summary>月卡搜索区域的旧默认值，仅用于把配置与内置模板迁到整幅宽度。</summary>
     private static readonly WindowRegion PreviousDefaultMonthCardRegion = new(1100, 580, 130, 120);
-    internal const int BuiltinPresetVersion = 16;
+    internal const int BuiltinPresetVersion = 17;
     private const string ReelOnlyTemplateName = "仅识别拉线（后台）";
     private const string DefaultFishingTemplateName = ReelOnlyTemplateName;
 
@@ -51,6 +51,7 @@ internal sealed partial class WorkingSession
             templates = MigrateBuiltinWhiteLineInnerRadius(templates);
             templates = MigrateBuiltinMonthCardRegion(templates);
             templates = MigrateBuiltinWhiteLineSector(templates);
+            templates = MigrateBuiltinWhiteLineRing(templates);
             migrateTemplates = true;
         }
         var builtins = CreateBuiltinPresets(version);
@@ -90,7 +91,8 @@ internal sealed partial class WorkingSession
             StaminaVision = new() { Region = BuiltinStaminaRegion },
             LineTurn = 120,
             WhiteLine = new(InnerRadius: 150, OuterRadius: 531, RadiusGrowth: 182, FeetGap: 58, MinimumPoints: 86,
-                MaximumHalfWidth: 35, TopComponents: 2, Arc: 110, ArcStart: 105, ResumeFrom: 133, ResumeTo: 165),
+                MaximumHalfWidth: 35, TopComponents: 2, Arc: 110, ArcStart: 105, ResumeFrom: 133, ResumeTo: 165,
+                InnerRing: true),
             ReelVision = new() { BiteRegion = new(206, 123, 1531, 724) },
             CastMotion = new(DragSpeed: 1200, HoldMilliseconds: 120),
             Coastline = new(TurnSpeed: 4500)
@@ -314,6 +316,25 @@ internal sealed partial class WorkingSession
                 Preset = preset with
                 {
                     Options = preset.Options with { WhiteLine = whiteLine with { InnerRadius = 150 } }
+                }
+            };
+        }).ToArray();
+
+    private static FishingTemplateEntry[] MigrateBuiltinWhiteLineRing(
+        IReadOnlyList<FishingTemplateEntry> entries) =>
+        entries.Select(item =>
+        {
+            // 内置条目仍是旧默认「外圈」时改成「内圈」；用户自建模板不动。
+            if (item.Name is not ("海钓" or "湖钓" or ReelOnlyTemplateName) ||
+                item.Preset is not { } preset ||
+                preset.Options.WhiteLine is not { InnerRing: false })
+                return item;
+
+            return item with
+            {
+                Preset = preset with
+                {
+                    Options = preset.Options with { WhiteLine = preset.Options.WhiteLine with { InnerRing = true } }
                 }
             };
         }).ToArray();

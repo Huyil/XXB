@@ -27,6 +27,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private readonly PrintWindowCapture windows = new();
     private readonly SharedCapture capture;
     private readonly PortableStore store;
+    private readonly Dispatcher uiDispatcher;
     private readonly DispatcherTimer timer;
     private StaminaScanWorker? staminaWorker;
     /// <summary>体力线程当前使用的轮询间隔（秒）；参数变化时据此重建线程。</summary>
@@ -53,6 +54,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     public WorkingSession(PortableStore? storage = null, YoloModelCatalog? modelCatalog = null)
     {
+        uiDispatcher = Dispatcher.CurrentDispatcher;
         store = storage ?? PortableStore.ForApplication();
         ModelCatalog = modelCatalog ?? new YoloModelCatalog(Path.Combine(AppContext.BaseDirectory, "assets"),
             Path.Combine(store.DataDirectory, "models"));
@@ -585,8 +587,11 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         UpdateCapture();
         if (module is ModuleId.Fishing or ModuleId.Wood or ModuleId.Cooking)
             SyncStaminaWorker();
-        if (module == ModuleId.Wood && PitCalibrationEnabled)
+        if (module == ModuleId.Wood)
+        {
+            SetPitCorrectionPaused(true);
             SetPitCalibration(true);
+        }
         Log(LogLevel.Normal, ModuleName(module), fishingLog is null ? "已启动" : FishingStartMessage());
         Notify();
         _ = RunModuleAsync(module, run, fishingLog);
@@ -852,16 +857,36 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 onDetected: inputSent =>
                 {
                     Volatile.Write(ref staminaEmptyAt, Stopwatch.GetTimestamp());
-                    Log(LogLevel.Normal, "体力", inputSent
-                        ? "检测到体力不足，已发送补充按键"
-                        : "检测到体力不足，当前安全条件下未发送补充按键");
+                    PostToUi(() =>
+                    {
+                        if (disposed)
+                            return;
+                        if (IsModuleActive(ModuleId.Wood))
+                            SetPhase(ModuleId.Wood, "体力耗尽，正在补充");
+                        Log(LogLevel.Normal, "体力", inputSent
+                            ? "检测到体力不足，已发送补充按键"
+                            : "检测到体力不足，当前安全条件下未发送补充按键");
+                    });
                 },
                 onError: error => Log(LogLevel.Error, "体力", $"独立检测失败：{error.Message}"),
                 timing: StaminaScanTiming.Default with
                 {
                     MonitoringInterval = TimeSpan.FromSeconds(intervalSeconds)
-                });
+                },
+                onDemand: IsModuleActive(ModuleId.Wood));
         }
+    }
+
+    private void PostToUi(Action action)
+    {
+        if (uiDispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        if (!uiDispatcher.HasShutdownStarted && !uiDispatcher.HasShutdownFinished)
+            _ = uiDispatcher.BeginInvoke(DispatcherPriority.DataBind, action);
     }
 
     private void MonitorCapture()

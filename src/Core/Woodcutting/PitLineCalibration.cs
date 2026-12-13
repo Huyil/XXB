@@ -88,12 +88,16 @@ public static class PitLineCalibration
     public static double ProportionalSpeed(PitLineFit fit, double toleranceDegrees, double maxSpeed,
         double minimumSpeed = 0)
     {
-        var error = Math.Max(0, Math.Abs(fit.AngleDegrees) - Math.Max(0, toleranceDegrees));
+        var tolerance = Math.Clamp(toleranceDegrees, 0, 90);
+        var error = Math.Max(0, Math.Abs(fit.AngleDegrees) - tolerance);
         if (error <= 0 || maxSpeed <= 0)
             return 0;
         var maximum = Math.Max(0, maxSpeed);
         var minimum = Math.Clamp(minimumSpeed, 0, maximum);
-        var ratio = Math.Clamp(error / 20d, 0, 1);
+        // 45° is the practical full-speed correction point; above it stays capped,
+        // while every angle between the tolerance and 45° gets a distinct speed.
+        var correctionRange = Math.Max(1, 45d - tolerance);
+        var ratio = Math.Clamp(error / correctionRange, 0, 1);
         return Math.Clamp(minimum + (maximum - minimum) * ratio, 0, maximum);
     }
 }
