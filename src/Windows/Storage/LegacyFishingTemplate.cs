@@ -93,7 +93,6 @@ public sealed record LegacyFishingTemplate(string Name, JsonElement Values)
         {
             DragSpeed = Int("sl:拖漂移动速度", previous.DragSpeed, 500, 5000),
             Arrival = Int("sl:拖动到位阈值", previous.Arrival, 10, 200),
-            HoldMilliseconds = Int("sl:到位停留", previous.HoldMilliseconds, 0, 1500),
             ClosedLoop = Boolean("sw_dragloop", previous.ClosedLoop)
         };
 

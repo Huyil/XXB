@@ -114,6 +114,8 @@ internal sealed partial class WorkingSession
 
                         if (await ClickCookingPointAsync(frame, targetX, centerY, options, cancellationToken))
                         {
+                            cookingBatchCount++;
+                            Notify();
                             Log(LogLevel.Normal, "烹饪",
                                 $"检测到跳过图，已点击 {options.ClickCount} 次（参考坐标 {targetX:F0},{centerY:F0}）");
                             SetPhase(ModuleId.Cooking, "已处理跳过提示");

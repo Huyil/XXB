@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.ComponentModel;
+using System.IO;
+using System.Windows;
 using System.Windows.Media;
 using XXB.Core.CreatureOcr;
 using XXB.Desktop.Session;
@@ -10,19 +11,24 @@ namespace XXB.Desktop.ViewModels;
 internal sealed partial class WorkbenchViewModel
 {
     private const string AllFishFilterKey = "all";
-    private const double HabitatBarMaximumWidth = 54;
+    private const double HabitatBarMaximumWidth = 36;
     private static readonly string[] KnownQualities = ["金色", "紫色", "蓝色", "白色"];
     private static readonly Brush GoldQualityBrush = CreateFrozenBrush(245, 179, 1);
     private static readonly Brush PurpleQualityBrush = CreateFrozenBrush(155, 89, 182);
     private static readonly Brush BlueQualityBrush = CreateFrozenBrush(52, 152, 219);
     private static readonly Brush WhiteQualityBrush = CreateFrozenBrush(189, 195, 199);
     private static readonly Brush UnknownQualityBrush = CreateFrozenBrush(145, 150, 160);
+    private static readonly Brush GoldQualityTintBrush = CreateFrozenTintBrush(245, 179, 1);
+    private static readonly Brush PurpleQualityTintBrush = CreateFrozenTintBrush(155, 89, 182);
+    private static readonly Brush BlueQualityTintBrush = CreateFrozenTintBrush(52, 152, 219);
+    private static readonly Brush WhiteQualityTintBrush = CreateFrozenTintBrush(145, 150, 160);
+    private static readonly Brush UnknownQualityTintBrush = CreateFrozenTintBrush(145, 150, 160);
     private static readonly Brush WhiteQualityOutlineBrush = CreateFrozenBrush(115, 121, 132);
-    private bool recognitionCardView = true;
     private bool recognitionCumulativeScope;
     private string recognitionCardFilterKey = AllFishFilterKey;
     private bool hasLoadedRecognitionCardData;
     private IReadOnlyList<RecognitionDetailGroup>? lastRecognitionCardDetails;
+    private IReadOnlyDictionary<string, string>? lastRecognitionShimmerScreenshots;
     private IReadOnlyList<RecognitionFishData> recognitionFishData = [];
     private IReadOnlyList<RecognitionCardFilter> recognitionAllFilters = [];
     private IReadOnlyList<RecognitionCardFilter> recognitionQualityFilters = [];
@@ -30,30 +36,7 @@ internal sealed partial class WorkbenchViewModel
     private IReadOnlyList<RecognitionFishCard> recognitionFishCards = [];
 
     public UiCommand SelectRecognitionCardFilter { get; private set; } = null!;
-
-    public bool RecognitionCardView
-    {
-        get => recognitionCardView;
-        set
-        {
-            if (recognitionCardView == value)
-                return;
-            recognitionCardView = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RecognitionCardView)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RecognitionTableView)));
-            Recognition.Refresh();
-        }
-    }
-
-    public bool RecognitionTableView
-    {
-        get => !recognitionCardView;
-        set
-        {
-            if (value)
-                RecognitionCardView = false;
-        }
-    }
+    public UiCommand OpenShimmerScreenshot { get; private set; } = null!;
 
     public bool RecognitionRunScopeSelected
     {
@@ -98,7 +81,36 @@ internal sealed partial class WorkbenchViewModel
                 Recognition.Refresh();
             }
         });
+        OpenShimmerScreenshot = new UiCommand(OpenRecognitionShimmerScreenshot);
         RefreshRecognitionCardData();
+    }
+
+    private void OpenRecognitionShimmerScreenshot(object? parameter)
+    {
+        if (parameter is not string fishName ||
+            !session.RecognitionShimmerScreenshots.TryGetValue(fishName, out var path))
+            return;
+
+        try
+        {
+            var dataDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(session.DataDirectory));
+            var dataPrefix = dataDirectory + Path.DirectorySeparatorChar;
+            var fullPath = Path.GetFullPath(path);
+            if (!fullPath.StartsWith(dataPrefix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("截图路径不在用户数据目录中。");
+            if (!File.Exists(fullPath))
+                throw new FileNotFoundException("焕彩截图不存在。", fullPath);
+
+            Process.Start(new ProcessStartInfo(fullPath) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception error)
+        {
+            var message = $"无法打开焕彩截图：{error.Message}";
+            if (Application.Current?.MainWindow is { } owner)
+                MessageBox.Show(owner, message, "焕彩截图", MessageBoxButton.OK, MessageBoxImage.Error);
+            else
+                MessageBox.Show(message, "焕彩截图", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void SetRecognitionCardScope(bool cumulative)
@@ -113,16 +125,21 @@ internal sealed partial class WorkbenchViewModel
     private void RefreshRecognitionCardData()
     {
         var details = session.RecognitionDetailGroups;
-        if (hasLoadedRecognitionCardData && ReferenceEquals(details, lastRecognitionCardDetails))
+        var shimmerScreenshots = session.RecognitionShimmerScreenshots;
+        if (hasLoadedRecognitionCardData && ReferenceEquals(details, lastRecognitionCardDetails) &&
+            ScreenshotPathsEqual(shimmerScreenshots, lastRecognitionShimmerScreenshots))
             return;
 
         var catalog = session.GetCatalog().GroupBy(entry => entry.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
-        recognitionFishData = details.SelectMany(group => group.Rows)
+        var counts = details.SelectMany(group => group.Rows)
             .GroupBy(row => row.Name, StringComparer.Ordinal)
-            .Select(group =>
+            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+        var fishNames = counts.Keys.Concat(shimmerScreenshots.Keys).Distinct(StringComparer.Ordinal);
+        recognitionFishData = fishNames.Select(name =>
             {
-                var entries = catalog.GetValueOrDefault(group.Key, []);
+                var rows = counts.GetValueOrDefault(name, []);
+                var entries = catalog.GetValueOrDefault(name, []);
                 var habitats = entries.Select(entry => entry.Habitat.Trim())
                     .Where(habitat => habitat.Length > 0 && habitat != "未收录")
                     .Distinct(StringComparer.Ordinal)
@@ -134,16 +151,20 @@ internal sealed partial class WorkbenchViewModel
                     .ToArray();
                 var quality = qualities.Length == 1 ? qualities[0] : "未标注";
                 return new RecognitionFishData(
-                    group.Key,
-                    group.Sum(row => row.RunCount),
-                    group.Sum(row => row.TotalCount),
+                    name,
+                    rows.Sum(row => row.RunCount),
+                    rows.Sum(row => row.TotalCount),
                     habitats.Length == 0 ? ["未收录"] : habitats,
-                    quality);
+                    quality)
+                {
+                    ShimmerScreenshotPath = shimmerScreenshots.GetValueOrDefault(name)
+                };
             })
-            .Where(fish => fish.RunCount > 0 || fish.TotalCount > 0)
+            .Where(fish => fish.RunCount > 0 || fish.TotalCount > 0 || fish.ShimmerScreenshotPath is not null)
             .ToArray();
 
         lastRecognitionCardDetails = details;
+        lastRecognitionShimmerScreenshots = new Dictionary<string, string>(shimmerScreenshots, StringComparer.Ordinal);
         hasLoadedRecognitionCardData = true;
         if (!FilterExists(recognitionCardFilterKey))
             recognitionCardFilterKey = AllFishFilterKey;
@@ -153,7 +174,7 @@ internal sealed partial class WorkbenchViewModel
     private void RefreshRecognitionCardLists()
     {
         var fish = recognitionFishData
-            .Where(item => CurrentCount(item) > 0)
+            .Where(item => CurrentCount(item) > 0 || item.ShimmerScreenshotPath is not null)
             .ToArray();
         var total = fish.Sum(CurrentCount);
         recognitionAllFilters =
@@ -175,11 +196,12 @@ internal sealed partial class WorkbenchViewModel
             return new RecognitionCardFilter(QualityFilterKey(quality), ShortQuality(quality), count,
                 true, false, recognitionCardFilterKey == QualityFilterKey(quality), brush,
                 quality == "白色" ? WhiteQualityOutlineBrush : brush, 0,
-                fish.Any(item => item.Quality == quality && item.HasShimmer));
+                fish.Any(item => item.Quality == quality && item.ShimmerScreenshotPath is not null));
         }).ToArray();
 
         var habitatCounts = fish.SelectMany(item => item.Habitats
-                .Select(habitat => (Habitat: habitat, Count: CurrentCount(item), item.HasShimmer)))
+                .Select(habitat => (Habitat: habitat, Count: CurrentCount(item),
+                    HasShimmer: item.ShimmerScreenshotPath is not null)))
             .GroupBy(item => item.Habitat, StringComparer.Ordinal)
             .Select(group => new
             {
@@ -200,19 +222,30 @@ internal sealed partial class WorkbenchViewModel
             .ThenBy(item => item.Label, StringComparer.CurrentCulture)
             .ToArray();
 
-        recognitionFishCards = fish
-            .Where(MatchesSelectedRecognitionFilter)
-            .OrderByDescending(CurrentCount)
-            .ThenBy(item => item.Name, StringComparer.CurrentCulture)
+        var filteredFish = fish.Where(MatchesSelectedRecognitionFilter);
+        var orderedFish = recognitionCardFilterKey == AllFishFilterKey
+            ? filteredFish.OrderBy(item => QualitySortOrder(item.Quality))
+                .ThenByDescending(CurrentCount)
+                .ThenBy(item => item.Name, StringComparer.CurrentCulture)
+            : filteredFish.OrderByDescending(CurrentCount)
+                .ThenBy(item => item.Name, StringComparer.CurrentCulture);
+
+        recognitionFishCards = orderedFish
             .Select(item =>
             {
                 var brush = QualityBrush(item.Quality);
                 return new RecognitionFishCard(item.Name, CurrentCount(item), item.Habitats,
-                    item.Quality, brush,
+                    item.Quality, brush, QualityTintBrush(item.Quality),
                     item.Quality == "白色" ? WhiteQualityOutlineBrush : brush,
-                    item.HasShimmer);
+                    item.ShimmerScreenshotPath is not null, item.ShimmerScreenshotPath);
             })
             .ToArray();
+    }
+
+    private static int QualitySortOrder(string quality)
+    {
+        var index = Array.IndexOf(KnownQualities, quality);
+        return index < 0 ? KnownQualities.Length : index;
     }
 
     private bool FilterExists(string filterKey) =>
@@ -220,6 +253,12 @@ internal sealed partial class WorkbenchViewModel
         recognitionFishData.Any(item =>
             filterKey == QualityFilterKey(item.Quality) ||
             item.Habitats.Any(habitat => filterKey == HabitatFilterKey(habitat)));
+
+    private static bool ScreenshotPathsEqual(IReadOnlyDictionary<string, string> current,
+        IReadOnlyDictionary<string, string>? previous) =>
+        previous is not null && current.Count == previous.Count &&
+        current.All(entry => previous.TryGetValue(entry.Key, out var path) &&
+            string.Equals(path, entry.Value, StringComparison.OrdinalIgnoreCase));
 
     private bool MatchesSelectedRecognitionFilter(RecognitionFishData fish) =>
         recognitionCardFilterKey == AllFishFilterKey ||
@@ -252,9 +291,25 @@ internal sealed partial class WorkbenchViewModel
         _ => UnknownQualityBrush
     };
 
+    private static Brush QualityTintBrush(string quality) => quality switch
+    {
+        "金色" => GoldQualityTintBrush,
+        "紫色" => PurpleQualityTintBrush,
+        "蓝色" => BlueQualityTintBrush,
+        "白色" => WhiteQualityTintBrush,
+        _ => UnknownQualityTintBrush
+    };
+
     private static Brush CreateFrozenBrush(byte red, byte green, byte blue)
     {
         var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static Brush CreateFrozenTintBrush(byte red, byte green, byte blue)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(28, red, green, blue));
         brush.Freeze();
         return brush;
     }
@@ -279,7 +334,7 @@ internal sealed partial class WorkbenchViewModel
     private sealed record RecognitionFishData(string Name, int RunCount, int TotalCount,
         IReadOnlyList<string> Habitats, string Quality)
     {
-        public bool HasShimmer { get; init; }
+        public string? ShimmerScreenshotPath { get; init; }
     }
 }
 
@@ -289,8 +344,10 @@ internal sealed record RecognitionFishCard(
     IReadOnlyList<string> Habitats,
     string Quality,
     Brush QualityBrush,
+    Brush QualityTintBrush,
     Brush QualityOutlineBrush,
-    bool HasShimmer);
+    bool HasShimmer,
+    string? ShimmerScreenshotPath);
 
 internal sealed record RecognitionCardFilter(
     string Key,

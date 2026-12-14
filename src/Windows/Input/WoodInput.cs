@@ -134,6 +134,17 @@ public sealed class WoodInput(WindowIdentity target, Func<bool> isPaused, Action
         }
     }
 
+    public async Task MoveMouseImmediatelyAsync(int deltaX, int deltaY, CancellationToken cancellationToken)
+    {
+        if (deltaX == 0 && deltaY == 0)
+            return;
+
+        await WaitReadyAsync(cancellationToken);
+        var error = FishingInput.MoveRelativeMouse(deltaX, deltaY);
+        if (error != 0)
+            throw new InvalidOperationException($"鼠标移动发送失败（Win32 错误 {error}）。");
+    }
+
     /// <summary>等待期间持续校验前台与暂停状态；失焦或暂停的时间不计入时长。</summary>
     public async Task DelayAsync(int milliseconds, CancellationToken cancellationToken)
     {

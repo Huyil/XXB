@@ -1,3 +1,5 @@
+using System.IO;
+using System.Diagnostics;
 using OpenCvSharp;
 using XXB.Core.Abstractions;
 using XXB.Core.Fishing;
@@ -8,6 +10,7 @@ namespace XXB.Windows.Inference;
 
 public sealed class FishingVision : IDisposable
 {
+    private static readonly TimeSpan ShimmerSearchLimit = TimeSpan.FromSeconds(2);
     private const double RedLineSlopeToleranceRadians = Math.PI / 18;
     private const double RedLineSlopeBoundaryToleranceRadians = Math.PI / 60;
     private const int RedLinePointTolerance = 4;
@@ -25,6 +28,9 @@ public sealed class FishingVision : IDisposable
 
     private readonly ReelVisionOptions options;
     private string? newCatchDialogueCue;
+    private long shimmerSearchStartedAt;
+    private bool shimmerSearchComplete;
+    private bool shimmerDetected;
     public static readonly WindowRegion ToolLabelRegion = new(1774, 885, 114, 60);
     public static readonly WindowRegion FriendshipPromptRegion = new(1165, 800, 135, 100);
     public static readonly WindowRegion FriendshipPromptClickRegion = new(1595, 190, 1, 1);
@@ -45,6 +51,7 @@ public sealed class FishingVision : IDisposable
             {
                 searchableSlots.Add(FishingImageSlot.Bite);
                 searchableSlots.Add(FishingImageSlot.NewCatchDialogue);
+                searchableSlots.Add(FishingImageSlot.Shimmer);
             }
             if (reelEnabled || toolDetectionEnabled)
                 searchableSlots.Add(FishingImageSlot.Tool);
@@ -79,6 +86,7 @@ public sealed class FishingVision : IDisposable
         FishingImageSlot.Tool => ToolLabelRegion,
         FishingImageSlot.FriendshipPrompt => FriendshipPromptRegion,
         FishingImageSlot.NewCatchDialogue => options.NewCatchDialogueRegion,
+        FishingImageSlot.Shimmer => WindowRegion.Full,
         FishingImageSlot.MonthCard => options.MonthCardRegion,
         FishingImageSlot.MonthCardRewardSkip => new(1017, 1009, 68, 56),
         _ => NewCatchRegion
@@ -93,6 +101,14 @@ public sealed class FishingVision : IDisposable
     internal static Mat NativeImage(CapturedFrame frame) =>
         CapturedFrameMat.Create(frame);
 
+    public static byte[] EncodeScreenshot(CapturedFrame frame)
+    {
+        using var image = NativeImage(frame);
+        if (!Cv2.ImEncode(".png", image, out var encoded))
+            throw new InvalidDataException("无法编码焕彩截图。");
+        return encoded;
+    }
+
     private static Mat ReferenceImage(Mat source)
     {
         using var scaled = new Mat();
@@ -103,10 +119,15 @@ public sealed class FishingVision : IDisposable
     }
 
     public FishingFrame Observe(CapturedFrame frame, FishingStage stage, FishingPoint? fish, FishingPoint? bobber,
-        bool listenForBite = false)
+        bool listenForBite = false, CancellationToken cancellationToken = default)
     {
         if (stage != FishingStage.Reel)
+        {
             newCatchDialogueCue = null;
+            shimmerSearchStartedAt = 0;
+            shimmerSearchComplete = false;
+            shimmerDetected = false;
+        }
         if (stage is not (FishingStage.Bite or FishingStage.Reel) && !listenForBite)
             return new(fish, bobber, false, false, false);
         if (!CaptureCoordinateMapper.TryGetClientArea(frame, out var clientArea))
@@ -121,9 +142,12 @@ public sealed class FishingVision : IDisposable
                 false, false);
         }
 
-        newCatchDialogueCue ??= Match(FishingImageSlot.NewCatchDialogue, native, frame) ? "对话框图标模板" : null;
+        newCatchDialogueCue ??= Match(FishingImageSlot.NewCatchDialogue, native, frame, cancellationToken)
+            ? "对话框图标模板" : null;
+        if (newCatchDialogueCue is not null)
+            DetectShimmer(native, frame, cancellationToken);
         var newCatch = newCatchDialogueCue is not null;
-        var tool = Match(FishingImageSlot.Tool, native, frame);
+        var tool = Match(FishingImageSlot.Tool, native, frame, cancellationToken);
         var redLine = false;
         if (!newCatch)
         {
@@ -134,7 +158,37 @@ public sealed class FishingVision : IDisposable
             redLine = HasRedLine(red, options);
         }
         return new(fish, bobber, false, tool, redLine,
-            NewCatch: newCatch, NewCatchCue: newCatchDialogueCue);
+            NewCatch: newCatch, NewCatchCue: newCatchDialogueCue,
+            ShimmerSearchComplete: shimmerSearchComplete, ShimmerDetected: shimmerDetected);
+    }
+
+    private void DetectShimmer(Mat image, CapturedFrame frame, CancellationToken cancellationToken)
+    {
+        if (shimmerSearchStartedAt == 0)
+            shimmerSearchStartedAt = Stopwatch.GetTimestamp();
+        if (shimmerSearchComplete)
+            return;
+
+        var elapsed = Stopwatch.GetElapsedTime(shimmerSearchStartedAt);
+        var remaining = ShimmerSearchLimit - elapsed;
+        if (remaining <= TimeSpan.Zero)
+        {
+            shimmerSearchComplete = true;
+            return;
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(remaining);
+        try
+        {
+            shimmerDetected = Match(FishingImageSlot.Shimmer, image, frame, deadline.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+        }
+
+        shimmerSearchComplete = shimmerDetected ||
+            Stopwatch.GetElapsedTime(shimmerSearchStartedAt) >= ShimmerSearchLimit;
     }
 
     public bool DetectTool(CapturedFrame frame)
@@ -187,9 +241,10 @@ public sealed class FishingVision : IDisposable
         return new(region.X, region.Y, region.Width, region.Height);
     }
 
-    private bool Match(FishingImageSlot slot, Mat image, CapturedFrame frame) =>
+    private bool Match(FishingImageSlot slot, Mat image, CapturedFrame frame,
+        CancellationToken cancellationToken = default) =>
         searches.TryGetValue(slot, out var search) &&
-        search.Find(image, SearchRegion(slot, options), frame) is not null;
+        search.Find(image, SearchRegion(slot, options), frame, cancellationToken) is not null;
 
     public void Dispose()
     {

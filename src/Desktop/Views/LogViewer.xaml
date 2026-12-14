@@ -21,9 +21,9 @@
                             <Border Padding="0,3" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
                                 <Grid TextElement.FontSize="13">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="70" />
-                                        <ColumnDefinition Width="48" />
-                                        <ColumnDefinition Width="58" />
+                                        <ColumnDefinition Width="64" />
+                                        <ColumnDefinition Width="36" />
+                                        <ColumnDefinition Width="52" />
                                         <ColumnDefinition />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Time}" FontFamily="Consolas" Foreground="{DynamicResource Muted}" />

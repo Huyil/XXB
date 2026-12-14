@@ -551,7 +551,7 @@ public partial class ChildSessionWindow : WorkbenchWindow
         Hide();
     }
 
-    internal void Connect()
+    internal void Connect(int desktopWidth, int desktopHeight)
     {
         if (GetPendingLogoffSessionId() is not null)
         {
@@ -601,7 +601,7 @@ public partial class ChildSessionWindow : WorkbenchWindow
             connectRequested = true;
             ReportActivity("正在连接 Windows 子会话。");
             PublishSessionState("正在连接桌面分身…", canConnect: false, canStop: true);
-            rdpHost.ConnectToChildSession(1920, 1080);
+            rdpHost.ConnectToChildSession(desktopWidth, desktopHeight);
             RefreshConnectionStatus();
         }
         catch (Exception error)

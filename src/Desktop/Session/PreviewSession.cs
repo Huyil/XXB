@@ -29,6 +29,7 @@ internal sealed class PreviewSession : IWorkbenchSession
     private readonly List<LogEntry> logs = [];
     private long logSequence;
     private bool recognitionGroupByQuality;
+    private bool runningStatusOverlayEnabled;
     private static readonly (string Name, string Habitat, string Quality, int Count)[] RecognitionSamples =
     [
         ("暗雷龙", "山地湖泊", "金色", 6),
@@ -85,6 +86,7 @@ internal sealed class PreviewSession : IWorkbenchSession
     public string LogDirectory => "data/logs";
     public bool LogCleanupEnabled { get; private set; } = true;
     public int LogRetentionDays { get; private set; }
+    public bool RunningStatusOverlayEnabled => runningStatusOverlayEnabled;
     public FishingOptions FishingOptions { get; private set; } = new();
     public WoodOptions WoodOptions { get; private set; } = new();
     public CookingOptions CookingOptions { get; private set; } = new();
@@ -292,6 +294,14 @@ internal sealed class PreviewSession : IWorkbenchSession
             return;
 
         LogRetentionDays = days;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetRunningStatusOverlayEnabled(bool enabled)
+    {
+        if (runningStatusOverlayEnabled == enabled)
+            return;
+        runningStatusOverlayEnabled = enabled;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

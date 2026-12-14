@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO;
 using XXB.Core.Abstractions;
 using XXB.Core.Fishing;
 using XXB.Windows.Inference;
@@ -13,10 +14,12 @@ internal sealed record StaminaScanTiming(
     TimeSpan ScanInterval,
     TimeSpan RefillKeyDuration)
 {
+    internal TimeSpan RefillKeyInterval { get; init; } = TimeSpan.FromMilliseconds(100);
+
     internal static StaminaScanTiming Default { get; } = new(
         TimeSpan.FromSeconds(5),
-        TimeSpan.FromSeconds(2),
-        TimeSpan.FromMilliseconds(500),
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromMilliseconds(100),
         TimeSpan.FromMilliseconds(80));
 }
 
@@ -24,6 +27,8 @@ internal sealed class StaminaScanWorker : IDisposable
 {
     private const int DetectionHitThreshold = 2;
     private static readonly TimeSpan RecoveryFrameInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan CancelEatingSearchInterval = TimeSpan.FromSeconds(10);
+    private static readonly WindowRegion CancelEatingSearchRegion = new(1360, 535, 90, 70);
 
     private readonly record struct RecoveryRequest(
         long AfterSequence,
@@ -40,10 +45,12 @@ internal sealed class StaminaScanWorker : IDisposable
     private readonly StaminaScanTiming timing;
     private readonly bool onDemand;
     private readonly FishingInput input = new();
+    private readonly FishingImageSearch? cancelEatingSearch;
     private readonly object requestGate = new();
     private readonly ConcurrentQueue<RecoveryRequest> requests = new();
     private readonly AutoResetEvent requestAvailable = new(false);
     private readonly Thread thread;
+    private long lastCancelEatingSearchAt;
     private int disposed;
 
     internal StaminaScanWorker(
@@ -67,6 +74,21 @@ internal sealed class StaminaScanWorker : IDisposable
         this.onDemand = onDemand;
         ValidateTiming(this.timing);
         this.refill = refill ?? RefillStamina;
+        if (!onDemand)
+        {
+            try
+            {
+                var templatePath = Path.Combine(AppContext.BaseDirectory,
+                    "assets", "templates", "cancel_eating.png");
+                cancelEatingSearch = new FishingImageSearch(
+                    File.ReadAllBytes(templatePath), new ImageSearchOptions());
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                OpenCvSharp.OpenCvSharpException)
+            {
+                ReportError(error);
+            }
+        }
 
         thread = new Thread(WorkLoop)
         {
@@ -95,6 +117,7 @@ internal sealed class StaminaScanWorker : IDisposable
         thread.Join();
         if (stopWorker)
         {
+            cancelEatingSearch?.Dispose();
             shutdown.Dispose();
             requestAvailable.Dispose();
         }
@@ -124,7 +147,8 @@ internal sealed class StaminaScanWorker : IDisposable
         if (value.MonitoringInterval <= TimeSpan.Zero ||
             value.ScanWindow <= TimeSpan.Zero ||
             value.ScanInterval <= TimeSpan.Zero ||
-            value.RefillKeyDuration < TimeSpan.Zero)
+            value.RefillKeyDuration < TimeSpan.Zero ||
+            value.RefillKeyInterval < TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(value));
     }
 
@@ -155,6 +179,7 @@ internal sealed class StaminaScanWorker : IDisposable
             var cycleStarted = Stopwatch.GetTimestamp();
             try
             {
+                CheckCancelEatingPrompt();
                 if (Scan(getOptions()) is { } hit && !shutdown.IsCancellationRequested)
                     RefillFor(hit);
             }
@@ -167,10 +192,56 @@ internal sealed class StaminaScanWorker : IDisposable
                 ReportError(error);
             }
 
-            var remaining = timing.MonitoringInterval - Stopwatch.GetElapsedTime(cycleStarted);
-            if (remaining > TimeSpan.Zero && shutdown.Token.WaitHandle.WaitOne(remaining))
+            if (WaitForNextPeriodicCycle(cycleStarted))
                 break;
         }
+    }
+
+    private bool WaitForNextPeriodicCycle(long cycleStarted)
+    {
+        while (!shutdown.IsCancellationRequested)
+        {
+            var remaining = timing.MonitoringInterval - Stopwatch.GetElapsedTime(cycleStarted);
+            if (remaining <= TimeSpan.Zero)
+                return false;
+
+            var untilCancelEatingSearch = cancelEatingSearch is null || lastCancelEatingSearchAt == 0
+                ? remaining
+                : CancelEatingSearchInterval -
+                  Stopwatch.GetElapsedTime(lastCancelEatingSearchAt, Stopwatch.GetTimestamp());
+            if (untilCancelEatingSearch <= TimeSpan.Zero)
+            {
+                CheckCancelEatingPrompt();
+                continue;
+            }
+
+            var wait = untilCancelEatingSearch < remaining ? untilCancelEatingSearch : remaining;
+            if (shutdown.Token.WaitHandle.WaitOne(wait))
+                return true;
+            if (wait < remaining)
+                CheckCancelEatingPrompt();
+        }
+
+        return true;
+    }
+
+    private void CheckCancelEatingPrompt()
+    {
+        if (cancelEatingSearch is null)
+            return;
+
+        var now = Stopwatch.GetTimestamp();
+        if (lastCancelEatingSearchAt != 0 &&
+            Stopwatch.GetElapsedTime(lastCancelEatingSearchAt, now) < CancelEatingSearchInterval)
+            return;
+
+        lastCancelEatingSearchAt = now;
+        if (latestFrame() is not { } frame)
+            return;
+
+        using var image = FishingVision.NativeImage(frame);
+        if (cancelEatingSearch.Find(image, CancelEatingSearchRegion, frame, shutdown.Token) is not null)
+            input.ClickReferencePoint(frame, 1367, 650, isSafeMode());
     }
 
     private void WorkOnDemandLoop()
@@ -308,6 +379,8 @@ internal sealed class StaminaScanWorker : IDisposable
         var window = nint.Zero;
         uint processId = 0;
         var hits = 0;
+        var samples = 0;
+        CapturedFrame? lastHit = null;
 
         while (Stopwatch.GetElapsedTime(started) < timing.ScanWindow)
         {
@@ -320,13 +393,19 @@ internal sealed class StaminaScanWorker : IDisposable
                     processId = frame.ProcessId;
                     lastSequence = -1;
                     hits = 0;
+                    samples = 0;
+                    lastHit = null;
                 }
 
                 if (frame.Sequence != lastSequence)
                 {
                     lastSequence = frame.Sequence;
-                    if (detectStamina(frame, options) && ++hits >= DetectionHitThreshold)
-                        return frame;
+                    samples++;
+                    if (detectStamina(frame, options))
+                    {
+                        hits++;
+                        lastHit = frame;
+                    }
                 }
             }
 
@@ -334,22 +413,33 @@ internal sealed class StaminaScanWorker : IDisposable
                 shutdown.Token.ThrowIfCancellationRequested();
         }
 
-        return null;
+        return samples > 0 && hits * 10 >= samples * 3 ? lastHit : null;
     }
 
     private bool RefillStamina(CapturedFrame frame, bool safeMode)
     {
-        if (!input.PressStamina(frame, safeMode))
-            return false;
+        for (var click = 0; click < 2; click++)
+        {
+            if (!input.PressStamina(frame, safeMode))
+                return false;
 
-        try
-        {
-            return !shutdown.Token.WaitHandle.WaitOne(timing.RefillKeyDuration);
+            bool completed;
+            try
+            {
+                completed = !shutdown.Token.WaitHandle.WaitOne(timing.RefillKeyDuration);
+            }
+            finally
+            {
+                input.ReleaseStamina();
+            }
+
+            if (!completed)
+                return false;
+            if (click == 0 && shutdown.Token.WaitHandle.WaitOne(timing.RefillKeyInterval))
+                return false;
         }
-        finally
-        {
-            input.ReleaseStamina();
-        }
+
+        return true;
     }
 
     private void ReportError(Exception error)

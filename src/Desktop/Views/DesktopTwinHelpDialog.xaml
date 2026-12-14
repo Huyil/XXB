@@ -16,6 +16,10 @@
                 <Run Text="点击「选择游戏」，选中游戏的 .exe 文件，再点击「连接分身」。连接成功后，XXB 会在分身里依次启动自身和游戏。若游戏未能启动，可点击游戏路径旁的「启动游戏」单独重试。" />
             </TextBlock>
             <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
+                <Run Text="选择分辨率" FontWeight="Bold" /><LineBreak />
+                <Run Text="连接前可选择分身桌面的分辨率，默认是 1920 × 1080。更改后下次连接生效，已连接时无法切换。" />
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
                 <Run Text="首次登录" FontWeight="Bold" /><LineBreak />
                 <Run Text="首次连接可能会弹出 Windows 凭据窗口，请输入当前 Windows 账户的用户名和密码。平时使用 Windows Hello PIN 登录，也要填写账户密码。使用微软账户时，用户名可填 MicrosoftAccount\你的邮箱。后续是否再次提示取决于 Windows 的登录方式和设置。" />
             </TextBlock>

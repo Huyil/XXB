@@ -13,6 +13,7 @@ using XXB.Core.Fishing;
 using XXB.Core.Abstractions;
 using XXB.Desktop;
 using XXB.Desktop.ChildSession;
+using XXB.Desktop.Services;
 using XXB.Desktop.Session;
 using XXB.Desktop.Themes;
 using XXB.Desktop.Views;
@@ -29,6 +30,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     private readonly ChildSessionDataStore? childSessionData;
     private readonly ObservableCollection<string> childSessionLogs = [];
     private string childSessionGamePath = "";
+    private ChildSessionResolution selectedChildSessionResolution = ChildSessionResolution.Default;
     private string childSessionStatus = "尚未连接";
     private bool canConnectChildSession;
     private bool canStopChildSession;
@@ -51,12 +53,15 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     private long lastLogSequence;
     private int logViewActive;
 
+    public FloatingOverlayService FloatingOverlay { get; } = new();
+
     public WorkbenchViewModel(IWorkbenchSession session, bool isChildSession = false)
     {
         this.session = session;
         this.isChildSession = isChildSession;
         childSessionData = isChildSession ? null : new ChildSessionDataStore(session.DataDirectory);
         childSessionGamePath = childSessionData?.SelectedExecutablePath ?? "";
+        selectedChildSessionResolution = childSessionData?.SelectedResolution ?? ChildSessionResolution.Default;
         canConnectChildSession = File.Exists(childSessionGamePath);
         Logs = new ReadOnlyObservableCollection<LogRow>(logRows);
         Navigate = new UiCommand(value =>
@@ -78,7 +83,11 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         InitializeWoodControls();
         SelectedModule = Fishing;
         runtimeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        runtimeTimer.Tick += (_, _) => Recognition.Refresh();
+        runtimeTimer.Tick += (_, _) =>
+        {
+            Recognition.Refresh();
+            Fishing.Refresh();
+        };
         logTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         logTimer.Tick += (_, _) => FlushPendingLogs();
         stopAll = new UiCommand(_ => session.StopAll(), () => !CanSelectTarget);
@@ -165,9 +174,12 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
             Field("短按 W 时长", 20, 1000, o => o.ForwardMilliseconds, (o, x) => o with { ForwardMilliseconds = x }, "ms"),
             Field("拖动修正系数 X", 10, 2000, o => (int)Math.Round(o.MouseScaleX * 100), (o, x) => o with { MouseScaleX = x / 100d }),
             Field("拖动修正系数 Y", 10, 2000, o => (int)Math.Round(o.MouseScaleY * 100), (o, x) => o with { MouseScaleY = x / 100d }),
+            CastField("抛竿视角右移距离", 0, 3000, o => o.CastRightDistance,
+                (o, x) => o with { CastRightDistance = x }, "px"),
+            CastField("抛竿视角右移速度", 500, 20000, o => o.CastRightSpeed,
+                (o, x) => o with { CastRightSpeed = x }, "px/s"),
             CastField("拖漂移动速度", 500, 5000, o => o.DragSpeed, (o, x) => o with { DragSpeed = x }, "px/s"),
             CastField("鱼框边缘距离", 10, 200, o => o.Arrival, (o, x) => o with { Arrival = x }, "px"),
-            CastField("拖漂到位停留", 0, 1500, o => o.HoldMilliseconds, (o, x) => o with { HoldMilliseconds = x }, "ms"),
             Field("失败几次后凑近", 1, 10, o => o.CastRetryLimit, (o, x) => o with { CastRetryLimit = x }, "次"),
             Field("凑近 W 时长", 20, 2000, o => o.ApproachForwardMilliseconds,
                 (o, x) => o with { ApproachForwardMilliseconds = x }, "ms")
@@ -263,6 +275,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         session.Changed += (_, _) => Refresh();
         session.LogAdded += OnLogAdded;
         InitializeChildControl();
+        InitializeFishingOverlay();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -288,6 +301,32 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     public IReadOnlyList<string> ChildSessionLogs => childSessionLogs;
     public string ChildSessionGamePath => childSessionGamePath;
     public string ChildSessionStatus => childSessionStatus;
+    public IReadOnlyList<ChildSessionResolution> ChildSessionResolutions => ChildSessionResolution.Presets;
+    public ChildSessionResolution SelectedChildSessionResolution
+    {
+        get => selectedChildSessionResolution;
+        set
+        {
+            if (value is null ||
+                value == selectedChildSessionResolution ||
+                !CanChangeChildSessionResolution ||
+                !ChildSessionResolution.Presets.Contains(value))
+                return;
+
+            try
+            {
+                childSessionData!.SaveSelectedResolution(value);
+                selectedChildSessionResolution = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedChildSessionResolution)));
+                AddChildSessionLog($"分身分辨率已设置为 {value.Label}，下次连接时生效。");
+            }
+            catch (Exception error)
+            {
+                AddChildSessionLog($"保存分身分辨率失败：{error.GetBaseException().Message}");
+            }
+        }
+    }
+    public bool CanChangeChildSessionResolution => !isChildSession && !canStopChildSession;
     public bool CanConnectChildSession =>
         !isChildSession && childSessionWindowSessionId is null &&
         File.Exists(childSessionGamePath) && canConnectChildSession;
@@ -316,6 +355,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         SetChildControlSession(sessionId);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ChildSessionStatus)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanConnectChildSession)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanChangeChildSessionResolution)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanShowChildSessionWindow)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanLaunchChildSessionGame)));
         ConnectChildSession.Requery();
@@ -574,6 +614,11 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     {
         get => session.LogCleanupEnabled;
         set => session.SetLogCleanupEnabled(value);
+    }
+    public bool RunningStatusOverlayEnabled
+    {
+        get => session.RunningStatusOverlayEnabled;
+        set => session.SetRunningStatusOverlayEnabled(value);
     }
     public int LogRetentionDays
     {
@@ -933,6 +978,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         PitConfidenceField.Refresh();
         foreach (var region in regionEditors)
             region.Refresh();
+        UpdateFishingOverlay();
     }
 
     private static string FormatRuntime(TimeSpan? duration)
@@ -1037,6 +1083,57 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public bool IsRecognition => id == ModuleId.Recognition;
     public bool IsWood => id == ModuleId.Wood;
     public bool IsCooking => id == ModuleId.Cooking;
+    public string OverlayTitle => id switch
+    {
+        ModuleId.Fishing => "自动钓鱼运行中",
+        ModuleId.Wood => "自动砍树运行中",
+        ModuleId.Cooking => "批量烹饪运行中",
+        _ => Name
+    };
+    public bool ShowFishingOverlayDetails => IsFishing;
+    public bool ShowWoodOverlayDetails => IsWood;
+    public bool ShowCookingOverlayDetails => IsCooking;
+    public bool ShowOverlayPhase => !IsWood || Phase != CurrentWoodPosition;
+    public string CurrentWoodPosition
+    {
+        get
+        {
+            var state = session.GetModule(id);
+            return state.CurrentRow <= 0 || state.CurrentTree <= 0
+                ? "等待路线进度"
+                : $"第 {state.CurrentRow}/{session.WoodOptions.Rows} 行 · 第 {state.CurrentTree}/{session.WoodOptions.Columns} 棵";
+        }
+    }
+    public string WoodCompletionSummary
+    {
+        get
+        {
+            var state = session.GetModule(id);
+            return $"完成数 / 计划数：{state.CompletedTreeCount} / {state.PlannedTreeCount} 棵";
+        }
+    }
+    public string CookingBatchSummary =>
+        $"已批量烹饪 {session.GetModule(id).CookingBatchCount} 次";
+    public string OverlayPhase => IsWood && Phase == CurrentWoodPosition ? "砍树路线进行中" : Phase;
+    public bool CanEditWoodPlan => IsWood && !IsRunning;
+    public int WoodRows
+    {
+        get => session.WoodOptions.Rows;
+        set
+        {
+            if (CanEditWoodPlan && value > 0)
+                session.SetWoodOptions(session.WoodOptions with { Rows = value });
+        }
+    }
+    public int WoodTreesPerRow
+    {
+        get => session.WoodOptions.Columns;
+        set
+        {
+            if (CanEditWoodPlan && value > 0)
+                session.SetWoodOptions(session.WoodOptions with { Columns = value });
+        }
+    }
     public bool CanEditCooking => IsCooking && !IsRunning && !IsBlocked;
     public int CookingNoMatchTimeoutSeconds
     {
@@ -1114,6 +1211,7 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public IReadOnlyList<RecognitionCardFilter> RecognitionHabitatFilters => owner.RecognitionHabitatFilters;
     public IReadOnlyList<RecognitionFishCard> RecognitionFishCards => owner.RecognitionFishCards;
     public UiCommand SelectRecognitionCardFilter => owner.SelectRecognitionCardFilter;
+    public UiCommand OpenShimmerScreenshot => owner.OpenShimmerScreenshot;
     public IReadOnlyList<RecognitionCountGroup> RecognitionGroups => owner.RecognitionGroups;
     public IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups => owner.RecognitionDetailGroups;
     public bool RecognitionGroupByQuality

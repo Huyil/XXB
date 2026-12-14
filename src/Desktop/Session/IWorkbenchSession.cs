@@ -17,7 +17,9 @@ internal enum MainWindowCloseBehavior { Ask, Exit, HideToTray }
 internal enum LogLevel { Normal, Warning, Error }
 
 internal sealed record WindowTarget(string Id, string Name);
-internal sealed record ModuleState(ModuleId Id, bool IsRunning, string Phase);
+internal sealed record ModuleState(ModuleId Id, bool IsRunning, string Phase,
+    int CurrentRow = 0, int CurrentTree = 0, int CompletedTreeCount = 0,
+    long PlannedTreeCount = 0, int CookingBatchCount = 0);
 internal sealed record InferenceOptions(Backend Backend, int Threshold, string Model = "");
 internal sealed record LogEntry(DateTime Time, LogLevel Level, string Source, string Message, long Sequence);
 internal sealed record RecognitionCount(string Name, int Count);
@@ -69,6 +71,7 @@ internal interface IWorkbenchSession
     void SetPitCalibrationEnabled(bool enabled) { }
     void SetPitCalibrationOptions(PitCalibrationOptions options) { }
     CapturedFrame? PreviewFrame => null;
+    CapturedFrame? LatestCapturedFrame => null;
     FishingPreviewFrame? FishingPreview => null;
     string PreviewStatus => "";
     PreviewPreferences PreviewPreferences => new();
@@ -79,6 +82,8 @@ internal interface IWorkbenchSession
     int LogRetentionDays => 0;
     void SetLogCleanupEnabled(bool enabled) { }
     void SetLogRetentionDays(int days) { }
+    bool RunningStatusOverlayEnabled => false;
+    void SetRunningStatusOverlayEnabled(bool enabled) { }
     void OpenLogDirectory() { }
     WindowRegion Region => new(115, 606, 114, 36);
     bool BackgroundReel => false;
@@ -100,6 +105,8 @@ internal interface IWorkbenchSession
     IReadOnlyList<CatalogEntry> GetCatalog() => [];
     void SaveCatalog(IReadOnlyList<CatalogEntry> entries) { }
     bool RecognitionGroupByQuality => false;
+    string? LatestRecognizedFish => null;
+    IReadOnlyDictionary<string, string> RecognitionShimmerScreenshots => new Dictionary<string, string>();
     void SetRecognitionGroupByQuality(bool enabled) { }
     PatrolMethod PatrolMethod => PatrolMethod.WhiteLine;
     void SetPatrolMethod(PatrolMethod method) { }

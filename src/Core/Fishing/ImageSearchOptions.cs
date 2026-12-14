@@ -1,10 +1,6 @@
 namespace XXB.Core.Fishing;
 
-public enum FishingImageSlot
-{
-    Bite, Tool, NewCatch1, NewCatch2, NewCatch3, NewCatchDialogue, MonthCard, MonthCardRewardSkip,
-    FriendshipPrompt
-}
+public enum FishingImageSlot { Bite, Tool, NewCatch1, NewCatch2, NewCatch3, NewCatchDialogue, MonthCard }
 
 public sealed record ImageSearchOptions(int Similarity = 80, string? Asset = null)
 {

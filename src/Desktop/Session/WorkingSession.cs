@@ -23,6 +23,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private static readonly WindowRegion DefaultOcrRegion = new(115, 606, 114, 36);
     private const string SettingsFile = "config/settings.json";
     private const string CountsFile = "stats/creatures.json";
+    private const string ShimmerScreenshotsFile = "stats/shimmer-catches.json";
     private const string CatalogFile = "config/creature-catalog.json";
     private readonly PrintWindowCapture windows = new();
     private readonly SharedCapture capture;
@@ -44,8 +45,16 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private Dictionary<string, int> totals = [];
     private IReadOnlyList<FishingTemplateEntry> templates = [];
     private Dictionary<string, int> sessionCounts = [];
+    private IReadOnlyDictionary<string, string> shimmerScreenshotPaths =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+    private string? latestRecognizedFish;
     /// <summary>本次运行（识别统计模块一次启停）的计数，模块启动时清零。</summary>
     private Dictionary<string, int> runCounts = [];
+    private int currentWoodRow;
+    private int currentWoodTree;
+    private int completedWoodTreeCount;
+    private long plannedWoodTreeCount;
+    private int cookingBatchCount;
     private IReadOnlyList<CatalogEntry>? verifiedCatalog;
     private string? captureIssue;
     private bool logWriteFailed;
@@ -118,6 +127,12 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 fishing = oldForward with { ForwardMilliseconds = FishingOptions.DefaultForwardMilliseconds };
                 migrateSettings = true;
             }
+            // 居中区间回到 40~60：之前按 45~55 迁移过的再改回来，用户手动调过的不动。
+            if (fishing is { LeftEnd: 45, RightStart: 55 } oldCenter)
+            {
+                fishing = oldCenter with { LeftEnd = 40, RightStart = 60 };
+                migrateSettings = true;
+            }
             // 两个新默认值只替换“仍等于旧默认值”的项，用户手动调过的不动。
             if (fishing?.Find is { SightingHitPercent: PreviousDefaultSightingHitPercent } oldSighting)
             {
@@ -161,6 +176,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         {
             Log(LogLevel.Error, "数据", error.Message);
         }
+        LoadShimmerScreenshotPaths();
         capture = new SharedCapture(CreateCapture(settings.CaptureMethod));
         CleanupLogsIfNeeded();
         RefreshTargets();
@@ -200,6 +216,9 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public string AccentThemeKey => AccentThemeManager.Get(settings.AccentThemeKey).Key;
     public bool HasCatalogEditor => true;
     public bool RecognitionGroupByQuality => settings.RecognitionGroupByQuality;
+    public string? LatestRecognizedFish => Volatile.Read(ref latestRecognizedFish);
+    public IReadOnlyDictionary<string, string> RecognitionShimmerScreenshots =>
+        Volatile.Read(ref shimmerScreenshotPaths);
     public bool SupportsCalibration => true;
     public YoloModelCatalog ModelCatalog { get; }
     public bool BackgroundReel => settings.BackgroundReel;
@@ -223,6 +242,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     /// <summary>明细表数据：本次运行与累计并列（沿用累计的分组与排序）。</summary>
     public IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups { get; private set; } = [];
     public CapturedFrame? PreviewFrame => PreviewVisible || PitCalibrationRunning ? capture.PreviewFrame : null;
+    public CapturedFrame? LatestCapturedFrame => capture.Latest.Frame;
     public FishingPreviewFrame? FishingPreview { get; private set; }
     public PreviewPreferences PreviewPreferences { get; private set; } = new();
     public string PreviewStatus => PreviewVisible ? capture.Latest.Reason ?? "等待截图" : "预览已关闭";
@@ -230,6 +250,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public string LogDirectory => store.LogDirectory;
     public bool LogCleanupEnabled => settings.LogCleanupEnabled;
     public int LogRetentionDays => settings.LogRetentionDays;
+    public bool RunningStatusOverlayEnabled => settings.RunningStatusOverlayEnabled;
     public bool HasSeenOpenSourceNotice => settings.OpenSourceNoticeSeen;
     public WindowRegion Region => settings.Region ?? DefaultOcrRegion;
     private WindowIdentity TargetIdentity => settings.Target ?? PrintWindowCapture.DefaultTarget;
@@ -242,7 +263,15 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         SaveSettings();
     }
 
-    public ModuleState GetModule(ModuleId module) => new(module, running.ContainsKey(module), phases.GetValueOrDefault(module, "待启动"));
+    public ModuleState GetModule(ModuleId module) => new(
+        module,
+        running.ContainsKey(module),
+        phases.GetValueOrDefault(module, "待启动"),
+        module == ModuleId.Wood ? currentWoodRow : 0,
+        module == ModuleId.Wood ? currentWoodTree : 0,
+        module == ModuleId.Wood ? completedWoodTreeCount : 0,
+        module == ModuleId.Wood ? plannedWoodTreeCount : 0,
+        module == ModuleId.Cooking ? cookingBatchCount : 0);
 
     public InferenceOptions GetInference(InferenceTask task) => task switch
     {
@@ -377,6 +406,17 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
         settings = settings with { LogRetentionDays = days };
         SaveSettings();
+    }
+
+    public void SetRunningStatusOverlayEnabled(bool enabled)
+    {
+        if (RunningStatusOverlayEnabled == enabled)
+            return;
+
+        settings = settings with { RunningStatusOverlayEnabled = enabled };
+        SaveSettings();
+        UpdateCapture();
+        Notify();
     }
 
     public void OpenLogDirectory()
@@ -586,6 +626,17 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
         var run = new SessionRun();
         var fishingLog = module == ModuleId.Fishing ? new FishingRunLog() : null;
+        if (module == ModuleId.Wood)
+        {
+            currentWoodRow = 0;
+            currentWoodTree = 0;
+            completedWoodTreeCount = 0;
+            plannedWoodTreeCount = (long)WoodOptions.Rows * WoodOptions.Columns;
+        }
+        else if (module == ModuleId.Cooking)
+        {
+            cookingBatchCount = 0;
+        }
         running.Add(module, run);
         phases[module] = "正在初始化";
         UpdateCapture();
@@ -671,6 +722,13 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         // 本次运行从零开始计数；本进程累计（sessionCounts）与历史总量（totals）继续累加。
         runCounts = [];
         var history = new RecognitionHistory(catalog, totals, sessionCounts, runCounts);
+        if (totals.Count != history.Total.Count ||
+            totals.Any(pair => !history.Total.TryGetValue(pair.Key, out var count) || count != pair.Value))
+        {
+            totals = new(history.Total);
+            settings = settings with { CreatureTotals = totals };
+            SaveSettings();
+        }
         UpdateCounts();
         using var recognizer = await LoadOcrRecognizerAsync(modelDirectory, ct);
         phases[ModuleId.Recognition] = "等待画面";
@@ -688,6 +746,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 ct.ThrowIfCancellationRequested();
                 if (history.Observe(text) is { } name)
                 {
+                    Volatile.Write(ref latestRecognizedFish, name);
                     totals = new(history.Total);
                     UpdateCounts();
                     settings = settings with { CreatureTotals = totals };
@@ -852,6 +911,89 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         sessionCounts = renamedSession;
         runCounts = renamedRun;
         UpdateCounts(entries);
+        RenameShimmerScreenshotPaths(renames);
+    }
+
+    private void LoadShimmerScreenshotPaths()
+    {
+        try
+        {
+            var stored = store.Read<Dictionary<string, string>>(ShimmerScreenshotsFile);
+            if (stored is null)
+                return;
+
+            var dataDirectory = Path.GetFullPath(store.DataDirectory);
+            var dataPrefix = Path.TrimEndingDirectorySeparator(dataDirectory) + Path.DirectorySeparatorChar;
+            var paths = stored
+                .Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && !string.IsNullOrWhiteSpace(entry.Value))
+                .Select(entry => (entry.Key, Path: Path.GetFullPath(entry.Value, dataDirectory)))
+                .Where(entry => entry.Path.StartsWith(dataPrefix, StringComparison.OrdinalIgnoreCase) &&
+                    File.Exists(entry.Path))
+                .ToDictionary(entry => entry.Key, entry => entry.Path, StringComparer.Ordinal);
+            Volatile.Write(ref shimmerScreenshotPaths, paths);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            System.Text.Json.JsonException or ArgumentException or NotSupportedException)
+        {
+            Log(LogLevel.Warning, "数据", $"读取焕彩截图索引失败：{error.Message}");
+        }
+    }
+
+    private void RenameShimmerScreenshotPaths(IReadOnlyDictionary<string, string> renames)
+    {
+        var current = Volatile.Read(ref shimmerScreenshotPaths);
+        if (!current.Keys.Any(renames.ContainsKey))
+            return;
+
+        var renamed = current
+            .GroupBy(entry => renames.GetValueOrDefault(entry.Key, entry.Key), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key,
+                group => group.OrderByDescending(entry => File.Exists(entry.Value)
+                    ? File.GetLastWriteTimeUtc(entry.Value) : DateTime.MinValue).First().Value,
+                StringComparer.Ordinal);
+        try
+        {
+            WriteShimmerScreenshotIndex(renamed);
+            Volatile.Write(ref shimmerScreenshotPaths, renamed);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Log(LogLevel.Error, "数据", $"更新焕彩截图索引失败：{error.Message}");
+        }
+    }
+
+    private void RecordShimmerScreenshot(string fishName, CapturedFrame frame)
+    {
+        try
+        {
+            var relativePath = Path.Combine("shimmer-catches",
+                $"{DateTime.UtcNow:yyyyMMdd-HHmmssfff}-{Guid.NewGuid():N}.png");
+            var fullPath = Path.GetFullPath(relativePath, store.DataDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+            File.WriteAllBytes(fullPath, FishingVision.EncodeScreenshot(frame));
+
+            var updated = new Dictionary<string, string>(
+                Volatile.Read(ref shimmerScreenshotPaths), StringComparer.Ordinal)
+            {
+                [fishName] = fullPath
+            };
+            WriteShimmerScreenshotIndex(updated);
+            Volatile.Write(ref shimmerScreenshotPaths, updated);
+            Log(LogLevel.Normal, "获取统计", $"{fishName} 焕彩截图已保存");
+            PostToUi(Notify);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            InvalidOperationException or OpenCvSharp.OpenCvSharpException)
+        {
+            Log(LogLevel.Error, "数据", $"保存焕彩截图失败：{error.Message}");
+        }
+    }
+
+    private void WriteShimmerScreenshotIndex(IReadOnlyDictionary<string, string> paths)
+    {
+        var relativePaths = paths.ToDictionary(entry => entry.Key,
+            entry => Path.GetRelativePath(store.DataDirectory, entry.Value), StringComparer.Ordinal);
+        store.Write(ShimmerScreenshotsFile, relativePaths);
     }
 
     private static Dictionary<string, int> RenameCounts(Dictionary<string, int> counts, Dictionary<string, string> renames) =>
@@ -872,7 +1014,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     private void UpdateCapture()
     {
-        if (!disposed && ShouldCapture(PreviewVisible, running.Count, CalibrationRunning || PitCalibrationRunning))
+        if (!disposed && (RunningStatusOverlayEnabled ||
+                          ShouldCapture(PreviewVisible, running.Count, CalibrationRunning || PitCalibrationRunning)))
         {
             capture.Start(TargetIdentity);
             timer.Start();
@@ -1175,7 +1318,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         CookingOptions? Cooking = null, ModuleHotkey? CookingHotkey = null,
         MainWindowCloseBehavior CloseBehavior = MainWindowCloseBehavior.Ask,
         InferenceOptions? Keng = null, PitCalibrationOptions? PitCalibration = null,
-        bool PitCalibrationEnabled = false, bool RecognitionGroupByQuality = false)
+        bool PitCalibrationEnabled = false, bool RecognitionGroupByQuality = false,
+        bool RunningStatusOverlayEnabled = false)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));

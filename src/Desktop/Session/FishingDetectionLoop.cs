@@ -327,7 +327,8 @@ internal sealed class FishingDetectionLoop : IDisposable
             return vision.Observe(frame, current.Stage, detections.Fish, detections.Float, listen);
 
         var startedAt = Stopwatch.GetTimestamp();
-        var result = vision.Observe(frame, current.Stage, detections.Fish, detections.Float, listen);
+        var result = vision.Observe(frame, current.Stage, detections.Fish, detections.Float, listen,
+            cancellationToken);
         elapsed = Stopwatch.GetElapsedTime(startedAt);
         return result;
     }

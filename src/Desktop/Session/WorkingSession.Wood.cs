@@ -74,7 +74,7 @@ internal sealed partial class WorkingSession
         SetPhase(ModuleId.Wood, "调整启动视角");
         try
         {
-            await controls.MoveMouseAsync(0, options.InitialMouseDown, cancellationToken);
+            await controls.MoveMouseImmediatelyAsync(0, options.InitialMouseDown, cancellationToken);
             await controls.MoveMouseAsync(0, -options.InitialMouseLift, cancellationToken);
             SetPitCorrectionPaused(false);
             SetPhase(ModuleId.Wood, "等待坑位直线调平");
@@ -83,6 +83,9 @@ internal sealed partial class WorkingSession
             var result = await WoodRoute.RunAsync(options, controls, PitVision, viewport, (row, tree) =>
             {
                 woodSummary.RecordTreeChopped();
+                currentWoodRow = row;
+                currentWoodTree = tree;
+                completedWoodTreeCount = woodSummary.TreesChopped;
                 progress = $"第 {row}/{options.Rows} 行 · 第 {tree}/{options.Columns} 棵";
                 SetPhase(ModuleId.Wood, progress);
             }, cancellationToken, options.PickupEnabled

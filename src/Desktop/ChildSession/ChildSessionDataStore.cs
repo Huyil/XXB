@@ -29,23 +29,32 @@ internal sealed class ChildSessionDataStore
 
     public string ChildDataRoot { get; }
 
-    public string? SelectedExecutablePath
+    public string? SelectedExecutablePath => ReadPreferences().ExecutablePath;
+
+    public ChildSessionResolution SelectedResolution
     {
         get
         {
-            try
-            {
-                return parentStore.Read<Preferences>(PreferencesFile)?.ExecutablePath;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-            {
-                return null;
-            }
+            var preferences = ReadPreferences();
+            return ChildSessionResolution.FromSize(preferences.DesktopWidth, preferences.DesktopHeight);
         }
     }
 
-    public void SaveSelectedExecutablePath(string executablePath) =>
-        parentStore.Write(PreferencesFile, new Preferences(Path.GetFullPath(executablePath)));
+    public void SaveSelectedExecutablePath(string executablePath)
+    {
+        var preferences = ReadPreferences();
+        preferences.ExecutablePath = Path.GetFullPath(executablePath);
+        parentStore.Write(PreferencesFile, preferences);
+    }
+
+    public void SaveSelectedResolution(ChildSessionResolution resolution)
+    {
+        ArgumentNullException.ThrowIfNull(resolution);
+        var preferences = ReadPreferences();
+        preferences.DesktopWidth = resolution.Width;
+        preferences.DesktopHeight = resolution.Height;
+        parentStore.Write(PreferencesFile, preferences);
+    }
 
     public string PrepareChildStore()
     {
@@ -97,5 +106,46 @@ internal sealed class ChildSessionDataStore
         }
     }
 
-    private sealed record Preferences(string? ExecutablePath);
+    private Preferences ReadPreferences()
+    {
+        try
+        {
+            return parentStore.Read<Preferences>(PreferencesFile) ?? new Preferences();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new Preferences();
+        }
+    }
+
+    private sealed class Preferences
+    {
+        public Preferences()
+        {
+        }
+
+        public string? ExecutablePath { get; set; }
+
+        public int DesktopWidth { get; set; } = ChildSessionResolution.Default.Width;
+
+        public int DesktopHeight { get; set; } = ChildSessionResolution.Default.Height;
+    }
+}
+
+internal sealed record ChildSessionResolution(string Label, int Width, int Height)
+{
+    public static IReadOnlyList<ChildSessionResolution> Presets { get; } = Array.AsReadOnly(
+        new ChildSessionResolution[]
+        {
+            new("1280 × 720", 1280, 720),
+            new("1600 × 900", 1600, 900),
+            new("1920 × 1080", 1920, 1080),
+            new("2560 × 1440", 2560, 1440)
+        });
+
+    public static ChildSessionResolution Default => Presets[2];
+
+    public static ChildSessionResolution FromSize(int width, int height) =>
+        Presets.FirstOrDefault(resolution => resolution.Width == width && resolution.Height == height)
+        ?? Default;
 }

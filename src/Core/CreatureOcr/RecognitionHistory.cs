@@ -26,7 +26,8 @@ public sealed class RecognitionHistory(IReadOnlyDictionary<string, string> catal
     {
         ["桂鱼"] = "鲑鱼", ["彩石磅皱"] = "彩石鳑鲏", ["庶目鱼"] = "遮目鱼", ["赵目鱼"] = "遮目鱼",
         ["意目鱼"] = "遮目鱼", ["彩虹鳜"] = "彩虹鱥", ["蟑螂"] = "蜣螂",
-        ["花蚊"] = "花鳅", ["虹鱼尊"] = "虹鳟"
+        ["花蚊"] = "花鳅", ["虹鱼尊"] = "虹鳟",
+        ["彩虹誠"] = "彩虹鳟", ["花耿"] = "花鳅", ["青锵"] = "青鳉"
     };
     private static readonly IReadOnlyDictionary<char, string> Confusions = new Dictionary<char, string>
     {
@@ -40,10 +41,10 @@ public sealed class RecognitionHistory(IReadOnlyDictionary<string, string> catal
     private int emptyReadings;
     private string? lastVote;
     private string? activePopup;
-    public Dictionary<string, int> ThisSession { get; } = sessionCounts ?? new();
+    public Dictionary<string, int> ThisSession { get; } = NormalizeAliases(sessionCounts ?? new(), catalog);
     /// <summary>本次运行（模块启动到停止）的计数；未单独传入时与 <see cref="ThisSession"/> 共用。</summary>
-    public Dictionary<string, int> ThisRun { get; } = runCounts ?? sessionCounts ?? new();
-    public Dictionary<string, int> Total { get; } = new(existing);
+    public Dictionary<string, int> ThisRun { get; } = NormalizeAliases(runCounts ?? sessionCounts ?? new(), catalog);
+    public Dictionary<string, int> Total { get; } = NormalizeAliases(new(existing), catalog);
 
     public string? Observe(string text)
     {
@@ -150,6 +151,17 @@ public sealed class RecognitionHistory(IReadOnlyDictionary<string, string> catal
 
     private static string NormalizeMissingGlyphs(string text) => string.Concat(text.Select(character =>
         MissingGlyphForms.TryGetValue(character, out var substitute) ? substitute : character));
+
+    private static Dictionary<string, int> NormalizeAliases(
+        Dictionary<string, int> counts, IReadOnlyDictionary<string, string> catalog)
+    {
+        foreach (var (alias, name) in Aliases)
+        {
+            if (catalog.ContainsKey(name) && counts.Remove(alias, out var count))
+                Change(counts, name, count);
+        }
+        return counts;
+    }
 
     private static void Change(Dictionary<string, int> counts, string name, int increment)
     {

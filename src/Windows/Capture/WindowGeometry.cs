@@ -8,6 +8,46 @@ public static class WindowGeometry
     private const int DpiAwarenessContextPerMonitorAwareV2 = -4;
     private const int DwmExtendedFrameBounds = 9;
 
+    public static bool TryGetClientAreaOnScreen(CapturedFrame frame, out FrameBounds bounds)
+    {
+        bounds = default;
+        if (frame.Window == 0 || frame.ProcessId == 0 ||
+            GetWindowThreadProcessId(frame.Window, out var processId) == 0 ||
+            processId != frame.ProcessId)
+            return false;
+
+        var previousContext = SetThreadDpiAwarenessContext((nint)DpiAwarenessContextPerMonitorAwareV2);
+        if (previousContext == 0)
+            return false;
+
+        try
+        {
+            if (!GetClientRect(frame.Window, out var clientRect))
+                return false;
+
+            var width = clientRect.Right - clientRect.Left;
+            var height = clientRect.Bottom - clientRect.Top;
+            if (width <= 0 || height <= 0)
+                return false;
+
+            var topLeft = new Point { X = clientRect.Left, Y = clientRect.Top };
+            var bottomRight = new Point { X = clientRect.Right, Y = clientRect.Bottom };
+            if (!ClientToScreen(frame.Window, ref topLeft) ||
+                !ClientToScreen(frame.Window, ref bottomRight) ||
+                bottomRight.X <= topLeft.X || bottomRight.Y <= topLeft.Y ||
+                !IsCurrentWindow(frame))
+                return false;
+
+            bounds = new FrameBounds(topLeft.X, topLeft.Y,
+                bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y);
+            return true;
+        }
+        finally
+        {
+            SetThreadDpiAwarenessContext(previousContext);
+        }
+    }
+
     /// <summary>
     /// Reads the distance from the window's outer top edge to its client area's top edge.
     /// This includes the title bar and top border on standard framed windows.

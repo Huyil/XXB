@@ -748,7 +748,7 @@
                                         <controls:ToggleSwitch DockPanel.Dock="Right" Content="闭合验证"
                                                                Style="{StaticResource FishingSwitch}" IsChecked="{Binding ClosedLoop}"
                                                                ToolTipService.ShowOnDisabled="True"
-                                                               ToolTip="开启：边拖边检查水漂位置，到位并停够设定时间后松开左键。&#10;关闭：只拖动一次就松开左键，不检查是否到位。" />
+                                                                ToolTip="开启：边拖边检查水漂位置，到位后松开左键。&#10;关闭：只拖动一次就松开左键，不检查是否到位。" />
                                         <TextBlock Text="拖漂控制" Style="{StaticResource FishingHeading}" VerticalAlignment="Center" />
                                     </DockPanel>
                                     <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding CastFields[3]}" />

@@ -32,6 +32,7 @@ public partial class MainWindow : WorkbenchWindow
         UnregisterModuleHotkeys();
         if (e.OldValue is WorkbenchViewModel oldViewModel)
         {
+            oldViewModel.DisposeFloatingOverlay();
             oldViewModel.PropertyChanged -= OnViewModelChanged;
             oldViewModel.PreviewRegionRequested -= OnPreviewRegionRequested;
             oldViewModel.ChildSessionConnectRequested -= OnChildSessionConnectRequested;
@@ -84,7 +85,9 @@ public partial class MainWindow : WorkbenchWindow
         }
 
         ShowChildSessionWindow();
-        window.Connect();
+        window.Connect(
+            viewModel.SelectedChildSessionResolution.Width,
+            viewModel.SelectedChildSessionResolution.Height);
     }
 
     private void OnChildSessionWindowShowRequested(object? sender, EventArgs e)
@@ -275,6 +278,8 @@ public partial class MainWindow : WorkbenchWindow
         {
             ReleaseModuleHotkeys();
             previewWindow?.Close();
+            if (DataContext is WorkbenchViewModel viewModel)
+                viewModel.DisposeFloatingOverlay();
         }
     }
 }
