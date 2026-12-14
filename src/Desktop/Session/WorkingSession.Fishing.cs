@@ -221,11 +221,12 @@ internal sealed partial class WorkingSession
                 var staminaTabQuiet = staminaAt != 0 &&
                     Stopwatch.GetElapsedTime(staminaAt) < StaminaTabQuietPeriod;
                 // 拉线阶段也采样 Tab（只刷新可见性，用于收杆结束回到找鱼时立刻拿到新鲜结果）；
-                // 找鱼阶段照旧按 needPatrol/恢复态决定。
+                // 等咬钩阶段采样命中后会点击并重新抛竿；找鱼阶段照旧按 needPatrol/恢复态决定。
                 var checkNavigationTab = !SafeMode && options.AutoPatrol && !staminaTabQuiet &&
                     (frameStage == FishingStage.Search &&
                         ((needPatrol && patrolWarm) || navigationTabRecovery) ||
-                     frameStage == FishingStage.Reel);
+                     frameStage is FishingStage.Reel or FishingStage.Bite);
+                var checkFriendshipPrompt = checkNavigationTab && frameStage != FishingStage.Bite;
 
                 var live = capture.Latest;
                 if (live.Frame is not { } liveFrame)
@@ -275,7 +276,7 @@ internal sealed partial class WorkingSession
                     DetectCoast = needPatrol && !navigationTabRecovery && useCoast && line is not null,
                     ListenForBite = listen,
                     DetectNavigationTab = checkNavigationTab,
-                    DetectFriendshipPrompt = checkNavigationTab,
+                    DetectFriendshipPrompt = checkFriendshipPrompt,
                     ShowPreview = showPreview,
                     FishThreshold = frameStage == FishingStage.Drag
                         ? Math.Min(confidence, DragFishDetectionThreshold)
@@ -364,7 +365,50 @@ internal sealed partial class WorkingSession
                     input.ReleaseDPulse();
                     dPulseHolding = false;
                 }
-                // 只有找鱼阶段才处理「缺失 → 暂停/点击恢复」；拉线阶段的采样只更新可见性，不动状态机。
+                // Bite 命中 Tab 时结束等咬钩并重新抛竿。
+                if (frameStage == FishingStage.Bite && checkNavigationTab &&
+                    snapshot.NavigationTabVisible == true &&
+                    snapshot.NavigationTabCheckedAt > lastNavigationTabCheckedAt)
+                {
+                    lastNavigationTabCheckedAt = snapshot.NavigationTabCheckedAt;
+                    if (capture.Latest.Frame is not { } tabClickFrame ||
+                        tabClickFrame.Window != frame.Window || tabClickFrame.ProcessId != frame.ProcessId)
+                    {
+                        Log(LogLevel.Warning, "钓鱼", "等咬钩时识别到 Tab，但目标窗口已变化，跳过点击");
+                        continue;
+                    }
+
+                    Log(LogLevel.Normal, "钓鱼", "等咬钩时识别到右下角 Tab，点击后等待 1 秒并重新抛竿");
+                    input.Apply(tabClickFrame,
+                        new FishingAction(ActionKind.PressLeft, ReelOnly: BackgroundReel), SafeMode, BackgroundReel);
+                    try { await Task.Delay(50, cancellationToken); }
+                    finally { input.ReleaseMouse(); }
+                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+
+                    if (capture.Latest.Frame is not { } castFrame ||
+                        castFrame.Window != frame.Window || castFrame.ProcessId != frame.ProcessId)
+                    {
+                        Log(LogLevel.Warning, "钓鱼", "Tab 点击后目标窗口已变化，返回找鱼阶段");
+                        ResetCycle();
+                        ResetNavigationTabGuard();
+                        continue;
+                    }
+
+                    var castActions = cycle.RestartCast(clock.Elapsed);
+                    castTarget.Reset();
+                    castWindow = default;
+                    ResetNavigationTabGuard();
+                    UpdateCaptureDelay(cycle.Stage);
+                    isReeling = false;
+                    foreach (var action in castActions)
+                        input.Apply(castFrame, action with { ReelOnly = BackgroundReel }, SafeMode, BackgroundReel);
+                    SetPhase(ModuleId.Fishing, "抛竿");
+                    if (cycle.LastTransition is { } tabRecastTransition)
+                        LogFishingTransition(tabRecastTransition, "抛竿");
+                    continue;
+                }
+
+                // 只有找鱼阶段处理「缺失 → 暂停/点击恢复」；收线阶段的采样只刷新可见性。
                 if (frameStage == FishingStage.Search && checkNavigationTab &&
                     snapshot.NavigationTabVisible is { } tabVisible &&
                     snapshot.NavigationTabCheckedAt > lastNavigationTabCheckedAt)
@@ -854,7 +898,7 @@ internal sealed partial class WorkingSession
                             await Task.Delay(action.DelayAfterMoveMilliseconds, cancellationToken);
                     }
                 }
-                if (checkNavigationTab &&
+                if (checkFriendshipPrompt &&
                     snapshot.FriendshipPromptVisible is { } friendshipPromptVisible &&
                     snapshot.FriendshipPromptCheckedAt > lastFriendshipPromptCheckedAt)
                 {
@@ -932,6 +976,7 @@ internal sealed partial class WorkingSession
                 $"检测到咬钩，按键投递延迟{press.TotalMilliseconds:F1}ms，进入{phase}",
             FishingTransitionReason.BiteDetected => $"检测到咬钩，进入{phase}",
             FishingTransitionReason.BiteTimeout => $"未检测到咬钩，返回{phase}",
+            FishingTransitionReason.TabRecast => "等待 1 秒结束，重新进入抛竿阶段",
             FishingTransitionReason.NewCatch => $"识别到新收获｜对话模板：{transition.Evidence ?? "未知"}｜返回{phase}",
             FishingTransitionReason.ToolVisible => "收线阶段结束",
             FishingTransitionReason.ReelTimeout => $"收线超时，返回{phase}｜未确认收获",

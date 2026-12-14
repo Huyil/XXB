@@ -9,12 +9,8 @@
                 <controls:SlidingTabControl SelectedIndex="{Binding DebugTab, Mode=TwoWay}" Style="{StaticResource SlidingTabs}">
                     <TabItem Header="日志记录">
                         <StackPanel>
-                            <DockPanel Margin="0,0,0,7">
-                                <TextBlock DockPanel.Dock="Right" Text="data\logs\" Style="{StaticResource Supporting}" VerticalAlignment="Center" />
-                                <controls:ToggleSwitch Content="运行状态浮窗" Style="{StaticResource Switch}"
-                                                       IsChecked="{Binding RunningStatusOverlayEnabled, Mode=TwoWay}"
-                                                       AutomationProperties.AutomationId="RunningStatusOverlayEnabled" />
-                            </DockPanel>
+                            <TextBlock Text="data\logs\" Style="{StaticResource Supporting}"
+                                       HorizontalAlignment="Right" Margin="0,0,0,7" />
                             <views:LogViewer Height="360" />
                         </StackPanel>
                     </TabItem>

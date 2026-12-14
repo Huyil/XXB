@@ -209,11 +209,15 @@ public sealed class FloatingOverlayService : IDisposable
             return;
         }
 
-        var target = layers.Values
-            .Where(item => item.Frame.ProcessId == foregroundProcessId)
-            .MaxBy(item => item.UpdatedAt);
+        var target = layers.Values.MaxBy(item => item.UpdatedAt);
         if (target is null || IsIconic(target.Frame.Window) ||
             !WindowGeometry.TryGetClientAreaOnScreen(target.Frame, out var bounds))
+        {
+            HideWindows();
+            return;
+        }
+
+        if (foregroundProcessId != target.Frame.ProcessId)
         {
             HideWindows();
             return;
@@ -453,13 +457,13 @@ public sealed class FloatingOverlayService : IDisposable
     }
 
     [DllImport("user32.dll")]
+    private static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll")]
     private static extern nint GetForegroundWindow();
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
-
-    [DllImport("user32.dll")]
-    private static extern bool IsIconic(nint window);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern nint GetWindowLongPtr(nint window, int index);

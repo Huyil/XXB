@@ -10,18 +10,18 @@ internal sealed partial class WorkbenchViewModel
     {
         Interval = TimeSpan.FromMilliseconds(250)
     };
-    private readonly FishingOverlayView runningStatusOverlayView = new();
+    private readonly RunningStatusOverlayView runningStatusOverlayView = new();
     private static readonly RunningStatusOverlayIdleState IdleRunningStatusOverlay = new();
     private long? lastRunningStatusOverlaySequence;
     private bool floatingOverlayDisposed;
 
-    private void InitializeFishingOverlay()
+    private void InitializeRunningStatusOverlay()
     {
         runningStatusOverlayTimer.Tick += OnRunningStatusOverlayTick;
-        UpdateFishingOverlay();
+        UpdateRunningStatusOverlay();
     }
 
-    private void UpdateFishingOverlay()
+    private void UpdateRunningStatusOverlay()
     {
         if (floatingOverlayDisposed)
             return;

@@ -49,7 +49,14 @@ internal sealed partial class WorkbenchViewModel
             Field("体力监测时间", WoodOptions.MinimumStaminaMonitorWindow, "ms",
                 o => o.StaminaMonitorWindowMilliseconds,
                 (o, v) => o with { StaminaMonitorWindowMilliseconds = v },
-                maximum: WoodOptions.MaximumStaminaMonitorWindow)
+                maximum: WoodOptions.MaximumStaminaMonitorWindow),
+            Field("小循环负向阈值", -WoodOptions.MaximumPitCenterTolerance, "px",
+                o => o.PitCenterNegativeTolerance,
+                (o, v) => o with { PitCenterNegativeTolerance = v }, maximum: 0),
+            Field("小循环正向阈值", 0, "px",
+                o => o.PitCenterPositiveTolerance,
+                (o, v) => o with { PitCenterPositiveTolerance = v },
+                maximum: WoodOptions.MaximumPitCenterTolerance)
         ];
     }
 

@@ -5,7 +5,7 @@ public enum FishingTransitionReason
 {
     FishLocated, FishLost, CastDisabled, CastAligned, FloatLocated, FloatTimeout, FloatLost,
     DragUnverified, DragAligned, DragLimit, DragFishLost, DragFishLostTimeout,
-    BiteDetected, BiteTimeout, NewCatch, ToolVisible, ReelTimeout, ApproachNeeded
+    BiteDetected, BiteTimeout, NewCatch, ToolVisible, ReelTimeout, ApproachNeeded, TabRecast
 }
 
 public readonly record struct FishingTransition(FishingTransitionReason Reason, TimeSpan StageElapsed, string? Evidence = null);
@@ -389,6 +389,12 @@ public sealed class FishingCycle(FishingOptions? settings = null)
     }
 
     public void Reset(TimeSpan now) => Enter(FishingStage.Search, now);
+
+    public FishingAction[] RestartCast(TimeSpan now)
+    {
+        Enter(FishingStage.Cast, now, FishingTransitionReason.TabRecast);
+        return [new(ActionKind.PressLeft)];
+    }
 
     private static bool LostFor(ref TimeSpan? since, TimeSpan now, int milliseconds)
     {

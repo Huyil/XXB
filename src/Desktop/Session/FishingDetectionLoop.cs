@@ -229,9 +229,8 @@ internal sealed class FishingDetectionLoop : IDisposable
         {
             navigationTabVisible = vision.DetectTool(frame);
             navigationTabCheckedAt = clock.Elapsed;
-            // 拉线阶段快扫（100ms），保证收杆结束回到找鱼时手上是最新鲜的结果；
-            // 其余阶段 500ms 一次，省开销。
-            var tabScanMilliseconds = current.Stage == FishingStage.Reel ? 100 : 500;
+            // 等咬钩和拉线阶段快扫（100ms）；其余阶段 500ms 一次，省开销。
+            var tabScanMilliseconds = current.Stage is FishingStage.Bite or FishingStage.Reel ? 100 : 500;
             nextNavigationTabScan = navigationTabCheckedAt + TimeSpan.FromMilliseconds(tabScanMilliseconds);
         }
         if (!current.DetectFriendshipPrompt)

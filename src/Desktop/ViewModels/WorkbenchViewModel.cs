@@ -271,7 +271,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         session.Changed += (_, _) => Refresh();
         session.LogAdded += OnLogAdded;
         InitializeChildControl();
-        InitializeFishingOverlay();
+        InitializeRunningStatusOverlay();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -974,7 +974,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         PitConfidenceField.Refresh();
         foreach (var region in regionEditors)
             region.Refresh();
-        UpdateFishingOverlay();
+        UpdateRunningStatusOverlay();
     }
 
     private static string FormatRuntime(TimeSpan? duration)

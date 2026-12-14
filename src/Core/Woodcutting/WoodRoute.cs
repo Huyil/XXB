@@ -18,6 +18,7 @@ public sealed record WoodOptions(
     public const int MaximumRowAdvance = 5000;
     public const int MinimumStaminaMonitorWindow = 100;
     public const int MaximumStaminaMonitorWindow = 10000;
+    public const int MaximumPitCenterTolerance = 1000;
 
     public int RowShift { get; init; } = 600;
     public int RowEntryPulse { get; init; } = 300;
@@ -26,12 +27,16 @@ public sealed record WoodOptions(
     public int InitialMouseDown { get; init; } = 1000;
     public int InitialMouseLift { get; init; } = 300;
     public int StaminaMonitorWindowMilliseconds { get; init; } = 550;
+    public int PitCenterNegativeTolerance { get; init; } = -30;
+    public int PitCenterPositiveTolerance { get; init; } = 40;
     public int EffectiveRowAdvance => Math.Clamp(RowAdvance, MinimumRowAdvance, MaximumRowAdvance);
 
     public bool IsValid => Rows > 0 && Columns > 0 && RisePulse > 0 &&
         RowAdvance > 0 &&
         RowShift > 0 && RowEntryPulse > 0 && PitSideDistance >= 0 && PitSideAlignHold > 0 &&
         InitialMouseDown >= 0 && InitialMouseLift >= 0 &&
+        PitCenterNegativeTolerance is >= -MaximumPitCenterTolerance and <= 0 &&
+        PitCenterPositiveTolerance is >= 0 and <= MaximumPitCenterTolerance &&
         StaminaMonitorWindowMilliseconds is >= MinimumStaminaMonitorWindow and <= MaximumStaminaMonitorWindow &&
         BaselineDistance >= 0 && ChopHold > 0;
 }
@@ -117,13 +122,13 @@ public static class WoodRoute
     private const double MoveScale = 2.0;
     private const int RowEdgeConfirmationFrames = 2;
     private const int RowEdgeConfirmationTimeout = 750;
-    /// <summary>人物基点与坑框 x 中心的距离在此范围内即判定「走到坑上」。</summary>
-    private const double PitCenterTolerance = 30;
+    /// <summary>行尾人物基点越过边缘真实坑框中心时沿用的容差。</summary>
+    private const double RowEdgePitCenterTolerance = 30;
     /// <summary>排除集里的框与当前框 x 相差在此范围内，视为同一棵，跳过判定。</summary>
     private const double IgnoredMatchDistance = 60;
     /// <summary>
     /// 第一行向右、下一行向左的蛇形路线：
-    /// 行首长按右键砍第一棵 → 按住方向键行进，人物基点与某个坑框 x 中心相差 30px 内即算到达 →
+    /// 行首长按右键砍第一棵 → 按住方向键行进，人物基点相对坑框中心进入配置范围即算到达 →
     /// 按住 W 插入脉冲，按下左键后再释放方向键和 W；重复 (Columns-1) 次。
     /// 换行后使用新行真实坑框拟合线对齐基线，再按行号锁定边缘坑框并对齐到对应一侧。
     /// </summary>
@@ -194,7 +199,7 @@ public static class WoodRoute
         await input.PressAsync(direction, cancellationToken);
         try
         {
-            await WaitForNextPitAsync(input, vision, viewport, cancellationToken);
+            await WaitForNextPitAsync(options, input, vision, viewport, cancellationToken);
             await input.PressAsync(WoodKey.Forward, cancellationToken);
             await input.DelayAsync(options.RisePulse, cancellationToken);
             await input.PressChopAsync(cancellationToken);
@@ -242,8 +247,8 @@ public static class WoodRoute
                 ? realPits.MaxBy(pit => pit.CenterX)!
                 : realPits.MinBy(pit => pit.CenterX)!;
             var passed = direction == WoodKey.Right
-                ? viewport.FeetX >= edgePit.CenterX - PitCenterTolerance
-                : viewport.FeetX <= edgePit.CenterX + PitCenterTolerance;
+                ? viewport.FeetX >= edgePit.CenterX - RowEdgePitCenterTolerance
+                : viewport.FeetX <= edgePit.CenterX + RowEdgePitCenterTolerance;
             confirmedFrames = passed ? confirmedFrames + 1 : 0;
             if (confirmedFrames >= RowEdgeConfirmationFrames)
                 return true;
@@ -253,13 +258,13 @@ public static class WoodRoute
     }
 
     /// <summary>
-    /// 按住方向键期间，只要人物基点 x 与任意一个坑框（真实框或预测框）的 x 中心相差不超过
-    /// <see cref="PitCenterTolerance"/> 像素，就判定到达。
+    /// 按住方向键期间，只要人物基点相对任意坑框（真实框或预测框）中心的有符号偏移
+    /// 落入配置范围，就判定到达；负值表示人物在坑中心左侧，正值表示在右侧。
     /// 起步第一帧先把已经在容差内的框（刚砍完的那一棵）记入排除集，之后每帧跟随它们移动并跳过，
     /// 避免站在原地就被判成「又走到了一棵」。
     /// </summary>
-    private static async Task WaitForNextPitAsync(IWoodInput input, IWoodVision vision, WoodViewport viewport,
-        CancellationToken cancellationToken)
+    private static async Task WaitForNextPitAsync(WoodOptions options, IWoodInput input, IWoodVision vision,
+        WoodViewport viewport, CancellationToken cancellationToken)
     {
         var deadline = Environment.TickCount64 + NextPitTimeout;
         List<double> ignored = [];
@@ -281,7 +286,7 @@ public static class WoodRoute
             {
                 primed = true;
                 foreach (var center in centers)
-                    if (Math.Abs(center - viewport.FeetX) <= PitCenterTolerance)
+                    if (IsWithinPitCenterRange(center, viewport.FeetX, options))
                         ignored.Add(center);
                 continue;
             }
@@ -291,7 +296,7 @@ public static class WoodRoute
 
             foreach (var center in centers)
             {
-                if (Math.Abs(center - viewport.FeetX) > PitCenterTolerance)
+                if (!IsWithinPitCenterRange(center, viewport.FeetX, options))
                     continue;
                 if (ignored.Any(known => Math.Abs(known - center) < IgnoredMatchDistance))
                     continue;
@@ -300,6 +305,13 @@ public static class WoodRoute
         }
 
         throw new TimeoutException("等待走到坑位中心超时，请检查坑位识别或移动速度。");
+    }
+
+    private static bool IsWithinPitCenterRange(double centerX, int feetX, WoodOptions options)
+    {
+        var offset = feetX - centerX;
+        return offset >= options.PitCenterNegativeTolerance &&
+               offset <= options.PitCenterPositiveTolerance;
     }
 
     private static double NearestCenter(IReadOnlyList<double> centers, double x)

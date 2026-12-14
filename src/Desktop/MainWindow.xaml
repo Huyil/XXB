@@ -100,6 +100,13 @@
                                 </DataTrigger></Style.Triggers>
                             </Style></Button.Style>
                         </Button>
+                        <Button CommandParameter="GameOverlay" Content="游戏浮窗" Tag="&#xE8A7;">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource ShellNav}">
+                                <Style.Triggers><DataTrigger Binding="{Binding Page}" Value="GameOverlay">
+                                    <Setter Property="Selector.IsSelected" Value="True" />
+                                </DataTrigger></Style.Triggers>
+                            </Style></Button.Style>
+                        </Button>
                     </StackPanel>
                     <StackPanel Grid.Row="1">
                         <Button CommandParameter="Settings" Content="设置" Tag="&#xE713;"
@@ -142,6 +149,7 @@
                                     <DataTrigger Binding="{Binding Page}" Value="Wood"><Setter Property="ContentTemplate" Value="{StaticResource WoodPage}" /></DataTrigger>
                                     <DataTrigger Binding="{Binding Page}" Value="Debug"><Setter Property="ContentTemplate" Value="{StaticResource DebugPage}" /></DataTrigger>
                                     <DataTrigger Binding="{Binding Page}" Value="DesktopTwin"><Setter Property="ContentTemplate" Value="{StaticResource DesktopTwinPage}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding Page}" Value="GameOverlay"><Setter Property="ContentTemplate" Value="{StaticResource GameOverlayPage}" /></DataTrigger>
                                     <DataTrigger Binding="{Binding Page}" Value="Settings"><Setter Property="ContentTemplate" Value="{StaticResource SettingsPage}" /></DataTrigger>
                                 </Style.Triggers>
                             </Style>

@@ -75,7 +75,9 @@ internal sealed partial class WorkingSession
         try
         {
             await controls.MoveMouseImmediatelyAsync(0, options.InitialMouseDown, cancellationToken);
-            await controls.MoveMouseAsync(0, -options.InitialMouseLift, cancellationToken);
+            await controls.DelayAsync(33, cancellationToken);
+            await controls.MoveMouseImmediatelyAsync(0, -options.InitialMouseLift, cancellationToken);
+            await controls.DelayAsync(33, cancellationToken);
             SetPitCorrectionPaused(false);
             SetPhase(ModuleId.Wood, "等待坑位直线调平");
             await WaitForWoodLineAlignmentAsync(
