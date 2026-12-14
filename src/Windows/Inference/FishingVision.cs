@@ -26,6 +26,8 @@ public sealed class FishingVision : IDisposable
     private readonly ReelVisionOptions options;
     private string? newCatchDialogueCue;
     public static readonly WindowRegion ToolLabelRegion = new(1774, 885, 114, 60);
+    public static readonly WindowRegion FriendshipPromptRegion = new(1165, 800, 135, 100);
+    public static readonly WindowRegion FriendshipPromptClickRegion = new(1595, 190, 1, 1);
     public static readonly WindowRegion NewCatchRegion = new(422, 734, 1075, 335);
     private readonly Dictionary<FishingImageSlot, FishingImageSearch> searches = [];
 
@@ -38,7 +40,7 @@ public sealed class FishingVision : IDisposable
             return;
         try
         {
-            var searchableSlots = new List<FishingImageSlot>(5);
+            var searchableSlots = new List<FishingImageSlot>(6);
             if (reelEnabled)
             {
                 searchableSlots.Add(FishingImageSlot.Bite);
@@ -46,6 +48,8 @@ public sealed class FishingVision : IDisposable
             }
             if (reelEnabled || toolDetectionEnabled)
                 searchableSlots.Add(FishingImageSlot.Tool);
+            if (toolDetectionEnabled)
+                searchableSlots.Add(FishingImageSlot.FriendshipPrompt);
             if (monthCardDetectionEnabled)
             {
                 searchableSlots.Add(FishingImageSlot.MonthCard);
@@ -73,6 +77,7 @@ public sealed class FishingVision : IDisposable
     {
         FishingImageSlot.Bite => options.BiteRegion,
         FishingImageSlot.Tool => ToolLabelRegion,
+        FishingImageSlot.FriendshipPrompt => FriendshipPromptRegion,
         FishingImageSlot.NewCatchDialogue => options.NewCatchDialogueRegion,
         FishingImageSlot.MonthCard => options.MonthCardRegion,
         FishingImageSlot.MonthCardRewardSkip => new(1017, 1009, 68, 56),
@@ -138,6 +143,14 @@ public sealed class FishingVision : IDisposable
             return false;
         using var native = NativeImage(frame);
         return Match(FishingImageSlot.Tool, native, frame);
+    }
+
+    public bool DetectFriendshipPrompt(CapturedFrame frame)
+    {
+        if (!CaptureCoordinateMapper.TryGetClientArea(frame, out _))
+            return false;
+        using var native = NativeImage(frame);
+        return Match(FishingImageSlot.FriendshipPrompt, native, frame);
     }
 
     /// <summary>月卡图标检测：任一内置月卡模板命中即成功。</summary>

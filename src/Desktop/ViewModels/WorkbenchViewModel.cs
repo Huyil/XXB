@@ -148,6 +148,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         }, () => session.HasCatalogEditor && !Recognition.IsRunning);
         ExportRecognition = new UiCommand(_ => ExportRecognitionStatistics());
         ClearRecognition = new UiCommand(_ => ClearRecognitionStatistics());
+        InitializeRecognitionStatistics();
         AlignFields =
         [
             Field("左侧到位区起点", 0, 99, o => o.LeftStart, (o, x) => o with { LeftStart = Math.Min(x, o.LeftEnd) }, "%"),
@@ -898,6 +899,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
             runtimeTimer.Stop();
         }
         recognitionWasRunning = recognitionRunning;
+        RefreshRecognitionCardData();
 
         if (fishingTab switch
             {
@@ -1095,6 +1097,23 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public string RecognitionRunRuntime => owner.RecognitionRunRuntime;
     public int RecognitionTotalCount => owner.RecognitionTotalCount;
     public int RecognitionRunTotalCount => owner.RecognitionRunTotalCount;
+    public string RecognitionEfficiency => owner.RecognitionEfficiency;
+    public string RecognitionRunEfficiency => owner.RecognitionRunEfficiency;
+    public bool RecognitionRunScopeSelected
+    {
+        get => owner.RecognitionRunScopeSelected;
+        set => owner.RecognitionRunScopeSelected = value;
+    }
+    public bool RecognitionCumulativeScopeSelected
+    {
+        get => owner.RecognitionCumulativeScopeSelected;
+        set => owner.RecognitionCumulativeScopeSelected = value;
+    }
+    public IReadOnlyList<RecognitionCardFilter> RecognitionAllFilters => owner.RecognitionAllFilters;
+    public IReadOnlyList<RecognitionCardFilter> RecognitionQualityFilters => owner.RecognitionQualityFilters;
+    public IReadOnlyList<RecognitionCardFilter> RecognitionHabitatFilters => owner.RecognitionHabitatFilters;
+    public IReadOnlyList<RecognitionFishCard> RecognitionFishCards => owner.RecognitionFishCards;
+    public UiCommand SelectRecognitionCardFilter => owner.SelectRecognitionCardFilter;
     public IReadOnlyList<RecognitionCountGroup> RecognitionGroups => owner.RecognitionGroups;
     public IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups => owner.RecognitionDetailGroups;
     public bool RecognitionGroupByQuality

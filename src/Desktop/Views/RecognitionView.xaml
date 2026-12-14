@@ -1,5 +1,68 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style x:Key="RecognitionScopeButton" TargetType="RadioButton">
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Surface" Background="Transparent" Padding="{TemplateBinding Padding}"
+                            CornerRadius="6">
+                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Paper}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Soft}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SoftHover}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource DisabledInk}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="RecognitionFilterButton" TargetType="Button">
+        <Setter Property="Padding" Value="4,3" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                            Padding="{TemplateBinding Padding}" CornerRadius="5">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverSurface}" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Soft}" />
+                        </DataTrigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SoftHover}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource DisabledInk}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <DataTemplate x:Key="StatisticsTable">
         <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
             <StackPanel>
@@ -130,6 +193,266 @@
             </Expander>
         </StackPanel>
     </DataTemplate>
+    <DataTemplate x:Key="RecognitionCardFilter">
+        <Button Style="{StaticResource RecognitionFilterButton}"
+                Command="{Binding DataContext.SelectRecognitionCardFilter, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}"
+                CommandParameter="{Binding}">
+            <Grid MinHeight="23">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="54" />
+                    <ColumnDefinition Width="28" />
+                </Grid.ColumnDefinitions>
+                <Border Width="8" Height="8" CornerRadius="4" Background="{Binding MarkerBrush}"
+                        BorderBrush="{Binding MarkerOutlineBrush}" BorderThickness="1"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding IsQuality, Converter={StaticResource VisibleWhen}}" />
+                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="11" Foreground="{DynamicResource Ink}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Height="4" Background="{DynamicResource Rail}" CornerRadius="2"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding IsHabitat, Converter={StaticResource VisibleWhen}}">
+                    <Border Width="{Binding BarWidth}" Background="{DynamicResource InputLine}"
+                            CornerRadius="2" HorizontalAlignment="Left" />
+                </Border>
+                <TextBlock Grid.Column="3" Text="{Binding Count}" FontSize="11" Foreground="{DynamicResource Muted}"
+                           TextAlignment="Right" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+                        CornerRadius="4" Padding="3,1"
+                        Visibility="{Binding HasShimmer, Converter={StaticResource VisibleWhen}}">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#FFF8E8" Offset="0" />
+                            <GradientStop Color="#F8E9F8" Offset="0.5" />
+                            <GradientStop Color="#E8F3FA" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <TextBlock Text="焕彩" FontSize="9" Foreground="{DynamicResource Muted}" />
+                </Border>
+            </Grid>
+        </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="RecognitionFishCard">
+        <Border Width="172" Margin="4" Padding="0" Background="{DynamicResource Paper}"
+                BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="RenderTransform">
+                        <Setter.Value><TranslateTransform Y="0" /></Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="RenderTransform">
+                                <Setter.Value><TranslateTransform Y="-1" /></Setter.Value>
+                            </Setter>
+                            <Setter Property="Effect">
+                                <Setter.Value>
+                                    <DropShadowEffect BlurRadius="5" ShadowDepth="1" Opacity="0.12" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Grid ClipToBounds="True">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="4" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Background="{Binding QualityBrush}" CornerRadius="8,0,0,8" />
+                <Border Grid.Column="1" Margin="1" CornerRadius="0,7,7,0" IsHitTestVisible="False">
+                    <Border.RenderTransform>
+                        <TranslateTransform X="-172" />
+                    </Border.RenderTransform>
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                            <GradientStop Color="#00F5B301" Offset="0" />
+                            <GradientStop Color="#36F5B301" Offset="0.2" />
+                            <GradientStop Color="#369B59B6" Offset="0.42" />
+                            <GradientStop Color="#363498DB" Offset="0.66" />
+                            <GradientStop Color="#36FFD2B5" Offset="0.84" />
+                            <GradientStop Color="#00F5B301" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Opacity" Value="0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasShimmer}" Value="True">
+                                    <Setter Property="Opacity" Value="0.38" />
+                                    <DataTrigger.EnterActions>
+                                        <BeginStoryboard x:Name="ShimmerSweep">
+                                            <Storyboard RepeatBehavior="Forever">
+                                                <DoubleAnimation
+                                                    Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+                                                    From="-172" To="172" Duration="0:0:2.8" />
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </DataTrigger.EnterActions>
+                                    <DataTrigger.ExitActions>
+                                        <StopStoryboard BeginStoryboardName="ShimmerSweep" />
+                                    </DataTrigger.ExitActions>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="8,6,8,6">
+                    <Grid>
+                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,0,18,0" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                            <Border CornerRadius="4" Padding="3,1" Margin="0,0,4,0"
+                                    Visibility="{Binding HasShimmer, Converter={StaticResource VisibleWhen}}">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#FFF8E8" Offset="0" />
+                                        <GradientStop Color="#F8E9F8" Offset="0.5" />
+                                        <GradientStop Color="#E8F3FA" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <TextBlock Text="焕彩" FontSize="9" Foreground="{DynamicResource Muted}" />
+                            </Border>
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{Binding QualityBrush}"
+                                    BorderBrush="{Binding QualityOutlineBrush}" BorderThickness="1" />
+                        </StackPanel>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Habitats}" Margin="0,4,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource Rail}" CornerRadius="5"
+                                        Padding="4,1" Margin="0,0,4,3">
+                                    <TextBlock Text="{Binding}" FontSize="10" Foreground="{DynamicResource Muted}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                        <TextBlock Text="钓获 " Style="{StaticResource Supporting}" FontSize="11" />
+                        <TextBlock Text="{Binding Count}" Style="{StaticResource Supporting}" FontSize="11" />
+                        <TextBlock Text=" 条" Style="{StaticResource Supporting}" FontSize="11" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+    <DataTemplate x:Key="RecognitionCardStatisticsBlock">
+        <StackPanel>
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource SegmentGroup}" Margin="0,0,5,0">
+                    <RadioButton Style="{StaticResource RecognitionScopeButton}" GroupName="RecognitionCardScope"
+                                 IsChecked="{Binding RecognitionRunScopeSelected, Mode=TwoWay}"
+                                 AutomationProperties.Name="本次运行统计范围"
+                                 AutomationProperties.AutomationId="RecognitionCardRunScope">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="本次运行" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Accent}" />
+                                <TextBlock Grid.Column="1" Text="{Binding RecognitionRunEfficiency}"
+                                           Style="{StaticResource Supporting}" />
+                            </Grid>
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,2,0,0">
+                                <TextBlock Text="{Binding RecognitionRunRuntime}" FontSize="14"
+                                           FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                                <TextBlock Text="  ·  " Style="{StaticResource Supporting}" />
+                                <TextBlock Text="{Binding RecognitionRunTotalCount, StringFormat={}{0} 条}"
+                                           FontSize="13" Foreground="{DynamicResource Ink}" />
+                            </StackPanel>
+                        </Grid>
+                    </RadioButton>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource SegmentGroup}" Margin="5,0,0,0">
+                    <RadioButton Style="{StaticResource RecognitionScopeButton}" GroupName="RecognitionCardScope"
+                                 IsChecked="{Binding RecognitionCumulativeScopeSelected, Mode=TwoWay}"
+                                 AutomationProperties.Name="累计汇总统计范围"
+                                 AutomationProperties.AutomationId="RecognitionCardCumulativeScope">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="累计汇总" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Accent}" />
+                                <TextBlock Grid.Column="1" Text="{Binding RecognitionEfficiency}"
+                                           Style="{StaticResource Supporting}" />
+                            </Grid>
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,2,0,0">
+                                <TextBlock Text="{Binding RecognitionRuntime}" FontSize="14"
+                                           FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                                <TextBlock Text="  ·  " Style="{StaticResource Supporting}" />
+                                <TextBlock Text="{Binding RecognitionTotalCount, StringFormat={}{0} 条}"
+                                           FontSize="13" Foreground="{DynamicResource Ink}" />
+                            </StackPanel>
+                        </Grid>
+                    </RadioButton>
+                </Border>
+            </Grid>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="174" />
+                    <ColumnDefinition Width="1" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <ItemsControl ItemsSource="{Binding RecognitionAllFilters}"
+                                  ItemTemplate="{StaticResource RecognitionCardFilter}" />
+                    <TextBlock Text="品质分类" Style="{StaticResource Supporting}"
+                               FontWeight="SemiBold" Margin="4,5,0,2" />
+                    <ItemsControl ItemsSource="{Binding RecognitionQualityFilters}"
+                                  ItemTemplate="{StaticResource RecognitionCardFilter}" />
+                    <TextBlock Text="地点分布" Style="{StaticResource Supporting}"
+                               FontWeight="SemiBold" Margin="4,7,0,2" />
+                    <ItemsControl ItemsSource="{Binding RecognitionHabitatFilters}"
+                                  ItemTemplate="{StaticResource RecognitionCardFilter}" />
+                </StackPanel>
+                <Border Grid.Column="1" Background="{DynamicResource Line}" Margin="0,0,0,0" />
+                <Grid Grid.Column="2" Margin="8,0,0,0">
+                    <ItemsControl x:Name="RecognitionFishCards" ItemsSource="{Binding RecognitionFishCards}"
+                                  ItemTemplate="{StaticResource RecognitionFishCard}" Focusable="False"
+                                  AutomationProperties.Name="鱼获卡片">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <TextBlock Text="暂无鱼获" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Supporting}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasItems, ElementName=RecognitionFishCards}" Value="False">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </Grid>
+        </StackPanel>
+    </DataTemplate>
     <DataTemplate x:Key="RecognitionPage">
         <StackPanel>
             <!-- 标题、目录、识别区域同一行；下面不再分栏，统计与明细通栏。 -->
@@ -193,26 +516,70 @@
             </ContentControl>
             <TextBlock Text="{Binding CatalogError}" Style="{StaticResource InputErrorText}"
                        TextWrapping="Wrap" Margin="0,0,0,10" />
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                <TextBlock Text="分组" Style="{StaticResource Supporting}" VerticalAlignment="Center"
-                           Margin="0,0,8,0" />
-                <Border Style="{StaticResource SegmentGroup}">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton Content="出没地" GroupName="RecognitionGrouping"
-                                     IsChecked="{Binding RecognitionGroupByHabitat, Mode=TwoWay}"
-                                     Style="{StaticResource SegmentButton}"
-                                     AutomationProperties.Name="按出没地分组"
-                                     AutomationProperties.AutomationId="RecognitionGroupByHabitat" />
-                        <RadioButton Content="品质" GroupName="RecognitionGrouping"
-                                     IsChecked="{Binding RecognitionGroupByQuality, Mode=TwoWay}"
-                                     Style="{StaticResource SegmentButton}"
-                                     AutomationProperties.Name="按品质分组"
-                                     AutomationProperties.AutomationId="RecognitionGroupByQuality" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-            <ContentControl Content="{Binding Recognition}" Focusable="False"
-                            ContentTemplate="{StaticResource RecognitionStatisticsBlock}" />
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding RecognitionCardView}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="分组" Style="{StaticResource Supporting}" VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <Border Style="{StaticResource SegmentGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Content="出没地" GroupName="RecognitionGrouping"
+                                         IsChecked="{Binding RecognitionGroupByHabitat, Mode=TwoWay}"
+                                         Style="{StaticResource SegmentButton}"
+                                         AutomationProperties.Name="按出没地分组"
+                                         AutomationProperties.AutomationId="RecognitionGroupByHabitat" />
+                            <RadioButton Content="品质" GroupName="RecognitionGrouping"
+                                         IsChecked="{Binding RecognitionGroupByQuality, Mode=TwoWay}"
+                                         Style="{StaticResource SegmentButton}"
+                                         AutomationProperties.Name="按品质分组"
+                                         AutomationProperties.AutomationId="RecognitionGroupByQuality" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="样式" Style="{StaticResource Supporting}" VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <Border Style="{StaticResource SegmentGroup}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Content="鱼卡" GroupName="RecognitionStatisticsStyle"
+                                         IsChecked="{Binding RecognitionCardView, Mode=TwoWay}"
+                                         Style="{StaticResource SegmentButton}"
+                                         AutomationProperties.Name="鱼卡样式"
+                                         AutomationProperties.AutomationId="RecognitionStyleCards" />
+                            <RadioButton Content="表格" GroupName="RecognitionStatisticsStyle"
+                                         IsChecked="{Binding RecognitionTableView, Mode=TwoWay}"
+                                         Style="{StaticResource SegmentButton}"
+                                         AutomationProperties.Name="表格样式"
+                                         AutomationProperties.AutomationId="RecognitionStyleTable" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+            <ContentControl Content="{Binding Recognition}" Focusable="False">
+                <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                        <Setter Property="ContentTemplate" Value="{StaticResource RecognitionStatisticsBlock}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding RecognitionCardView}" Value="True">
+                                <Setter Property="ContentTemplate" Value="{StaticResource RecognitionCardStatisticsBlock}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentControl.Style>
+            </ContentControl>
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

@@ -545,6 +545,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             if (running.TryGetValue(module, out var current))
             {
                 phases[module] = "正在停止";
+                if (module == ModuleId.Wood)
+                    current.ShowWoodSummaryOnStop = !disposed && !SafeMode;
                 current.Source.Cancel();
                 if (module is ModuleId.Fishing or ModuleId.Wood or ModuleId.Cooking)
                 {
@@ -605,13 +607,14 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private async Task RunModuleAsync(ModuleId module, SessionRun run, FishingRunLog? fishingLog)
     {
         var source = run.Source;
+        var woodSummary = module == ModuleId.Wood ? new WoodRunSummaryState(WoodOptions) : null;
         var cookingEndedByCondition = false;
         try
         {
             if (module == ModuleId.Recognition)
                 await RunRecognitionAsync(source.Token);
             else if (module == ModuleId.Wood)
-                await RunWoodAsync(source.Token);
+                await RunWoodAsync(source.Token, woodSummary!);
             else if (module == ModuleId.Cooking)
                 cookingEndedByCondition = await RunCookingAsync(source.Token);
             else
@@ -625,6 +628,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         catch (OperationCanceledException) when (source.IsCancellationRequested)
         {
             phases[module] = "已停止";
+            if (module == ModuleId.Wood && run.ShowWoodSummaryOnStop && !disposed && woodSummary is not null)
+                ShowWoodSummary(woodSummary.Result, woodSummary.Elapsed, stoppedManually: true);
             var summary = fishingLog?.Summary(disposed ? "应用退出" : "用户停止") ?? "已停止";
             Log(LogLevel.Normal, ModuleName(module), summary);
         }
@@ -1152,6 +1157,12 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     {
         public CancellationTokenSource Source { get; } = new();
         public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int showWoodSummaryOnStop;
+        public bool ShowWoodSummaryOnStop
+        {
+            get => Volatile.Read(ref showWoodSummaryOnStop) != 0;
+            set => Volatile.Write(ref showWoodSummaryOnStop, value ? 1 : 0);
+        }
     }
 
     private sealed record Settings(WindowIdentity? Target, bool SafeMode, WindowRegion? Region, InferenceOptions Fish, InferenceOptions Line,

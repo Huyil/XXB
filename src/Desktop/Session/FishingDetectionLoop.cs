@@ -18,6 +18,7 @@ internal sealed record FishingDetectionRequest
     public bool DetectCoast { get; init; }
     public bool ListenForBite { get; init; }
     public bool DetectNavigationTab { get; init; }
+    public bool DetectFriendshipPrompt { get; init; }
     public bool ShowPreview { get; init; }
     public float FishThreshold { get; init; }
     public float FloatThreshold { get; init; }
@@ -50,10 +51,12 @@ internal sealed record FishingDetectionSnapshot(
     TimeSpan? BiteRecognitionElapsed,
     bool? NavigationTabVisible,
     TimeSpan NavigationTabCheckedAt,
+    bool? FriendshipPromptVisible,
+    TimeSpan FriendshipPromptCheckedAt,
     string? ModelError);
 
 /// <summary>
-/// 独立的钓鱼检测线程：持续消费最新采集帧，完成鱼检测、白线/海岸分割、咬钩识别与 Tab OCR，
+/// 独立的钓鱼检测线程：持续消费最新采集帧，完成鱼检测、白线/海岸分割、咬钩识别与 Tab 图像检测，
 /// 把结果写进带时间戳的快照。模型路由与生命周期由本线程独占，主循环不再触碰模型。
 /// 主循环的处理因此与推理流水线重叠：处理第 N 帧时，检测线程已在算第 N+1 帧。
 /// </summary>
@@ -79,6 +82,9 @@ internal sealed class FishingDetectionLoop : IDisposable
     private TimeSpan nextNavigationTabScan;
     private bool? navigationTabVisible;
     private TimeSpan navigationTabCheckedAt;
+    private TimeSpan nextFriendshipPromptScan;
+    private bool? friendshipPromptVisible;
+    private TimeSpan friendshipPromptCheckedAt;
     private Exception? failure;
     private bool disposed;
 
@@ -228,10 +234,23 @@ internal sealed class FishingDetectionLoop : IDisposable
             var tabScanMilliseconds = current.Stage == FishingStage.Reel ? 100 : 500;
             nextNavigationTabScan = navigationTabCheckedAt + TimeSpan.FromMilliseconds(tabScanMilliseconds);
         }
+        if (!current.DetectFriendshipPrompt)
+        {
+            nextFriendshipPromptScan = TimeSpan.Zero;
+            friendshipPromptVisible = null;
+            friendshipPromptCheckedAt = TimeSpan.Zero;
+        }
+        else if (vision is not null && clock.Elapsed >= nextFriendshipPromptScan)
+        {
+            friendshipPromptVisible = vision.DetectFriendshipPrompt(frame);
+            friendshipPromptCheckedAt = clock.Elapsed;
+            nextFriendshipPromptScan = friendshipPromptCheckedAt + TimeSpan.FromSeconds(5);
+        }
 
         return new FishingDetectionSnapshot(frame.Sequence, Stopwatch.GetTimestamp(), producedAt, frame,
             detections, lineTask.Result, coastTask.Result, observation, patrolPreview, current.SearchRegion,
-            line?.Model is not null, biteElapsed, navigationTabVisible, navigationTabCheckedAt, modelError);
+            line?.Model is not null, biteElapsed, navigationTabVisible, navigationTabCheckedAt,
+            friendshipPromptVisible, friendshipPromptCheckedAt, modelError);
     }
 
     /// <summary>

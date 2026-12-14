@@ -59,10 +59,9 @@ internal sealed partial class WorkingSession
             ? "请先停止钓鱼、批量烹饪或校准" :
         WoodOptions.Columns == 0 ? "请设置每行树木数量" : null;
 
-    private async Task RunWoodAsync(CancellationToken cancellationToken)
+    private async Task RunWoodAsync(CancellationToken cancellationToken, WoodRunSummaryState woodSummary)
     {
-        var startedAt = Stopwatch.GetTimestamp();
-        var options = WoodOptions;
+        var options = woodSummary.Options;
         var progress = "等待坑位直线调平";
         var controls = new WoodInput(TargetIdentity, () => WoodPaused, ToggleWoodPause,
             () => SetModuleRunning(ModuleId.Wood, false),
@@ -83,6 +82,7 @@ internal sealed partial class WorkingSession
                 controls, PitVision, PitCalibrationOptions.AngleTolerance, cancellationToken);
             var result = await WoodRoute.RunAsync(options, controls, PitVision, viewport, (row, tree) =>
             {
+                woodSummary.RecordTreeChopped();
                 progress = $"第 {row}/{options.Rows} 行 · 第 {tree}/{options.Columns} 棵";
                 SetPhase(ModuleId.Wood, progress);
             }, cancellationToken, options.PickupEnabled
@@ -97,13 +97,25 @@ internal sealed partial class WorkingSession
                 detectPickup: options.PickupEnabled
                     ? token => WaitForWoodPickupAsync(controls, pickupVision!, token)
                     : null);
-            ShowWoodSummary(result, Stopwatch.GetElapsedTime(startedAt));
+            ShowWoodSummary(result, woodSummary.Elapsed);
         }
         finally
         {
             staminaInput.ReleaseStamina();
             await controls.ReleaseAllAsync(CancellationToken.None);
         }
+    }
+
+    private sealed class WoodRunSummaryState(WoodOptions options)
+    {
+        private readonly long startedAt = Stopwatch.GetTimestamp();
+
+        public WoodOptions Options { get; } = options;
+        public int TreesChopped { get; private set; }
+        public TimeSpan Elapsed => Stopwatch.GetElapsedTime(startedAt);
+        public WoodRunResult Result => new(Options.Rows, Options.Columns, TreesChopped);
+
+        public void RecordTreeChopped() => TreesChopped++;
     }
 
     private async Task WaitForWoodStaminaRecoveryAsync(WoodInput input, FishingInput staminaInput,
@@ -294,21 +306,23 @@ internal sealed partial class WorkingSession
         Log(LogLevel.Normal, "砍树", "拾取按键完成，继续砍树路线");
     }
 
-    private static void ShowWoodSummary(WoodRunResult result, TimeSpan elapsed)
+    private static void ShowWoodSummary(WoodRunResult result, TimeSpan elapsed, bool stoppedManually = false)
     {
-        var message = $"本次砍树完成\n\n" +
+        var title = stoppedManually ? "砍树已停止" : "砍树完成";
+        var outcome = stoppedManually ? "本次砍树已手动停止" : "本次砍树完成";
+        var message = $"{outcome}\n\n" +
             $"计划路线：{result.Rows} 行，每行最多 {result.Columns} 棵\n" +
             $"实际砍伐：{result.Total} 棵\n" +
             $"总用时：{FormatWoodElapsed(elapsed)}";
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is { } pending && !pending.CheckAccess())
         {
-            pending.Invoke(() => ShowWoodSummary(result, elapsed));
+            pending.Invoke(() => ShowWoodSummary(result, elapsed, stoppedManually));
             return;
         }
 
         ForegroundDialogPresenter.ShowModal(
-            new NotificationDialog("砍树完成", message),
+            new NotificationDialog(title, message),
             Application.Current?.MainWindow);
     }
 

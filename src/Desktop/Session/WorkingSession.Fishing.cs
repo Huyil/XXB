@@ -119,6 +119,7 @@ internal sealed partial class WorkingSession
         TimeSpan? patrolStartedAt = null;
         var lastFishSeenAt = TimeSpan.MinValue;
         var lastNavigationTabCheckedAt = TimeSpan.MinValue;
+        var lastFriendshipPromptCheckedAt = TimeSpan.MinValue;
         var dPulseHolding = false;
         var dPulseStartedAt = TimeSpan.Zero;
         var nextDPulseAt = TimeSpan.Zero;
@@ -273,6 +274,7 @@ internal sealed partial class WorkingSession
                     DetectCoast = needPatrol && !navigationTabRecovery && useCoast && line is not null,
                     ListenForBite = listen,
                     DetectNavigationTab = checkNavigationTab,
+                    DetectFriendshipPrompt = checkNavigationTab,
                     ShowPreview = showPreview,
                     FishThreshold = frameStage == FishingStage.Drag
                         ? Math.Min(confidence, DragFishDetectionThreshold)
@@ -838,6 +840,30 @@ internal sealed partial class WorkingSession
                             Y = (int)Math.Clamp(action.Y * options.MouseScaleY, -1000, 1000)
                         } : action;
                         input.Apply(frame, adjusted, SafeMode, BackgroundReel);
+                    }
+                }
+                if (checkNavigationTab &&
+                    snapshot.FriendshipPromptVisible is { } friendshipPromptVisible &&
+                    snapshot.FriendshipPromptCheckedAt > lastFriendshipPromptCheckedAt)
+                {
+                    lastFriendshipPromptCheckedAt = snapshot.FriendshipPromptCheckedAt;
+                    if (friendshipPromptVisible)
+                    {
+                        if (capture.Latest.Frame is { } friendshipClickFrame &&
+                            friendshipClickFrame.Window == frame.Window &&
+                            friendshipClickFrame.ProcessId == frame.ProcessId)
+                        {
+                            var clicked = input.ClickRegion(friendshipClickFrame,
+                                FishingVision.FriendshipPromptClickRegion, SafeMode, BackgroundReel);
+                            Log(clicked ? LogLevel.Normal : LogLevel.Warning, "钓鱼",
+                                clicked
+                                    ? "结成挚友图标命中，已点击 (1595,190)"
+                                    : "结成挚友图标命中，但点击 (1595,190) 未执行");
+                        }
+                        else
+                        {
+                            Log(LogLevel.Warning, "钓鱼", "结成挚友图标命中，但目标窗口已变化，跳过点击");
+                        }
                     }
                 }
             }
