@@ -6,7 +6,7 @@ namespace XXB.Desktop.Session;
 
 /// <summary>
 /// 月卡跳过：独立线程，随钓鱼模块启停。
-/// 05:59 开始每 100ms 搜月卡；命中或 06:03 超时后，标记跳过中（主循环停 WASD）并按两次 Esc。
+/// 05:59:50 开始每 100ms 搜月卡；命中或 06:03:50 超时后，标记跳过中（主循环停 WASD）并按两次 Esc。
 /// 搜索期间不打断钓鱼的其他动作。
 /// </summary>
 internal sealed class MonthCardWorker : IDisposable
@@ -147,7 +147,7 @@ internal sealed class MonthCardWorker : IDisposable
 
     private static DateTime NextScanAt(DateTime now)
     {
-        var today = now.Date.AddHours(5).AddMinutes(59);
+        var today = now.Date.AddHours(5).AddMinutes(59).AddSeconds(50);
         return now < today + SearchWindow ? today : today.AddDays(1);
     }
 

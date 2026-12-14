@@ -38,7 +38,7 @@ public sealed class FishingVision : IDisposable
             return;
         try
         {
-            var searchableSlots = new List<FishingImageSlot>(4);
+            var searchableSlots = new List<FishingImageSlot>(5);
             if (reelEnabled)
             {
                 searchableSlots.Add(FishingImageSlot.Bite);
@@ -47,7 +47,10 @@ public sealed class FishingVision : IDisposable
             if (reelEnabled || toolDetectionEnabled)
                 searchableSlots.Add(FishingImageSlot.Tool);
             if (monthCardDetectionEnabled)
+            {
                 searchableSlots.Add(FishingImageSlot.MonthCard);
+                searchableSlots.Add(FishingImageSlot.MonthCardRewardSkip);
+            }
 
             if (searchableSlots.Count > 0)
             {
@@ -72,6 +75,7 @@ public sealed class FishingVision : IDisposable
         FishingImageSlot.Tool => ToolLabelRegion,
         FishingImageSlot.NewCatchDialogue => options.NewCatchDialogueRegion,
         FishingImageSlot.MonthCard => options.MonthCardRegion,
+        FishingImageSlot.MonthCardRewardSkip => new(1017, 1009, 68, 56),
         _ => NewCatchRegion
     };
 
@@ -136,13 +140,14 @@ public sealed class FishingVision : IDisposable
         return Match(FishingImageSlot.Tool, native, frame);
     }
 
-    /// <summary>月卡图标检测：与咬钩共用灰度模板匹配与多尺度缩放。</summary>
+    /// <summary>月卡图标检测：任一内置月卡模板命中即成功。</summary>
     public bool DetectMonthCard(CapturedFrame frame)
     {
         if (!CaptureCoordinateMapper.TryGetClientArea(frame, out _))
             return false;
         using var native = NativeImage(frame);
-        return Match(FishingImageSlot.MonthCard, native, frame);
+        return Match(FishingImageSlot.MonthCard, native, frame) ||
+            Match(FishingImageSlot.MonthCardRewardSkip, native, frame);
     }
 
     public static bool DetectStamina(CapturedFrame frame, StaminaVisionOptions settings)
