@@ -27,7 +27,7 @@ internal sealed partial class WorkingSession
     private const int PreviousDefaultWhiteLineInnerRadius = 60;
     /// <summary>月卡搜索区域的旧默认值，仅用于把配置与内置模板迁到整幅宽度。</summary>
     private static readonly WindowRegion PreviousDefaultMonthCardRegion = new(1100, 580, 130, 120);
-    internal const int BuiltinPresetVersion = 17;
+    internal const int BuiltinPresetVersion = 19;
     private const string ReelOnlyTemplateName = "仅识别拉线（后台）";
     private const string DefaultFishingTemplateName = ReelOnlyTemplateName;
 
@@ -52,6 +52,7 @@ internal sealed partial class WorkingSession
             templates = MigrateBuiltinMonthCardRegion(templates);
             templates = MigrateBuiltinWhiteLineSector(templates);
             templates = MigrateBuiltinWhiteLineRing(templates);
+            templates = MigrateBuiltinCenterRange(templates);
             migrateTemplates = true;
         }
         var builtins = CreateBuiltinPresets(version);
@@ -94,7 +95,7 @@ internal sealed partial class WorkingSession
                 MaximumHalfWidth: 35, TopComponents: 2, Arc: 110, ArcStart: 105, ResumeFrom: 133, ResumeTo: 165,
                 InnerRing: true),
             ReelVision = new() { BiteRegion = new(206, 123, 1531, 724) },
-            CastMotion = new(DragSpeed: 1200, HoldMilliseconds: 120),
+            CastMotion = new(DragSpeed: 1200),
             Coastline = new(TurnSpeed: 4500)
         };
         var sea = lake with
@@ -316,6 +317,25 @@ internal sealed partial class WorkingSession
                 Preset = preset with
                 {
                     Options = preset.Options with { WhiteLine = whiteLine with { InnerRadius = 150 } }
+                }
+            };
+        }).ToArray();
+
+    private static FishingTemplateEntry[] MigrateBuiltinCenterRange(
+        IReadOnlyList<FishingTemplateEntry> entries) =>
+        entries.Select(item =>
+        {
+            // 居中区间回到 40~60：内置条目若还是上一轮的 45~55 就改回来；用户自建模板不动。
+            if (item.Name is not ("海钓" or "湖钓" or ReelOnlyTemplateName) ||
+                item.Preset is not { } preset ||
+                preset.Options is not { LeftEnd: 45, RightStart: 55 })
+                return item;
+
+            return item with
+            {
+                Preset = preset with
+                {
+                    Options = preset.Options with { LeftEnd = 40, RightStart = 60 }
                 }
             };
         }).ToArray();

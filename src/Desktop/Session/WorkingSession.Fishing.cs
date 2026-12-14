@@ -119,11 +119,13 @@ internal sealed partial class WorkingSession
         TimeSpan? patrolStartedAt = null;
         var lastFishSeenAt = TimeSpan.MinValue;
         var lastNavigationTabCheckedAt = TimeSpan.MinValue;
+        var lastFriendshipPromptCheckedAt = TimeSpan.MinValue;
         var dPulseHolding = false;
         var dPulseStartedAt = TimeSpan.Zero;
         var nextDPulseAt = TimeSpan.Zero;
         long sequence = 0;
         string? loggedNewCatchCue = null;
+        var shimmerCatchRecorded = false;
         var nextNewCatchClick = TimeSpan.Zero;
         var redLineClickHoldMilliseconds = Math.Clamp(options.ReelVision.RedLineClickHoldMilliseconds,
             ReelVisionOptions.MinimumRedLineClickTimingMilliseconds, ReelVisionOptions.MaximumRedLineClickTimingMilliseconds);
@@ -194,7 +196,7 @@ internal sealed partial class WorkingSession
                 UpdateCaptureDelay(cycle.Stage);
                 var frameStage = cycle.Stage;
                 var needsFishDetection = frameStage is FishingStage.Search or FishingStage.Align or
-                    FishingStage.Cast or FishingStage.Drag;
+                    FishingStage.Cast or FishingStage.Drag or FishingStage.Bite or FishingStage.Reel;
                 var needPatrol = options.AutoPatrol && frameStage == FishingStage.Search &&
                     clock.Elapsed >= searchCooldown;
                 // 记录「进入寻路」的时刻：起步后先给画面 1 秒稳定期，再开始 Tab 采样。
@@ -273,6 +275,7 @@ internal sealed partial class WorkingSession
                     DetectCoast = needPatrol && !navigationTabRecovery && useCoast && line is not null,
                     ListenForBite = listen,
                     DetectNavigationTab = checkNavigationTab,
+                    DetectFriendshipPrompt = checkNavigationTab,
                     ShowPreview = showPreview,
                     FishThreshold = frameStage == FishingStage.Drag
                         ? Math.Min(confidence, DragFishDetectionThreshold)
@@ -602,7 +605,10 @@ internal sealed partial class WorkingSession
 
                 var stage = cycle.Stage;
                 if (stage != FishingStage.Reel)
+                {
                     loggedNewCatchCue = null;
+                    shimmerCatchRecorded = false;
+                }
                 var biteRecognitionElapsed = snapshot.BiteRecognitionElapsed;
                 // 拖漂阶段可能已重新选定目标鱼，状态机必须看到筛选后的坐标。
                 var observed = snapshot.Observation with
@@ -638,6 +644,11 @@ internal sealed partial class WorkingSession
                 {
                     loggedNewCatchCue = cue;
                     Log(LogLevel.Normal, "钓鱼", $"新收获对话模板命中：{cue}，开始点击识别区域");
+                }
+                if (stage == FishingStage.Reel && observed.ShimmerDetected && !shimmerCatchRecorded)
+                {
+                    shimmerCatchRecorded = true;
+                    RecordShimmerScreenshot(LatestRecognizedFish ?? "未识别鱼种", frame);
                 }
                 FishingAction[] actions = navigationTabPaused ? [] : cycle.Tick(observed, now);
                 var transition = navigationTabPaused ? null : cycle.LastTransition;
@@ -819,7 +830,7 @@ internal sealed partial class WorkingSession
                     }
                     else if (action.Kind == ActionKind.Forward)
                     {
-                        // 动作里的 X > 0 表示这次 W 的自定义时长（凑近那一步 200ms）；0 走默认短按时长。
+                        // 动作里的 X > 0 表示这次 W 的自定义时长；0 走默认短按时长。
                         var holdMilliseconds = action.X > 0 ? action.X : options.ForwardMilliseconds;
                         if (!SafeMode && FishingInput.IsForeground(frame))
                             keyboard?.HoldFor(MovementKeys.Forward, holdMilliseconds);
@@ -838,6 +849,33 @@ internal sealed partial class WorkingSession
                             Y = (int)Math.Clamp(action.Y * options.MouseScaleY, -1000, 1000)
                         } : action;
                         input.Apply(frame, adjusted, SafeMode, BackgroundReel);
+                        // 到位补移动后等 33ms 再执行下一条（松手）：同一帧连发时游戏可能来不及应用位移。
+                        if (action.DelayAfterMoveMilliseconds > 0)
+                            await Task.Delay(action.DelayAfterMoveMilliseconds, cancellationToken);
+                    }
+                }
+                if (checkNavigationTab &&
+                    snapshot.FriendshipPromptVisible is { } friendshipPromptVisible &&
+                    snapshot.FriendshipPromptCheckedAt > lastFriendshipPromptCheckedAt)
+                {
+                    lastFriendshipPromptCheckedAt = snapshot.FriendshipPromptCheckedAt;
+                    if (friendshipPromptVisible)
+                    {
+                        if (capture.Latest.Frame is { } friendshipClickFrame &&
+                            friendshipClickFrame.Window == frame.Window &&
+                            friendshipClickFrame.ProcessId == frame.ProcessId)
+                        {
+                            var clicked = input.ClickRegion(friendshipClickFrame,
+                                FishingVision.FriendshipPromptClickRegion, SafeMode, BackgroundReel);
+                            Log(clicked ? LogLevel.Normal : LogLevel.Warning, "钓鱼",
+                                clicked
+                                    ? "结成挚友图标命中，已点击 (1595,190)"
+                                    : "结成挚友图标命中，但点击 (1595,190) 未执行");
+                        }
+                        else
+                        {
+                            Log(LogLevel.Warning, "钓鱼", "结成挚友图标命中，但目标窗口已变化，跳过点击");
+                        }
                     }
                 }
             }

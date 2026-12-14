@@ -10,10 +10,12 @@ public enum FishingTransitionReason
 
 public readonly record struct FishingTransition(FishingTransitionReason Reason, TimeSpan StageElapsed, string? Evidence = null);
 public enum ActionKind { Move, Forward, PressLeft, ReleaseLeft, ClickLeft, ClickNewCatchRegion }
-public readonly record struct FishingAction(ActionKind Kind, int X = 0, int Y = 0, bool ReelOnly = false);
+public readonly record struct FishingAction(ActionKind Kind, int X = 0, int Y = 0, bool ReelOnly = false,
+    int DelayAfterMoveMilliseconds = 0);
 public readonly record struct FishingPoint(double X, double Y, int ClassId);
 public readonly record struct FishingFrame(FishingPoint? Fish, FishingPoint? Float, bool Bite,
-    bool Tool, bool RedLine, bool LowStamina = false, bool NewCatch = false, string? NewCatchCue = null)
+    bool Tool, bool RedLine, bool LowStamina = false, bool NewCatch = false, string? NewCatchCue = null,
+    bool ShimmerSearchComplete = true, bool ShimmerDetected = false)
 {
     public FishCandidate? FishTarget { get; init; }
 }
@@ -284,8 +286,10 @@ public sealed class FishingCycle(FishingOptions? settings = null)
                             Enter(FishingStage.Bite, now, FishingTransitionReason.DragFishLost);
                             return
                             [
+                                // 与到位那条一致：移动和松手隔 33ms，否则游戏来不及在抬起前应用位移；位移同样减半。
                                 new(ActionKind.Move,
-                                    (int)(last.Point.X - floatPos.X), (int)(last.Point.Y - floatPos.Y)),
+                                    (int)((last.Point.X - floatPos.X) * .5), (int)((last.Point.Y - floatPos.Y) * .5),
+                                    DelayAfterMoveMilliseconds: 33),
                                 new(ActionKind.ReleaseLeft)
                             ];
                         }
@@ -316,7 +320,10 @@ public sealed class FishingCycle(FishingOptions? settings = null)
                     Enter(options.Reel ? FishingStage.Bite : FishingStage.Search, now, FishingTransitionReason.DragAligned);
                     return
                     [
-                        new(ActionKind.Move, (int)(target.X - bobber.X), (int)(target.Y - bobber.Y)),
+                        // 移动和松手隔 33ms：两个 SendInput 同帧连发时游戏来不及在抬起前应用位移，看起来像没动。
+                        // 位移减半：一次给满容易把水漂甩过框中心，取一半更稳。
+                        new(ActionKind.Move, (int)((target.X - bobber.X) * .5), (int)((target.Y - bobber.Y) * .5),
+                            DelayAfterMoveMilliseconds: 33),
                         new(ActionKind.ReleaseLeft)
                     ];
                 }
@@ -341,6 +348,8 @@ public sealed class FishingCycle(FishingOptions? settings = null)
                 return [];
 
             case FishingStage.Reel:
+                if (frame.NewCatch && !frame.ShimmerSearchComplete)
+                    return [new(ActionKind.ReleaseLeft, ReelOnly: true)];
                 if (frame.NewCatch && frame.Tool)
                 {
                     Enter(FishingStage.Search, now, FishingTransitionReason.NewCatch, frame.NewCatchCue);

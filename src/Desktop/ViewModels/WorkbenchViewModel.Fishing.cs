@@ -401,8 +401,7 @@ internal sealed partial class WorkbenchViewModel
         ];
         CastTimingFields =
         [
-            CastFields[2], CastFields[0], CastFields[1], CastFields[5], CastFields[6],
-            CastFields[9], CastFields[10]
+            CastFields[2], CastFields[0], CastFields[1], CastFields[5], CastFields[6]
         ];
         CastDragFields = CastFields.Skip(7).Take(2).ToArray();
         BiteDetectionFields = BiteFields.Take(5).ToArray();

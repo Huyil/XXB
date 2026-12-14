@@ -49,12 +49,12 @@ public sealed record FishingOptions
     public bool Stamina { get; init; } = true;
     /// <summary>识别统计：钓鱼运行时统计识别结果。开关只是偏好项，实际启停跟随钓鱼模块。</summary>
     public bool Recognition { get; init; } = true;
-    /// <summary>每天 05:59 循环搜索月卡图标，命中后按 Esc 关闭并结束搜图。</summary>
+    /// <summary>每天 05:59:50 循环搜索月卡图标，命中后按 Esc 关闭并结束搜图。</summary>
     public bool MonthlyCard { get; init; }
 }
 
 public sealed record CastMotionOptions(int DragSpeed = 1200, int Arrival = FishingOptions.DefaultCastArrival,
-    int HoldMilliseconds = 300, bool ClosedLoop = true);
+    bool ClosedLoop = true);
 
 public sealed record FindFishOptions(int WaitSeconds = 0, int OverlapThreshold = 45, int TurnSpeed = 1400)
 {

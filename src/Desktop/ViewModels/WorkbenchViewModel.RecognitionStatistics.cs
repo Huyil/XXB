@@ -347,7 +347,10 @@ internal sealed record RecognitionFishCard(
     Brush QualityTintBrush,
     Brush QualityOutlineBrush,
     bool HasShimmer,
-    string? ShimmerScreenshotPath);
+    string? ShimmerScreenshotPath)
+{
+    public string HabitatSummary => string.Join(" · ", Habitats);
+}
 
 internal sealed record RecognitionCardFilter(
     string Key,
