@@ -219,7 +219,9 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
             Field("寻路 D 按住", 50, 2000, o => o.WhiteLine.DPulseMilliseconds,
                 (o, x) => o with { WhiteLine = o.WhiteLine with { DPulseMilliseconds = x } }, "ms"),
             Field("寻路 D 间隔", 200, 5000, o => o.WhiteLine.DPulseIntervalMilliseconds,
-                (o, x) => o with { WhiteLine = o.WhiteLine with { DPulseIntervalMilliseconds = x } }, "ms")
+                (o, x) => o with { WhiteLine = o.WhiteLine with { DPulseIntervalMilliseconds = x } }, "ms"),
+            Field("转向衰减", 0, 90, o => o.WhiteLine.TurnDecayPercent,
+                (o, x) => o with { WhiteLine = o.WhiteLine with { TurnDecayPercent = x } }, "%")
         ];
         DetectionRing = new("检测环（内径-外径）", WhiteLineFields[2], WhiteLineFields[3], "px");
         // 寻路时角度：起/止都可调，角度按屏幕坐标（0=右、90=下、180=左、270=上）顺时针从「起」扫到「止」，

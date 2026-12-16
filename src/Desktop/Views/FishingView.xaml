@@ -615,6 +615,7 @@
                                         <Border Style="{StaticResource FishingDivider}" />
                                         <TextBlock Text="转向与恢复" Style="{StaticResource FishingHeading}" />
                                         <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WhiteLineFields[0]}" />
+                                        <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WhiteLineFields[14]}" />
                                         <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WhiteLineFields[8]}" />
                                         <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WhiteLineFields[12]}" />
                                         <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding WhiteLineFields[13]}" />

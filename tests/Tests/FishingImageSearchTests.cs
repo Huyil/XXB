@@ -144,16 +144,18 @@ internal static partial class Program
         var region = options.Region.Normalize();
         Cv2.Ellipse(image,
             new OpenCvSharp.Point(region.X + region.Width / 2, region.Y + region.Height / 2),
-            new OpenCvSharp.Size(8, 12), 0, 0, 360, new Scalar(0, 165, 255, 255), 4);
+            new OpenCvSharp.Size(8, 12), 0, 0, 360, new Scalar(0, 150, 255, 255), 4);
         var pixels = new byte[image.Width * image.Height * 4];
         Marshal.Copy(image.Data, pixels, 0, pixels.Length);
         var warningFrame = new CapturedFrame(1, image.Width, image.Height, pixels);
-        Check(FishingVision.DetectStamina(warningFrame, options),
-            "the independent stamina detector recognizes the warning marker");
+        using var ocr = new HsvOcr(_ => "0");
+        var recognized = ocr.Recognize(warningFrame, options.Region, StaminaDepletionRules.HsvOptions);
+        Check(recognized.Any(result => result.Text == "0"),
+            "HSVOCR recognizes the HSV-selected stamina digit in the configured region");
 
         var emptyFrame = new CapturedFrame(2, image.Width, image.Height, new byte[pixels.Length]);
-        Check(!FishingVision.DetectStamina(emptyFrame, options),
-            "the independent stamina detector ignores a blank frame");
+        Check(ocr.Recognize(emptyFrame, options.Region, StaminaDepletionRules.HsvOptions).Count == 0,
+            "HSVOCR ignores a blank stamina region");
     }
 
     private static void TestNewCatchStopsRedLine(FishingVision vision)

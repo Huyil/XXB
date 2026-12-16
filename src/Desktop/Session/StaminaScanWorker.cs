@@ -5,6 +5,7 @@ using XXB.Core.Abstractions;
 using XXB.Core.Fishing;
 using XXB.Windows.Inference;
 using XXB.Windows.Input;
+using XXB.Windows.Ocr;
 
 namespace XXB.Desktop.Session;
 
@@ -51,6 +52,7 @@ internal sealed class StaminaScanWorker : IDisposable
     private readonly ConcurrentQueue<RecoveryRequest> requests = new();
     private readonly AutoResetEvent requestAvailable = new(false);
     private readonly Thread thread;
+    private HsvOcr? staminaOcr;
     private long lastCancelEatingSearchAt;
     private int disposed;
 
@@ -68,7 +70,7 @@ internal sealed class StaminaScanWorker : IDisposable
         this.latestFrame = latestFrame ?? throw new ArgumentNullException(nameof(latestFrame));
         this.getOptions = getOptions ?? throw new ArgumentNullException(nameof(getOptions));
         this.isSafeMode = isSafeMode ?? throw new ArgumentNullException(nameof(isSafeMode));
-        this.detectStamina = detectStamina ?? FishingVision.DetectStamina;
+        this.detectStamina = detectStamina ?? DetectStamina;
         this.onDetected = onDetected;
         this.onError = onError;
         this.timing = timing ?? StaminaScanTiming.Default;
@@ -167,10 +169,18 @@ internal sealed class StaminaScanWorker : IDisposable
         }
         finally
         {
+            staminaOcr?.Dispose();
             input.ReleaseStamina();
             while (requests.TryDequeue(out var request))
                 request.Completion.TrySetCanceled();
         }
+    }
+
+    private bool DetectStamina(CapturedFrame frame, StaminaVisionOptions options)
+    {
+        staminaOcr ??= new HsvOcr(Path.Combine(AppContext.BaseDirectory, "assets", "ocr"));
+        var results = staminaOcr.Recognize(frame, options.Region, StaminaDepletionRules.HsvOptions);
+        return StaminaDepletionRules.IsFishingDepleted(results);
     }
 
     private void WorkPeriodicLoop()

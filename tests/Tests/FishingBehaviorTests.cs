@@ -7,6 +7,7 @@ using XXB.Core.Abstractions;
 using XXB.Core.Fishing;
 using XXB.Desktop.Session;
 using XXB.Windows.Inference;
+using XXB.Windows.Ocr;
 
 [TestFixture]
 public sealed class FishingBehaviorTests
@@ -50,7 +51,7 @@ public sealed class FishingBehaviorTests
     }
 
     [Test]
-    public void StaminaDetectionHandlesScaledFramesUsingTheConfiguredRoi()
+    public void StaminaHsvOcrHandlesScaledFramesUsingTheConfiguredRoi()
     {
         const int width = 1600;
         const int height = 900;
@@ -63,13 +64,17 @@ public sealed class FishingBehaviorTests
         var size = new Size(
             Math.Max(1, (int)Math.Round(8d * width / WindowRegion.ReferenceWidth)),
             Math.Max(1, (int)Math.Round(12d * height / WindowRegion.ReferenceHeight)));
-        Cv2.Ellipse(image, center, size, 0, 0, 360, new Scalar(0, 165, 255, 255),
+        Cv2.Ellipse(image, center, size, 0, 0, 360, new Scalar(0, 150, 255, 255),
             Math.Max(2, (int)Math.Round(4d * width / WindowRegion.ReferenceWidth)));
 
-        Assert.That(FishingVision.DetectStamina(CreateFrame(image, 1), options), Is.True);
+        using var ocr = new HsvOcr(_ => "0");
+        var results = ocr.Recognize(
+            CreateFrame(image, 1), options.Region, StaminaDepletionRules.HsvOptions);
+        Assert.That(results.Select(result => result.Text), Is.EqualTo(new[] { "0" }));
 
         using var blank = new Mat(height, width, MatType.CV_8UC4, new Scalar(0, 0, 0, 255));
-        Assert.That(FishingVision.DetectStamina(CreateFrame(blank, 2), options), Is.False);
+        Assert.That(ocr.Recognize(
+            CreateFrame(blank, 2), options.Region, StaminaDepletionRules.HsvOptions), Is.Empty);
     }
 
     [Test]
@@ -273,5 +278,5 @@ public sealed class FishingBehaviorTests
     }
 
     private static CapturedFrame CreateWorkerFrame(long sequence) =>
-        new(sequence, 1, 1, ReadOnlyMemory<byte>.Empty, (nint)42, 7);
+        new(sequence, 1, 1, new byte[4], (nint)42, 7);
 }

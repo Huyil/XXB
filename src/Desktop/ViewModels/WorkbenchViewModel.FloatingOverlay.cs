@@ -198,7 +198,7 @@ internal sealed partial class WorkbenchViewModel
     {
         runningStatusOverlayView.HouseFamilyTransferCommand = StartHouseFamilyAutomationForEntry;
         runningStatusOverlayInteractiveView.HouseFamilyTransferCommand = StartHouseFamilyAutomationForEntry;
-        idleRunningStatusOverlay = new RunningStatusOverlayIdleState(Modules, session.HouseFamilyEntries);
+        idleRunningStatusOverlay = new RunningStatusOverlayIdleState(VisibleModules, session.HouseFamilyEntries);
         houseFamilyRunningOverlay = new HouseFamilyRunningOverlayState();
         runningStatusOverlayTimer.Tick += OnRunningStatusOverlayTick;
         UpdateRunningStatusOverlay();
@@ -212,7 +212,6 @@ internal sealed partial class WorkbenchViewModel
         var activeModule = Fishing.IsRunning ? Fishing
             : Wood.IsRunning ? Wood
             : Cooking.IsRunning ? Cooking
-            : Recognition.IsRunning ? Recognition
             : null;
         var familyAutomationRunning = session.HouseFamilyAutomationRunning;
         houseFamilyRunningOverlay?.Refresh(familyAutomationRunning, HouseFamilyAutomationStatus);
@@ -262,7 +261,7 @@ internal sealed partial class WorkbenchViewModel
 
     private void RefreshRunningStatusOverlayFrame()
     {
-        var hasActiveModule = Fishing.IsRunning || Wood.IsRunning || Cooking.IsRunning || Recognition.IsRunning;
+        var hasActiveModule = Fishing.IsRunning || Wood.IsRunning || Cooking.IsRunning;
         var familyAutomationRunning = session.HouseFamilyAutomationRunning;
         if (!session.RunningStatusOverlayEnabled ||
             !session.RunningOverlayAppearance.ShowWhenIdle &&

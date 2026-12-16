@@ -227,14 +227,14 @@
                         </controls:FishingColumns>
                     </TabItem>
                     <TabItem Header="家装传送">
-                        <controls:FishingColumns>
+                        <controls:FishingColumns LeftWidth="2*">
                             <controls:FishingColumns.Left>
                                 <StackPanel>
                                     <TextBlock Text="设置" Style="{StaticResource FishingHeading}" />
                                     <Grid Margin="0,0,0,4">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="1.2*" />
-                                            <ColumnDefinition Width="1.2*" />
+                                            <ColumnDefinition Width="1*" />
+                                            <ColumnDefinition Width="1.4*" />
                                             <ColumnDefinition Width="1*" />
                                             <ColumnDefinition Width="36" />
                                         </Grid.ColumnDefinitions>
@@ -252,12 +252,14 @@
                                                         <RowDefinition Height="Auto" />
                                                     </Grid.RowDefinitions>
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="1.2*" />
-                                                        <ColumnDefinition Width="1.2*" />
+                                                        <ColumnDefinition Width="1*" />
+                                                        <ColumnDefinition Width="1.4*" />
                                                         <ColumnDefinition Width="1*" />
                                                         <ColumnDefinition Width="36" />
                                                     </Grid.ColumnDefinitions>
                                                     <ComboBox Style="{StaticResource FishingChoice}"
+                                                              Width="Auto" MaxWidth="128"
+                                                              HorizontalAlignment="Stretch"
                                                               ItemsSource="{Binding DataContext.HouseFamilyChoices, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
                                                               SelectedItem="{Binding Family, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                               IsEnabled="{Binding CanEdit}"
@@ -305,9 +307,9 @@
                             </controls:FishingColumns.Left>
                             <controls:FishingColumns.Right>
                                 <StackPanel>
-                                    <TextBlock Text="模块热键布局" Style="{StaticResource FishingHeading}" />
+                                    <TextBlock Text="预览" Style="{StaticResource FishingHeading}" />
                                     <Border HorizontalAlignment="Stretch"
-                                            MaxWidth="420" Padding="12,10" CornerRadius="12"
+                                            MaxWidth="320" Padding="12,10" CornerRadius="12"
                                             Background="{Binding RunningOverlayBackgroundColor}"
                                             BorderBrush="{Binding RunningOverlayBorderColor}"
                                             BorderThickness="{Binding RunningOverlayBorderThickness}"
@@ -324,72 +326,36 @@
                                                               Color="#806B5237" Opacity="0.2" />
                                         </Border.Effect>
                                         <StackPanel>
-                                            <TextBlock Text="模块热键"
+                                            <TextBlock Text="家装传送"
                                                        FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
                                                        Foreground="{Binding RunningOverlayTextColor}"
                                                        FontSize="{Binding RunningOverlayFontSize}" />
-                                            <Grid Margin="0,3,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <ItemsControl ItemsSource="{Binding Modules}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Grid Margin="0,3,10,3">
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="Auto" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <TextBlock Text="{Binding OverlayModuleName}"
-                                                                           VerticalAlignment="Center"
+                                            <ItemsControl ItemsSource="{Binding HouseFamilyEntries}"
+                                                          Margin="0,3,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,3">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding TransferLabel}"
+                                                                       VerticalAlignment="Center"
+                                                                       FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
+                                                                       Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                                       FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <Border Grid.Column="1" Padding="8,2" CornerRadius="8"
+                                                                    Background="#1A4A3F35">
+                                                                <TextBlock Text="{Binding Hotkey, TargetNullValue=未设置}"
                                                                            FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
                                                                            Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
-                                                                           FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
-                                                                           TextTrimming="CharacterEllipsis" />
-                                                                <Border Grid.Column="1" Padding="8,2" CornerRadius="8"
-                                                                        Background="#1A4A3F35">
-                                                                    <TextBlock Text="{Binding HotkeyLabel}"
-                                                                               FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
-                                                                               Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
-                                                                               FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}" />
-                                                                </Border>
-                                                            </Grid>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <StackPanel Grid.Column="1">
-                                                    <TextBlock Text="家装传送"
-                                                               FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
-                                                               Foreground="{Binding RunningOverlayTextColor}"
-                                                               FontSize="{Binding RunningOverlayFontSize}" />
-                                                    <ItemsControl ItemsSource="{Binding HouseFamilyEntries}">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <Grid Margin="0,3">
-                                                                    <Grid.ColumnDefinitions>
-                                                                        <ColumnDefinition Width="*" />
-                                                                        <ColumnDefinition Width="Auto" />
-                                                                    </Grid.ColumnDefinitions>
-                                                                    <TextBlock Text="{Binding TransferLabel}"
-                                                                               VerticalAlignment="Center"
-                                                                               FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
-                                                                               Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
-                                                                               FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
-                                                                               TextTrimming="CharacterEllipsis" />
-                                                                    <Border Grid.Column="1" Padding="8,2" CornerRadius="8"
-                                                                            Background="#1A4A3F35">
-                                                                        <TextBlock Text="{Binding Hotkey, TargetNullValue=未设置}"
-                                                                                   FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
-                                                                                   Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
-                                                                                   FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}" />
-                                                                    </Border>
-                                                                </Grid>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </StackPanel>
-                                            </Grid>
+                                                                           FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}" />
+                                                            </Border>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>

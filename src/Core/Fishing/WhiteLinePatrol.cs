@@ -4,7 +4,7 @@ public sealed record WhiteLineOptions(int FeetX = 960, int FeetY = 680, int Inne
     int OuterRadius = 500, int RadiusGrowth = 50, int FeetGap = 45, int Arc = 110, int MinimumPoints = 25,
     int MaximumHalfWidth = 80, int TopComponents = 3, int MinimumRadialSpan = 0, int ResumeFrom = 133, int ResumeTo = 165,
     bool InnerRing = true, int DPulseMilliseconds = 300, int DPulseIntervalMilliseconds = 5000,
-    int ArcStart = 105)
+    int ArcStart = 105, int TurnDecayPercent = 60)
 {
     /// <summary>扇区起点归一化到 0–360（0=右、90=下、180=左、270=上）。</summary>
     public int SectorStart => ((ArcStart % 360) + 360) % 360;
@@ -20,7 +20,7 @@ public sealed record WhiteLineOptions(int FeetX = 960, int FeetY = 680, int Inne
 public enum MovementKeys { None = 0, Forward = 1, Left = 2, Back = 4, Right = 8 }
 
 public readonly record struct PatrolDecision(MovementKeys Keys, bool Turn = false, bool Stop = false,
-    bool TurnLeft = false);
+    bool TurnLeft = false, int TurnAmount = 0);
 public readonly record struct WhiteLineSample(double Angle, bool WithinInitialRadius);
 
 public sealed class WhiteLinePatrol(WhiteLineOptions options)
@@ -39,7 +39,7 @@ public sealed class WhiteLinePatrol(WhiteLineOptions options)
             // 两者完全不交集时窗口会让所有采样角度都判成"没对准"、只能转到累计上限，
             // 那种配置下自动跳过窗口，采到线即恢复行走。
             if (searching && ResumeWindowApplies &&
-                (line.Angle < options.ResumeFrom || line.Angle > options.ResumeTo) && totalTurn < 12000)
+                (line.Angle < options.ResumeFrom || line.Angle > options.ResumeTo) && totalTurn < TotalTurnLimit)
                 return Turn(turnAmount);
             lostSince = null;
             searching = false;
@@ -82,10 +82,19 @@ public sealed class WhiteLinePatrol(WhiteLineOptions options)
         }
     }
 
+    /// <summary>累计转向量的归零上限（超过后不再转），也是衰减进度的分母。</summary>
+    private const int TotalTurnLimit = 12000;
+    /// <summary>衰减后的速度下限比例：不管转多久，转向量都不会衰减到 0。</summary>
+    private const double MinimumTurnRatio = 0.1;
+
     private PatrolDecision Turn(int amount)
     {
+        var decay = Math.Clamp(options.TurnDecayPercent, 0, 90) / 100d;
+        var progress = Math.Min(1, (double)totalTurn / TotalTurnLimit);
+        var ratio = Math.Max(MinimumTurnRatio, 1 - progress * decay);
+        var scaled = Math.Max(1, (int)Math.Round(amount * ratio));
         totalTurn += Math.Abs(amount);
         // 内圈寻路找不到线时向左转，外圈保持向右；其余逻辑完全一致。
-        return new(MovementKeys.None, Turn: true, TurnLeft: options.InnerRing);
+        return new(MovementKeys.None, Turn: true, TurnLeft: options.InnerRing, TurnAmount: scaled);
     }
 }

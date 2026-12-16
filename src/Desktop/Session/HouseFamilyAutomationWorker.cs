@@ -39,6 +39,8 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
     private static readonly TimeSpan SearchTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan EscapeRetryInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan TapDuration = TimeSpan.FromMilliseconds(35);
+    private static readonly TimeSpan FamilySelectionDelay = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan BetweenCoordinateClicksDelay = TimeSpan.FromMilliseconds(600);
     private static readonly WindowRegion HouseDecorationRegion = WindowRegion.FromEdges(187, 261, 726, 869);
     private static readonly WindowRegion FamilyRegion = WindowRegion.FromEdges(0, 0, 223, 1077);
     private static readonly WindowRegion FRegion = WindowRegion.FromEdges(1222, 566, 1349, 750);
@@ -115,12 +117,14 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
                 matchedFamilyFrame, familyHit, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
 
             Report("正在点击第一个坐标");
+            await Task.Delay(FamilySelectionDelay, cancellationToken).ConfigureAwait(false);
             var firstPointFrame = await WaitForNextFrameAsync(clickedFamily.Sequence, cancellationToken)
                 .ConfigureAwait(false);
             var clickedFirstPoint = await ClickPointAsync(
                 firstPointFrame, 1740, 1000, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
 
             Report("正在点击第二个坐标");
+            await Task.Delay(BetweenCoordinateClicksDelay, cancellationToken).ConfigureAwait(false);
             var secondPointFrame = await WaitForNextFrameAsync(clickedFirstPoint.Sequence, cancellationToken)
                 .ConfigureAwait(false);
             var clickedSecondPoint = await ClickPointAsync(

@@ -8,21 +8,26 @@ namespace XXB.Windows.Ocr;
 
 public sealed class PaddleTextRecognizer : IDisposable
 {
-    private readonly OnnxModel detector;
+    private readonly OnnxModel? detector;
     private readonly OnnxModel recognizer;
     private readonly string[] characters;
 
-    public PaddleTextRecognizer(string modelDirectory)
+    public PaddleTextRecognizer(string modelDirectory) : this(modelDirectory, loadDetector: true)
+    {
+    }
+
+    internal PaddleTextRecognizer(string modelDirectory, bool loadDetector)
     {
         characters = new[] { "" }.Concat(File.ReadAllLines(Path.Combine(modelDirectory, "ppocrv6_tiny_dict.txt"))).Append(" ").ToArray();
-        detector = new OnnxModel(Path.Combine(modelDirectory, "ch_PP-OCRv6_det.onnx"));
+        if (loadDetector)
+            detector = new OnnxModel(Path.Combine(modelDirectory, "ch_PP-OCRv6_det.onnx"));
         try
         {
             recognizer = new OnnxModel(Path.Combine(modelDirectory, "ch_PP-OCRv6_rec.onnx"));
         }
         catch
         {
-            detector.Dispose();
+            detector?.Dispose();
             throw;
         }
     }
@@ -47,12 +52,14 @@ public sealed class PaddleTextRecognizer : IDisposable
         using var enlarged = new Mat();
         Cv2.Resize(bgr, enlarged, new Size(width * 3, height * 3), interpolation: InterpolationFlags.Cubic);
 
+        var textDetector = detector ?? throw new InvalidOperationException(
+            "当前 OCR 实例只加载了识别模型，不能运行文本检测。");
         var scale = Math.Min(1, (double)maxDetectionDimension / Math.Max(enlarged.Width, enlarged.Height));
         var dw = Math.Max(32, (int)Math.Round(enlarged.Width * scale / 32) * 32);
         var dh = Math.Max(32, (int)Math.Round(enlarged.Height * scale / 32) * 32);
         using var detectorImage = new Mat();
         Cv2.Resize(enlarged, detectorImage, new Size(dw, dh));
-        var detection = detector.Run(ToTensor(detectorImage, dw, detectorInput: true), dh, dw);
+        var detection = textDetector.Run(ToTensor(detectorImage, dw, detectorInput: true), dh, dw);
         var maskHeight = detection.Dimensions[2];
         var maskWidth = detection.Dimensions[3];
         using var mask = Mat.FromPixelData(maskHeight, maskWidth, MatType.CV_8UC1,
@@ -77,6 +84,8 @@ public sealed class PaddleTextRecognizer : IDisposable
         }
         return string.Join(' ', recognized);
     }
+
+    internal string RecognizeLine(Mat line) => ReadLine(line);
 
     private string ReadLine(Mat line)
     {
@@ -135,6 +144,6 @@ public sealed class PaddleTextRecognizer : IDisposable
     public void Dispose()
     {
         recognizer.Dispose();
-        detector.Dispose();
+        detector?.Dispose();
     }
 }

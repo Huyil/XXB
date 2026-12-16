@@ -50,6 +50,7 @@ public sealed class FishingCycle(FishingOptions? settings = null)
     private TimeSpan lastTick;
     private FishCandidate? lastDragTarget;
     private int castRetries;
+    private int dragLimitStrikes;
     private bool approachPending;
     private double moveSeconds = .2;
     private bool centerAligned;
@@ -329,7 +330,14 @@ public sealed class FishingCycle(FishingOptions? settings = null)
                 }
                 if (++moves > 50)
                 {
-                    Enter(FishingStage.Search, now, FishingTransitionReason.DragLimit);
+                    // 第一次超限回调整视角重抛；连续第二次才放弃找鱼，进寻路并停找鱼 3 秒（主循环负责静默）。
+                    if (++dragLimitStrikes >= 2)
+                    {
+                        dragLimitStrikes = 0;
+                        Enter(FishingStage.Search, now, FishingTransitionReason.DragLimit);
+                        return [new(ActionKind.ReleaseLeft)];
+                    }
+                    Enter(FishingStage.Align, now, FishingTransitionReason.DragLimit);
                     return [new(ActionKind.ReleaseLeft)];
                 }
                 return [Move(dx, dy, cast.DragSpeed)];
@@ -414,6 +422,8 @@ public sealed class FishingCycle(FishingOptions? settings = null)
         centerAligned = false;
         if (stage == FishingStage.Search)
             detections.Clear();
+        if (reason == FishingTransitionReason.DragAligned)
+            dragLimitStrikes = 0;
     }
 
     private FishingAction Move(double x, double y, int speed)

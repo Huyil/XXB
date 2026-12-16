@@ -23,7 +23,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private static readonly WindowRegion DefaultOcrRegion = new(115, 606, 114, 36);
     private const string SettingsFile = "config/settings.json";
     private const string CountsFile = "stats/creatures.json";
-    private const string ShimmerScreenshotsFile = "stats/shimmer-catches.json";
     private const string CatalogFile = "config/creature-catalog.json";
     private readonly PrintWindowCapture windows = new();
     private readonly SharedCapture capture;
@@ -255,7 +254,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         {
             Log(LogLevel.Error, "数据", error.Message);
         }
-        LoadShimmerScreenshotPaths();
         capture = new SharedCapture(CreateCapture(settings.CaptureMethod));
         CleanupLogsIfNeeded();
         RefreshTargets();
@@ -1039,31 +1037,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         RenameShimmerScreenshotPaths(renames);
     }
 
-    private void LoadShimmerScreenshotPaths()
-    {
-        try
-        {
-            var stored = store.Read<Dictionary<string, string>>(ShimmerScreenshotsFile);
-            if (stored is null)
-                return;
-
-            var dataDirectory = Path.GetFullPath(store.DataDirectory);
-            var dataPrefix = Path.TrimEndingDirectorySeparator(dataDirectory) + Path.DirectorySeparatorChar;
-            var paths = stored
-                .Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && !string.IsNullOrWhiteSpace(entry.Value))
-                .Select(entry => (entry.Key, Path: Path.GetFullPath(entry.Value, dataDirectory)))
-                .Where(entry => entry.Path.StartsWith(dataPrefix, StringComparison.OrdinalIgnoreCase) &&
-                    File.Exists(entry.Path))
-                .ToDictionary(entry => entry.Key, entry => entry.Path, StringComparer.Ordinal);
-            Volatile.Write(ref shimmerScreenshotPaths, paths);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-            System.Text.Json.JsonException or ArgumentException or NotSupportedException)
-        {
-            Log(LogLevel.Warning, "数据", $"读取焕彩截图索引失败：{error.Message}");
-        }
-    }
-
     private void RenameShimmerScreenshotPaths(IReadOnlyDictionary<string, string> renames)
     {
         var current = Volatile.Read(ref shimmerScreenshotPaths);
@@ -1076,15 +1049,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 group => group.OrderByDescending(entry => File.Exists(entry.Value)
                     ? File.GetLastWriteTimeUtc(entry.Value) : DateTime.MinValue).First().Value,
                 StringComparer.Ordinal);
-        try
-        {
-            WriteShimmerScreenshotIndex(renamed);
-            Volatile.Write(ref shimmerScreenshotPaths, renamed);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            Log(LogLevel.Error, "数据", $"更新焕彩截图索引失败：{error.Message}");
-        }
+        Volatile.Write(ref shimmerScreenshotPaths, renamed);
     }
 
     private void RecordShimmerScreenshot(string fishName, CapturedFrame frame)
@@ -1102,7 +1067,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             {
                 [fishName] = fullPath
             };
-            WriteShimmerScreenshotIndex(updated);
             Volatile.Write(ref shimmerScreenshotPaths, updated);
             Log(LogLevel.Normal, "获取统计", $"{fishName} 焕彩截图已保存");
             PostToUi(Notify);
@@ -1112,13 +1076,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         {
             Log(LogLevel.Error, "数据", $"保存焕彩截图失败：{error.Message}");
         }
-    }
-
-    private void WriteShimmerScreenshotIndex(IReadOnlyDictionary<string, string> paths)
-    {
-        var relativePaths = paths.ToDictionary(entry => entry.Key,
-            entry => Path.GetRelativePath(store.DataDirectory, entry.Value), StringComparer.Ordinal);
-        store.Write(ShimmerScreenshotsFile, relativePaths);
     }
 
     private static Dictionary<string, int> RenameCounts(Dictionary<string, int> counts, Dictionary<string, string> renames) =>

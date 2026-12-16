@@ -24,6 +24,7 @@ publish/
 !/scripts/New-PortablePackage.ps1
 /scripts/New-NvidiaAddonInstaller.ps1
 /assets/local/*
+!/assets/local/house-family/
 !/assets/local/baixian/
 /assets/local/baixian/*
 !/assets/local/baixian/*.onnx

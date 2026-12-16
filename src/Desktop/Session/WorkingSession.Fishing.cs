@@ -19,6 +19,8 @@ internal sealed partial class WorkingSession
     private const double CoastTurnScale = 0.55;
     /// <summary>右下角 Tab 缺失时，两次尝试点击恢复之间的间隔（秒）。</summary>
     private const int NavigationTabRetrySeconds = 3;
+    /// <summary>连续两次拖漂超限后转入寻路时，暂停找鱼的时长。</summary>
+    private static readonly TimeSpan FishSearchMute = TimeSpan.FromSeconds(3);
     /// <summary>调整视角里短按 W 松开后的停顿，让视角落稳再继续微调。</summary>
     private const int ForwardSettleMilliseconds = 100;
     /// <summary>进入寻路阶段后先等画面稳定，再开始右下角 Tab 采样，避免起步瞬间误判缺失。</summary>
@@ -114,6 +116,7 @@ internal sealed partial class WorkingSession
         // 「无鱼等待」冷却已删除：收杆结束立刻允许寻路。
         // 唯一保留的冷却：巡线判定 Stop 后的 2 秒（见下方 FromSeconds(2)）。
         var searchCooldown = TimeSpan.Zero;
+        var fishMuteUntil = TimeSpan.Zero;
         TimeSpan? navigationTabMissingSince = null;
         TimeSpan? navigationTabClickedAt = null;
         TimeSpan? navigationTabNextClickAt = null;
@@ -501,8 +504,10 @@ internal sealed partial class WorkingSession
                         Log(LogLevel.Normal, "钓鱼",
                             $"拖漂换鱼｜原鱼 {change.PreviousScore:F2} → 新鱼 {change.NewScore:F2}｜持续领先 {change.LeadTime.TotalMilliseconds:F0} ms");
                 }
-                var fishPosition = detections.Fish;
-                var fishSighted = cycle.HasRecentFishHit(now);
+                // 连续两次拖漂超限后静默找鱼 3 秒：期间当没看到鱼，人继续巡线走。
+                var fishMuted = clock.Elapsed < fishMuteUntil;
+                var fishPosition = fishMuted ? null : detections.Fish;
+                var fishSighted = !fishMuted && cycle.HasRecentFishHit(now);
                 var direction = snapshot.Direction;
                 var patrolPreview = snapshot.Patrol;
                 var coastObservation = snapshot.Coast;
@@ -535,7 +540,7 @@ internal sealed partial class WorkingSession
                         patrol ??= new WhiteLinePatrol(lineOptions);
                         var white = patrol.Update(direction, now, SafeMode, options.LineTurn);
                         decision = new(white.Keys,
-                            white.Turn ? (white.TurnLeft ? -options.LineTurn : options.LineTurn) : 0,
+                            white.Turn ? (white.TurnLeft ? -white.TurnAmount : white.TurnAmount) : 0,
                             white.Keys == MovementKeys.None ? "寻找白线" : "沿白线巡线", white.Stop);
                     }
                     if (!patrolPulledDown)
@@ -696,6 +701,13 @@ internal sealed partial class WorkingSession
                     RecordShimmerScreenshot(LatestRecognizedFish ?? "未识别鱼种", frame);
                 }
                 FishingAction[] actions = navigationTabPaused ? [] : cycle.Tick(observed, now);
+                // 连续两次拖漂超限：状态机把阶段切到寻路；这里同步停找鱼 3 秒，人照常巡线走。
+                if (cycle.LastTransition is { Reason: FishingTransitionReason.DragLimit } &&
+                    cycle.Stage == FishingStage.Search)
+                {
+                    fishMuteUntil = clock.Elapsed + FishSearchMute;
+                    Log(LogLevel.Normal, "钓鱼", "连续两次拖漂超限，转入寻路并暂停找鱼 3 秒");
+                }
                 var transition = navigationTabPaused ? null : cycle.LastTransition;
 
                 if (stage == FishingStage.Align && cycle.Stage == FishingStage.Cast)

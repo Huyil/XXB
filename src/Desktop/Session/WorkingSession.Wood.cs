@@ -11,6 +11,7 @@ using XXB.Core.Fishing;
 using XXB.Core.Woodcutting;
 using XXB.Windows.Input;
 using XXB.Windows.Inference;
+using XXB.Windows.Ocr;
 using XXB.Desktop.Views;
 
 namespace XXB.Desktop.Session;
@@ -67,6 +68,7 @@ internal sealed partial class WorkingSession
             () => SetModuleRunning(ModuleId.Wood, false),
             hint => SetPhase(ModuleId.Wood, hint ?? progress));
         var staminaInput = new FishingInput();
+        HsvOcr? staminaOcr = null;
         var viewport = new WoodViewport(FishingOptions.WhiteLine.FeetX, FishingOptions.WhiteLine.FeetY);
         using var pickupVision = options.PickupEnabled
             ? new PickupVision(Path.Combine(AppContext.BaseDirectory, "assets", "templates", "pickup.png"))
@@ -96,7 +98,14 @@ internal sealed partial class WorkingSession
                 waitForStaminaRecovery: async token =>
                 {
                     await WaitForWoodStaminaRecoveryAsync(controls, staminaInput,
-                        options.StaminaMonitorWindowMilliseconds, token);
+                        options.StaminaMonitorWindowMilliseconds, (frame, staminaOptions) =>
+                        {
+                            var recognizer = staminaOcr ??= new HsvOcr(
+                                Path.Combine(AppContext.BaseDirectory, "assets", "ocr"));
+                            var results = recognizer.Recognize(
+                                frame, staminaOptions.Region, StaminaDepletionRules.HsvOptions);
+                            return StaminaDepletionRules.IsWoodDepleted(results);
+                        }, token);
                     SetPhase(ModuleId.Wood, progress);
                 },
                 detectPickup: options.PickupEnabled
@@ -106,6 +115,7 @@ internal sealed partial class WorkingSession
         }
         finally
         {
+            staminaOcr?.Dispose();
             staminaInput.ReleaseStamina();
             await controls.ReleaseAllAsync(CancellationToken.None);
         }
@@ -124,13 +134,14 @@ internal sealed partial class WorkingSession
     }
 
     private async Task WaitForWoodStaminaRecoveryAsync(WoodInput input, FishingInput staminaInput,
-        int monitorWindowMilliseconds, CancellationToken cancellationToken)
+        int monitorWindowMilliseconds, Func<CapturedFrame, StaminaVisionOptions, bool> detectStamina,
+        CancellationToken cancellationToken)
     {
         SetPhase(ModuleId.Wood, "监测体力");
         var options = FishingOptions.StaminaVision;
         var lastSequence = capture.Latest.Frame?.Sequence ?? -1;
         var scan = await ScanWoodStaminaWindowAsync(input, options, monitorWindowMilliseconds,
-            lastSequence, cancellationToken);
+            lastSequence, detectStamina, cancellationToken);
         lastSequence = scan.LastSequence;
         if (scan.State != WoodStaminaScanState.Depleted || scan.Frame is not { } depletedFrame)
             return;
@@ -155,7 +166,7 @@ internal sealed partial class WorkingSession
         {
             cancellationToken.ThrowIfCancellationRequested();
             scan = await ScanWoodStaminaWindowAsync(input, options, monitorWindowMilliseconds,
-                lastSequence, cancellationToken);
+                lastSequence, detectStamina, cancellationToken);
             lastSequence = scan.LastSequence;
             if (scan.State == WoodStaminaScanState.Recovered)
             {
@@ -167,6 +178,7 @@ internal sealed partial class WorkingSession
 
     private async Task<WoodStaminaScan> ScanWoodStaminaWindowAsync(WoodInput input,
         StaminaVisionOptions options, int monitorWindowMilliseconds, long afterSequence,
+        Func<CapturedFrame, StaminaVisionOptions, bool> detectStamina,
         CancellationToken cancellationToken)
     {
         var elapsedMilliseconds = 0;
@@ -196,7 +208,7 @@ internal sealed partial class WorkingSession
                 recoveredFrames = 0;
             }
 
-            if (FishingVision.DetectStamina(frame, options))
+            if (detectStamina(frame, options))
             {
                 recoveredFrames = 0;
                 if (++depletedFrames >= WoodStaminaDetectionHitThreshold)

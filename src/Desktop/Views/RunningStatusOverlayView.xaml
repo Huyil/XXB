@@ -153,38 +153,6 @@
                                         <TextBlock Grid.Column="1" Text="{Binding FishingEnabledSteps, Mode=OneWay}"
                                                    Foreground="#FF4A3F35" FontSize="12" TextWrapping="Wrap" />
                                     </Grid>
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
-                                                Visibility="{Binding RecognitionEnabled, Converter={StaticResource BooleanToVisibility}}">
-                                        <TextBlock Text="本次运行" Foreground="#FF756656" FontSize="11" />
-                                        <TextBlock Text="{Binding RecognitionRunRuntime, Mode=OneWay}"
-                                                   Foreground="#FF4A3F35" FontSize="12" Margin="5,0,0,0" />
-                                        <TextBlock Text="本次计数" Foreground="#FF756656"
-                                                   FontSize="11" Margin="14,0,0,0" />
-                                        <TextBlock Text="{Binding RecognitionRunTotalCount, Mode=OneWay, StringFormat={}{0} 条}"
-                                                   Foreground="#FF4A3F35" FontSize="12" Margin="5,0,0,0" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <StackPanel Visibility="{Binding ShowRecognitionOverlayDetails, Converter={StaticResource BooleanToVisibility}}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="本次运行" Foreground="#FF756656" FontSize="11" Margin="0,0,10,0" />
-                                        <TextBlock Grid.Column="1" Text="{Binding RecognitionRunRuntime, Mode=OneWay}"
-                                                   Foreground="#FF4A3F35" FontSize="12" />
-                                    </Grid>
-                                    <Grid Margin="0,7,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="本次计数" Foreground="#FF756656" FontSize="11" Margin="0,0,10,0" />
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding RecognitionRunTotalCount, Mode=OneWay, StringFormat={}{0} 条}"
-                                                   Foreground="#FF4A3F35" FontSize="12" />
-                                    </Grid>
                                 </StackPanel>
 
                                 <StackPanel Visibility="{Binding ShowWoodOverlayDetails, Converter={StaticResource BooleanToVisibility}}">
