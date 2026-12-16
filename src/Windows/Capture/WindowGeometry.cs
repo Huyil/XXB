@@ -8,12 +8,34 @@ public static class WindowGeometry
     private const int DpiAwarenessContextPerMonitorAwareV2 = -4;
     private const int DwmExtendedFrameBounds = 9;
 
+    public static bool TryResolveWindow(WindowIdentity target, out nint window, out uint processId)
+    {
+        window = WindowFinder.Resolve(target);
+        processId = 0;
+        if (window == 0 || !WindowFinder.IsVisibleWindow(window))
+        {
+            window = 0;
+            return false;
+        }
+
+        WindowFinder.GetProcessId(window, out processId);
+        if (processId == 0 || !IsCurrentWindow(window, processId))
+        {
+            window = 0;
+            processId = 0;
+            return false;
+        }
+
+        return true;
+    }
+
     public static bool TryGetClientAreaOnScreen(CapturedFrame frame, out FrameBounds bounds)
+        => TryGetClientAreaOnScreen(frame.Window, frame.ProcessId, out bounds);
+
+    public static bool TryGetClientAreaOnScreen(nint window, uint processId, out FrameBounds bounds)
     {
         bounds = default;
-        if (frame.Window == 0 || frame.ProcessId == 0 ||
-            GetWindowThreadProcessId(frame.Window, out var processId) == 0 ||
-            processId != frame.ProcessId)
+        if (window == 0 || processId == 0 || !IsCurrentWindow(window, processId))
             return false;
 
         var previousContext = SetThreadDpiAwarenessContext((nint)DpiAwarenessContextPerMonitorAwareV2);
@@ -22,7 +44,7 @@ public static class WindowGeometry
 
         try
         {
-            if (!GetClientRect(frame.Window, out var clientRect))
+            if (!GetClientRect(window, out var clientRect))
                 return false;
 
             var width = clientRect.Right - clientRect.Left;
@@ -32,10 +54,10 @@ public static class WindowGeometry
 
             var topLeft = new Point { X = clientRect.Left, Y = clientRect.Top };
             var bottomRight = new Point { X = clientRect.Right, Y = clientRect.Bottom };
-            if (!ClientToScreen(frame.Window, ref topLeft) ||
-                !ClientToScreen(frame.Window, ref bottomRight) ||
+            if (!ClientToScreen(window, ref topLeft) ||
+                !ClientToScreen(window, ref bottomRight) ||
                 bottomRight.X <= topLeft.X || bottomRight.Y <= topLeft.Y ||
-                !IsCurrentWindow(frame))
+                !IsCurrentWindow(window, processId))
                 return false;
 
             bounds = new FrameBounds(topLeft.X, topLeft.Y,
@@ -142,7 +164,7 @@ public static class WindowGeometry
             var windowMismatch = ScaleMismatch(windowScaleX, windowScaleY);
             if (clientMismatch <= .01 && clientMismatch + .002 < windowMismatch)
             {
-                if (!IsCurrentWindow(frame))
+                if (!IsCurrentWindow(frame.Window, frame.ProcessId))
                 {
                     reason = "读取期间窗口句柄已变更";
                     return false;
@@ -158,7 +180,7 @@ public static class WindowGeometry
                                      clientBottomRight.Y == windowBounds.Bottom;
             if (clientMatchesWindow && clientMismatch <= .01)
             {
-                if (!IsCurrentWindow(frame))
+                if (!IsCurrentWindow(frame.Window, frame.ProcessId))
                 {
                     reason = "坐标映射期间窗口句柄已变更";
                     return false;
@@ -190,7 +212,7 @@ public static class WindowGeometry
                 return false;
             }
 
-            if (!IsCurrentWindow(frame))
+            if (!IsCurrentWindow(frame.Window, frame.ProcessId))
             {
                 reason = "坐标映射期间窗口句柄已变更";
                 clientArea = default;
@@ -210,8 +232,8 @@ public static class WindowGeometry
             ? Math.Abs(Math.Log(scaleX / scaleY))
             : double.PositiveInfinity;
 
-    private static bool IsCurrentWindow(CapturedFrame frame) =>
-        GetWindowThreadProcessId(frame.Window, out var processId) != 0 && processId == frame.ProcessId;
+    private static bool IsCurrentWindow(nint window, uint expectedProcessId) =>
+        GetWindowThreadProcessId(window, out var processId) != 0 && processId == expectedProcessId;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Point

@@ -268,6 +268,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         ];
         InitializeVisionFields();
         InitializeFishingLayout();
+        InitializeHouseFamilyEntryRows();
         session.Changed += (_, _) => Refresh();
         session.LogAdded += OnLogAdded;
         InitializeChildControl();
@@ -364,10 +365,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     {
         const string prompt = "清空「本次运行」与「本进程累计」的识别统计？\n此操作不可撤销。";
         var owner = Application.Current?.MainWindow;
-        var answer = owner is null
-            ? MessageBox.Show(prompt, "清空统计", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
-            : MessageBox.Show(owner, prompt, "清空统计", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes)
+        if (!ConfirmationDialog.Ask(owner, "清空统计", prompt, "清空", destructive: true))
             return;
 
         session.ClearRecognitionCounts();
@@ -528,10 +526,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
 
             const string prompt = "已保存管理员启动设置。是否立即以管理员身份重启？\n选择“否”后，设置将在下次启动时生效。";
             var owner = Application.Current?.MainWindow;
-            var answer = owner is null
-                ? MessageBox.Show(prompt, "管理员启动", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
-                : MessageBox.Show(owner, prompt, "管理员启动", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes)
+            if (!ConfirmationDialog.Ask(owner, "管理员启动", prompt, "立即重启"))
                 return;
 
             if (!StartupElevation.TryRestartAsAdministrator(out var error))
@@ -953,6 +948,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
             })
             FishingTab = 0;
 
+        RefreshHouseFamilyEntryRows();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         foreach (var row in Modules)
             row.Refresh();

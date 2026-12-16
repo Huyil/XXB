@@ -357,6 +357,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public bool HasSeenOpenSourceNotice => settings.OpenSourceNoticeSeen;
     public WindowRegion Region => settings.Region ?? DefaultOcrRegion;
     private WindowIdentity TargetIdentity => settings.Target ?? PrintWindowCapture.DefaultTarget;
+    public WindowIdentity? FloatingOverlayTarget => TargetIdentity;
 
     public void MarkOpenSourceNoticeSeen()
     {
@@ -1139,10 +1140,9 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     private void UpdateCapture()
     {
-        if (!disposed && (RunningStatusOverlayEnabled || HouseFamilyOverlayEnabled ||
-                          ShouldCapture(PreviewVisible,
-                              running.Count + (HouseFamilyAutomationRunning ? 1 : 0),
-                              CalibrationRunning || PitCalibrationRunning)))
+        if (!disposed && ShouldCapture(PreviewVisible,
+                running.Count + (HouseFamilyAutomationRunning ? 1 : 0),
+                CalibrationRunning || PitCalibrationRunning))
         {
             capture.Start(TargetIdentity);
             timer.Start();

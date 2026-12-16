@@ -10,20 +10,20 @@ namespace XXB.Desktop.ViewModels;
 
 internal sealed partial class WorkbenchViewModel
 {
-    private const string AllFishFilterKey = "all";
-    private const double HabitatBarMaximumWidth = 36;
-    private static readonly string[] KnownQualities = ["金色", "紫色", "蓝色", "白色"];
+    internal const string AllFishFilterKey = "all";
+    internal const double HabitatBarMaximumWidth = 36;
+    internal static readonly string[] KnownQualities = ["金色", "紫色", "蓝色", "白色"];
     private static readonly Brush GoldQualityBrush = CreateFrozenBrush(245, 179, 1);
     private static readonly Brush PurpleQualityBrush = CreateFrozenBrush(155, 89, 182);
     private static readonly Brush BlueQualityBrush = CreateFrozenBrush(52, 152, 219);
     private static readonly Brush WhiteQualityBrush = CreateFrozenBrush(189, 195, 199);
-    private static readonly Brush UnknownQualityBrush = CreateFrozenBrush(145, 150, 160);
+    internal static readonly Brush UnknownQualityBrush = CreateFrozenBrush(145, 150, 160);
     private static readonly Brush GoldQualityTintBrush = CreateFrozenTintBrush(245, 179, 1);
     private static readonly Brush PurpleQualityTintBrush = CreateFrozenTintBrush(155, 89, 182);
     private static readonly Brush BlueQualityTintBrush = CreateFrozenTintBrush(52, 152, 219);
     private static readonly Brush WhiteQualityTintBrush = CreateFrozenTintBrush(145, 150, 160);
     private static readonly Brush UnknownQualityTintBrush = CreateFrozenTintBrush(145, 150, 160);
-    private static readonly Brush WhiteQualityOutlineBrush = CreateFrozenBrush(115, 121, 132);
+    internal static readonly Brush WhiteQualityOutlineBrush = CreateFrozenBrush(115, 121, 132);
     private bool recognitionCumulativeScope;
     private string recognitionCardFilterKey = AllFishFilterKey;
     private bool hasLoadedRecognitionCardData;
@@ -242,7 +242,7 @@ internal sealed partial class WorkbenchViewModel
             .ToArray();
     }
 
-    private static int QualitySortOrder(string quality)
+    internal static int QualitySortOrder(string quality)
     {
         var index = Array.IndexOf(KnownQualities, quality);
         return index < 0 ? KnownQualities.Length : index;
@@ -279,10 +279,10 @@ internal sealed partial class WorkbenchViewModel
         return normalized;
     }
 
-    private static string ShortQuality(string quality) =>
+    internal static string ShortQuality(string quality) =>
         quality.EndsWith('色') ? quality[..^1] : quality;
 
-    private static Brush QualityBrush(string quality) => quality switch
+    internal static Brush QualityBrush(string quality) => quality switch
     {
         "金色" => GoldQualityBrush,
         "紫色" => PurpleQualityBrush,
@@ -291,7 +291,7 @@ internal sealed partial class WorkbenchViewModel
         _ => UnknownQualityBrush
     };
 
-    private static Brush QualityTintBrush(string quality) => quality switch
+    internal static Brush QualityTintBrush(string quality) => quality switch
     {
         "金色" => GoldQualityTintBrush,
         "紫色" => PurpleQualityTintBrush,

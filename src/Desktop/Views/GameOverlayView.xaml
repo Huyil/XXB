@@ -17,14 +17,14 @@
                                     <Grid Margin="0,0,0,5">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="108" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="透明度" VerticalAlignment="Center" TextWrapping="Wrap"
                                                    Margin="0,0,6,0" />
                                         <Grid Grid.Column="1">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="36" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
                                             </Grid.ColumnDefinitions>
                                             <controls:IntegerBox Style="{StaticResource FishingNumber}"
                                                                  HorizontalAlignment="Right"
@@ -38,20 +38,41 @@
                                     <Grid Margin="0,0,0,5">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="108" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="字号" VerticalAlignment="Center" TextWrapping="Wrap"
                                                    Margin="0,0,6,0" />
                                         <Grid Grid.Column="1">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="36" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
                                             </Grid.ColumnDefinitions>
                                             <controls:IntegerBox Style="{StaticResource FishingNumber}"
                                                                  HorizontalAlignment="Right"
                                                                  Minimum="9" Maximum="20"
                                                                  Value="{Binding RunningOverlayFontSize, Mode=TwoWay}"
                                                                  AutomationProperties.Name="浮窗字号" />
+                                        </Grid>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="外边线宽度" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="0" Maximum="5"
+                                                                 Value="{Binding RunningOverlayBorderWidth, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="浮窗外边线宽度" />
+                                            <TextBlock Grid.Column="1" Text="px" Style="{StaticResource Supporting}"
+                                                       Margin="4,7,0,0" VerticalAlignment="Top" />
                                         </Grid>
                                     </Grid>
                                     <DockPanel>
@@ -94,17 +115,37 @@
                                         </ComboBox>
                                         <Label Content="文字颜色" VerticalAlignment="Center" Padding="0" />
                                     </DockPanel>
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemsSource="{Binding RunningOverlayBorderColors}"
+                                                  SelectedValuePath="Key"
+                                                  SelectedValue="{Binding RunningOverlayBorderColorKey, Mode=TwoWay}"
+                                                  ItemContainerStyle="{StaticResource PickerItem}"
+                                                  AutomationProperties.Name="浮窗外边线颜色">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" MinHeight="22">
+                                                        <Border Width="14" Height="14" CornerRadius="7"
+                                                                Background="{Binding Swatch}" VerticalAlignment="Center"
+                                                                Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Label Content="外边线颜色" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
                                     <Grid Margin="0,0,0,5">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="108" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="大小" VerticalAlignment="Center" TextWrapping="Wrap"
                                                    Margin="0,0,6,0" />
                                         <Grid Grid.Column="1">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="36" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
                                             </Grid.ColumnDefinitions>
                                             <controls:IntegerBox Style="{StaticResource FishingNumber}"
                                                                  HorizontalAlignment="Right"
@@ -131,14 +172,14 @@
                                     <Grid Margin="0,0,0,5">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="108" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="水平偏移" VerticalAlignment="Center" TextWrapping="Wrap"
                                                    Margin="0,0,6,0" />
                                         <Grid Grid.Column="1">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="36" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
                                             </Grid.ColumnDefinitions>
                                             <controls:IntegerBox Style="{StaticResource FishingNumber}"
                                                                  HorizontalAlignment="Right"
@@ -150,14 +191,14 @@
                                     <Grid Margin="0,0,0,5">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="108" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="垂直偏移" VerticalAlignment="Center" TextWrapping="Wrap"
                                                    Margin="0,0,6,0" />
                                         <Grid Grid.Column="1">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="36" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
                                             </Grid.ColumnDefinitions>
                                             <controls:IntegerBox Style="{StaticResource FishingNumber}"
                                                                  HorizontalAlignment="Right"
@@ -185,112 +226,172 @@
                             </controls:FishingColumns.Right>
                         </controls:FishingColumns>
                     </TabItem>
-                    <TabItem Header="传送浮窗">
-                        <controls:FishingColumns Margin="8,6,8,10" MinHeight="144" LeftWidth="1.05*">
+                    <TabItem Header="家装传送">
+                        <controls:FishingColumns>
                             <controls:FishingColumns.Left>
                                 <StackPanel>
                                     <TextBlock Text="设置" Style="{StaticResource FishingHeading}" />
-                                    <controls:ToggleSwitch Content="显示家装传送浮窗"
-                                                           Style="{StaticResource FishingSwitch}"
-                                                           IsChecked="{Binding HouseFamilyOverlayEnabled, Mode=TwoWay}"
-                                                           AutomationProperties.AutomationId="HouseFamilyOverlayEnabled" />
-                                    <Grid Margin="0,3,0,10">
+                                    <Grid Margin="0,0,0,4">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="1.2*" />
+                                            <ColumnDefinition Width="1.2*" />
+                                            <ColumnDefinition Width="1*" />
+                                            <ColumnDefinition Width="36" />
                                         </Grid.ColumnDefinitions>
-                                        <ComboBox Style="{StaticResource FishingChoice}" Width="Auto"
-                                                  HorizontalAlignment="Stretch"
-                                                  ItemsSource="{Binding HouseFamilyEntries}"
-                                                  SelectedItem="{Binding SelectedHouseFamilyEntry, Mode=TwoWay}"
-                                                  IsEnabled="{Binding CanSelectHouseFamily}"
-                                                  AutomationProperties.Name="传送项目">
-                                            <ComboBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis" />
-                                                </DataTemplate>
-                                            </ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                        <Button Grid.Column="1" Style="{StaticResource IconButton}"
-                                                Content="&#xE710;" FontFamily="Segoe MDL2 Assets"
-                                                ToolTip="添加传送项目"
-                                                AutomationProperties.Name="添加传送项目"
-                                                Command="{Binding AddHouseFamilyEntry}"
-                                                AutomationProperties.AutomationId="AddHouseFamilyEntry" />
+                                        <TextBlock Text="传送目标" Style="{StaticResource Supporting}" />
+                                        <TextBlock Grid.Column="1" Text="备注" Style="{StaticResource Supporting}" />
+                                        <TextBlock Grid.Column="2" Text="启停热键" Style="{StaticResource Supporting}" />
                                     </Grid>
-                                    <DockPanel Margin="0,0,0,5">
-                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
-                                                  ItemsSource="{Binding HouseFamilyChoices}"
-                                                  SelectedItem="{Binding SelectedHouseFamily, Mode=TwoWay}"
-                                                  IsEnabled="{Binding CanSelectHouseFamily}"
-                                                  ItemContainerStyle="{StaticResource PickerItem}"
-                                                  AutomationProperties.Name="传送目标" />
-                                        <Label Content="传送目标" VerticalAlignment="Center" Padding="0" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,0,0,10">
-                                        <TextBox DockPanel.Dock="Right" Width="300" MaxLength="120"
-                                                 Text="{Binding HouseFamilyEntryNote, Mode=TwoWay}"
-                                                 IsEnabled="{Binding CanSelectHouseFamily}"
-                                                 AutomationProperties.Name="传送项目备注" />
-                                        <Label Content="备注" VerticalAlignment="Center" Padding="0" />
-                                    </DockPanel>
-                                    <Button HorizontalAlignment="Left" Margin="0,0,0,8"
-                                            Command="{Binding EditHouseFamilyHotkey}"
+                                    <ItemsControl ItemsSource="{Binding HouseFamilyEntryRows}"
+                                                  AutomationProperties.AutomationId="HouseFamilyEntryRows">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="{StaticResource FormRowMargin}">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="36" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="1.2*" />
+                                                        <ColumnDefinition Width="1.2*" />
+                                                        <ColumnDefinition Width="1*" />
+                                                        <ColumnDefinition Width="36" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox Style="{StaticResource FishingChoice}"
+                                                              ItemsSource="{Binding DataContext.HouseFamilyChoices, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                              SelectedItem="{Binding Family, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                              IsEnabled="{Binding CanEdit}"
+                                                              ItemContainerStyle="{StaticResource PickerItem}"
+                                                              Margin="0,0,5,0"
+                                                              AutomationProperties.Name="传送目标" />
+                                                    <TextBox Grid.Column="1" MaxLength="120"
+                                                             Text="{Binding Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                             IsEnabled="{Binding CanEdit}"
+                                                             Margin="0,0,5,0"
+                                                             AutomationProperties.Name="传送项目备注" />
+                                                    <Button Grid.Column="2"
+                                                            Content="{Binding HotkeyLabel}"
+                                                            ToolTip="点击设置此传送项的启停热键"
+                                                            Command="{Binding DataContext.EditHouseFamilyHotkey, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                            CommandParameter="{Binding Id}"
+                                                            IsEnabled="{Binding CanEdit}"
+                                                            AutomationProperties.Name="设置传送项启停热键" />
+                                                    <Button Grid.Column="3" Style="{StaticResource RegionIconButton}"
+                                                            Content="&#xE74D;" FontSize="14"
+                                                            ToolTip="删除此传送项"
+                                                            Command="{Binding DataContext.DeleteHouseFamilyEntry, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                            CommandParameter="{Binding Id}"
+                                                            IsEnabled="{Binding CanDelete}"
+                                                            AutomationProperties.Name="删除此传送项" />
+                                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="4"
+                                                               Text="{Binding HotkeyError}"
+                                                               Foreground="{DynamicResource Error}"
+                                                               TextWrapping="Wrap"
+                                                               AutomationProperties.AutomationId="HouseFamilyHotkeyError" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button HorizontalAlignment="Right" Margin="0,2,0,0"
+                                            Command="{Binding AddHouseFamilyEntry}"
                                             IsEnabled="{Binding CanSelectHouseFamily}"
-                                            AutomationProperties.AutomationId="EditHouseFamilyHotkey">
+                                            AutomationProperties.AutomationId="AddHouseFamilyEntry">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="设置启停热键" />
-                                            <TextBlock Text="{Binding HouseFamilyHotkeyLabel}"
-                                                       Foreground="{DynamicResource Muted}" Margin="8,0,0,0" />
+                                            <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" Margin="0,0,6,0" />
+                                            <TextBlock Text="添加传送项" />
                                         </StackPanel>
                                     </Button>
-                                    <TextBlock Text="{Binding HouseFamilyHotkeyError}"
-                                               Foreground="{DynamicResource Error}"
-                                               TextWrapping="Wrap"
-                                               AutomationProperties.AutomationId="HouseFamilyHotkeyError" />
-                                    <TextBlock Text="{Binding HouseFamilyAutomationStatus}"
-                                               Style="{StaticResource Supporting}"
-                                               TextWrapping="Wrap"
-                                               AutomationProperties.AutomationId="HouseFamilyAutomationStatus" />
                                 </StackPanel>
                             </controls:FishingColumns.Left>
                             <controls:FishingColumns.Right>
                                 <StackPanel>
-                                    <TextBlock Text="家装传送" Style="{StaticResource FishingHeading}" />
-                                    <Border HorizontalAlignment="Stretch" MaxWidth="360" Padding="10,7"
-                                            CornerRadius="6" Background="#E6F3F5EF"
-                                            BorderBrush="#B3FFFFFF" BorderThickness="1">
-                                        <ItemsControl ItemsSource="{Binding HouseFamilyEntries}"
-                                                      AutomationProperties.AutomationId="HouseFamilyTransferPreview">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Grid Margin="0,1">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="{Binding TransferLabelWithHotkey}"
-                                                                   VerticalAlignment="Center"
-                                                                   Foreground="#FF29372E" FontSize="12"
-                                                                   TextTrimming="CharacterEllipsis"
-                                                                   ToolTip="{Binding TransferLabelWithHotkey}" />
-                                                        <Button Grid.Column="1" Style="{StaticResource IconButton}"
-                                                                Content="&#xE724;" FontFamily="Segoe MDL2 Assets"
-                                                                Margin="6,0,0,0" ToolTip="传送到此项目"
-                                                                AutomationProperties.Name="传送到此项目"
-                                                                AutomationProperties.AutomationId="StartHouseFamilyEntry"
-                                                                Command="{Binding DataContext.StartHouseFamilyAutomationForEntry, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
-                                                                CommandParameter="{Binding Id}" />
-                                                    </Grid>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
+                                    <TextBlock Text="模块热键布局" Style="{StaticResource FishingHeading}" />
+                                    <Border HorizontalAlignment="Stretch"
+                                            MaxWidth="420" Padding="12,10" CornerRadius="12"
+                                            Background="{Binding RunningOverlayBackgroundColor}"
+                                            BorderBrush="{Binding RunningOverlayBorderColor}"
+                                            BorderThickness="{Binding RunningOverlayBorderThickness}"
+                                            Opacity="{Binding RunningOverlayOpacityRatio}"
+                                            IsHitTestVisible="False" Focusable="False"
+                                            RenderTransformOrigin="1,0"
+                                            AutomationProperties.AutomationId="HouseFamilyTransferPreview">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform ScaleX="{Binding RunningOverlayScaleRatio}"
+                                                            ScaleY="{Binding RunningOverlayScaleRatio}" />
+                                        </Border.RenderTransform>
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Direction="270"
+                                                              Color="#806B5237" Opacity="0.2" />
+                                        </Border.Effect>
+                                        <StackPanel>
+                                            <TextBlock Text="模块热键"
+                                                       FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
+                                                       Foreground="{Binding RunningOverlayTextColor}"
+                                                       FontSize="{Binding RunningOverlayFontSize}" />
+                                            <Grid Margin="0,3,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <ItemsControl ItemsSource="{Binding Modules}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,3,10,3">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding OverlayModuleName}"
+                                                                           VerticalAlignment="Center"
+                                                                           FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
+                                                                           Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                                           FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <Border Grid.Column="1" Padding="8,2" CornerRadius="8"
+                                                                        Background="#1A4A3F35">
+                                                                    <TextBlock Text="{Binding HotkeyLabel}"
+                                                                               FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
+                                                                               Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                                               FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}" />
+                                                                </Border>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="家装传送"
+                                                               FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
+                                                               Foreground="{Binding RunningOverlayTextColor}"
+                                                               FontSize="{Binding RunningOverlayFontSize}" />
+                                                    <ItemsControl ItemsSource="{Binding HouseFamilyEntries}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid Margin="0,3">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding TransferLabel}"
+                                                                               VerticalAlignment="Center"
+                                                                               FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
+                                                                               Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                                               FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                                               TextTrimming="CharacterEllipsis" />
+                                                                    <Border Grid.Column="1" Padding="8,2" CornerRadius="8"
+                                                                            Background="#1A4A3F35">
+                                                                        <TextBlock Text="{Binding Hotkey, TargetNullValue=未设置}"
+                                                                                   FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
+                                                                                   Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                                                   FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}" />
+                                                                    </Border>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
                                     </Border>
-                                    <Button HorizontalAlignment="Right" Margin="0,8,0,0"
-                                            Content="删除所选项目"
-                                            Command="{Binding DeleteHouseFamilyEntry}"
-                                            IsEnabled="{Binding CanDeleteHouseFamilyEntry}"
-                                            AutomationProperties.AutomationId="DeleteHouseFamilyEntry" />
                                 </StackPanel>
                             </controls:FishingColumns.Right>
                         </controls:FishingColumns>

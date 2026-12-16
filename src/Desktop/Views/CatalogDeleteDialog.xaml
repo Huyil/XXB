@@ -16,9 +16,9 @@
         <TextBlock x:Name="ConfirmMessage" TextWrapping="Wrap" Margin="0,5,0,14" />
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="CancelButton" Content="取消" Click="Cancel" IsCancel="True"
-                    Margin="0,0,8,0" MinHeight="32" Padding="12,3" />
+                    Margin="0,0,8,0" MinHeight="{StaticResource ControlHeight}" Padding="12,3" />
             <Button x:Name="ConfirmButton" Content="删除" Style="{StaticResource PrimaryButton}"
-                    Click="Confirm" MinHeight="32" Padding="12,3" />
+                    Click="Confirm" MinHeight="{StaticResource ControlHeight}" Padding="12,3" />
         </StackPanel>
     </Grid>
 </controls:WorkbenchWindow>

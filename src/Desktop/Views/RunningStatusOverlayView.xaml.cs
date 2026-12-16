@@ -1,7 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using XXB.Desktop.Session;
 
@@ -21,9 +23,12 @@ public partial class RunningStatusOverlayView : UserControl
     };
     private int _transitionVersion;
     private int _contentTransitionVersion;
+    private object? _capsuleStatusDataContext;
     private object? _pendingDataContext;
     private bool _detailsTransitioning;
     private bool _contentTransitioning;
+    private readonly bool _isInteractiveLayer;
+    private Brush _transferButtonForeground = Brushes.White;
 
     public static readonly DependencyProperty IsDetailsExpandedProperty =
         DependencyProperty.RegisterAttached(
@@ -39,17 +44,50 @@ public partial class RunningStatusOverlayView : UserControl
             typeof(RunningStatusOverlayView),
             new PropertyMetadata(RunningOverlayOptions.Default, OnAppearanceChanged));
 
-    public RunningStatusOverlayView()
+    public static readonly DependencyProperty HouseFamilyTransferCommandProperty =
+        DependencyProperty.Register(
+            nameof(HouseFamilyTransferCommand),
+            typeof(ICommand),
+            typeof(RunningStatusOverlayView));
+
+    public RunningStatusOverlayView(bool isInteractiveLayer = false)
     {
+        _isInteractiveLayer = isInteractiveLayer;
         InitializeComponent();
+        IsHitTestVisible = isInteractiveLayer;
+        DataContextChanged += OnOverlayDataContextChanged;
+        DetailsContent.LayoutUpdated += OnDetailsContentLayoutUpdated;
         DetailsPanel.Clip = _detailsPanelClip;
         DetailsPanel.SizeChanged += OnDetailsPanelSizeChanged;
         UpdateDetailsPanelClip(DetailsPanel.RenderSize);
         ApplyAppearance();
     }
 
+    public ICommand? HouseFamilyTransferCommand
+    {
+        get => (ICommand?)GetValue(HouseFamilyTransferCommandProperty);
+        set => SetValue(HouseFamilyTransferCommandProperty, value);
+    }
+
+    private void OnDetailsContentLayoutUpdated(object? sender, EventArgs e)
+    {
+        ApplyLayerAppearance();
+    }
+
     private void OnDetailsPanelSizeChanged(object sender, SizeChangedEventArgs e) =>
         UpdateDetailsPanelClip(e.NewSize);
+
+    internal void SetCapsuleStatus(object? status) =>
+        SetCapsuleDataContext(status);
+
+    private void OnOverlayDataContextChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+        SetCapsuleDataContext(_capsuleStatusDataContext);
+
+    private void SetCapsuleDataContext(object? status)
+    {
+        _capsuleStatusDataContext = status;
+        CapsuleBorder.DataContext = status ?? DataContext;
+    }
 
     private void UpdateDetailsPanelClip(Size size) =>
         _detailsPanelClip.Rect = new Rect(new Point(), size);
@@ -272,11 +310,9 @@ public partial class RunningStatusOverlayView : UserControl
             "green" => Color.FromRgb(220, 232, 220),
             _ => Color.FromRgb(74, 63, 53)
         });
+        _transferButtonForeground = foreground;
         foreach (var text in FindTextBlocks(OverlayStack))
-        {
             text.FontSize = fontSize;
-            text.Foreground = foreground;
-        }
 
         var background = options.BackgroundColorKey switch
         {
@@ -287,9 +323,16 @@ public partial class RunningStatusOverlayView : UserControl
             _ => Color.FromRgb(255, 250, 240)
         };
         var alpha = (byte)Math.Clamp(options.OpacityPercent * 255 / 100, 0, 255);
+        var outline = options.BorderColorKey switch
+        {
+            "referenceDark" => Color.FromRgb(0x42, 0x40, 0x3D),
+            "warm" => Color.FromRgb(0xD6, 0xCB, 0xB9),
+            "moss" => Color.FromRgb(0x82, 0x91, 0x84),
+            _ => Colors.White
+        };
         var backgroundBrush = new SolidColorBrush(Color.FromRgb(background.R, background.G, background.B));
         var borderBrush = new SolidColorBrush(Color.FromArgb(
-            (byte)Math.Min(255, alpha + 25), 255, 255, 255));
+            (byte)Math.Min(255, alpha + 25), outline.R, outline.G, outline.B));
         backgroundBrush.Freeze();
         borderBrush.Freeze();
 
@@ -297,18 +340,73 @@ public partial class RunningStatusOverlayView : UserControl
         DetailsCard.Background = backgroundBrush;
         CapsuleBorder.BorderBrush = borderBrush;
         DetailsCard.BorderBrush = borderBrush;
+        CapsuleBorder.BorderThickness = new Thickness(options.BorderWidth);
+        DetailsCard.BorderThickness = new Thickness(options.BorderWidth);
+        foreach (var text in FindTextBlocks(OverlayStack))
+            text.Foreground = foreground;
         if (GetIsDetailsExpanded(this))
             DetailsPanel.Visibility = Visibility.Visible;
+        ApplyLayerAppearance();
+    }
+
+    private void ApplyLayerAppearance()
+    {
+        if (_isInteractiveLayer)
+        {
+            foreach (var text in FindTextBlocks(OverlayStack))
+            {
+                if (!IsWithinButton(text) && text.Foreground != Brushes.Transparent)
+                    text.Foreground = Brushes.Transparent;
+            }
+
+            foreach (var ellipse in FindVisuals<Ellipse>(OverlayStack))
+                ellipse.Fill = Brushes.Transparent;
+
+            foreach (var border in FindVisuals<Border>(OverlayStack))
+            {
+                if (IsWithinButton(border))
+                    continue;
+
+                border.Background = Brushes.Transparent;
+                border.BorderBrush = Brushes.Transparent;
+                border.BorderThickness = new Thickness(0);
+                border.Effect = null;
+            }
+        }
+
+        foreach (var button in FindVisuals<Button>(OverlayStack))
+        {
+            button.Focusable = false;
+            button.IsTabStop = false;
+            button.IsHitTestVisible = _isInteractiveLayer;
+            button.Foreground = _transferButtonForeground;
+            button.Opacity = _isInteractiveLayer ? 1 : 0;
+        }
+    }
+
+    private static bool IsWithinButton(DependencyObject element)
+    {
+        for (var parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is Button)
+                return true;
+        }
+
+        return false;
     }
 
     private static IEnumerable<TextBlock> FindTextBlocks(DependencyObject root)
+        => FindVisuals<TextBlock>(root);
+
+    private static IEnumerable<T> FindVisuals<T>(DependencyObject root)
+        where T : DependencyObject
     {
-        if (root is TextBlock textBlock)
-            yield return textBlock;
+        if (root is T item)
+            yield return item;
 
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
         {
-            foreach (var child in FindTextBlocks(VisualTreeHelper.GetChild(root, index)))
+            foreach (var child in FindVisuals<T>(VisualTreeHelper.GetChild(root, index)))
                 yield return child;
         }
     }

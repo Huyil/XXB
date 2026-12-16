@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Threading;
 using XXB.Desktop.Session;
 using XXB.Desktop.Views;
@@ -7,17 +8,15 @@ namespace XXB.Desktop.ViewModels;
 internal sealed partial class WorkbenchViewModel
 {
     private const string RunningStatusOverlayLayerKey = "running-status";
-    private const string HouseFamilyTransferOverlayLayerKey = "house-family-transfer";
     private readonly DispatcherTimer runningStatusOverlayTimer = new()
     {
         Interval = TimeSpan.FromMilliseconds(250)
     };
     private readonly RunningStatusOverlayView runningStatusOverlayView = new();
-    private readonly HouseFamilyTransferOverlayView houseFamilyTransferOverlayView = new();
-    private readonly HouseFamilyTransferButtonsOverlayView houseFamilyTransferButtonsOverlayView = new();
+    private readonly RunningStatusOverlayView runningStatusOverlayInteractiveView = new(isInteractiveLayer: true);
     private RunningStatusOverlayIdleState? idleRunningStatusOverlay;
+    private HouseFamilyRunningOverlayState? houseFamilyRunningOverlay;
     private long? lastRunningStatusOverlaySequence;
-    private long? lastHouseFamilyTransferOverlaySequence;
     private object? currentRunningStatusOverlayState;
     private bool floatingOverlayDisposed;
     private UiCommand? resetRunningOverlayAppearance;
@@ -39,10 +38,51 @@ internal sealed partial class WorkbenchViewModel
         new("green", "浅绿", "#FFDCE8DC")
     ];
 
+    public IReadOnlyList<OverlayColorChoice> RunningOverlayBorderColors { get; } =
+    [
+        new("white", "柔白", "#FFFFFFFF"),
+        new("referenceDark", "参考深灰", "#FF42403D"),
+        new("warm", "暖灰", "#FFD6CBB9"),
+        new("moss", "灰绿", "#FF829184")
+    ];
+
     public IReadOnlyList<string> RunningOverlayAnchorChoices { get; } =
         ["左下", "底部居中", "右下", "左上", "顶部居中", "右上"];
 
     public RunningOverlayOptions RunningOverlayAppearance => session.RunningOverlayAppearance;
+    public double RunningOverlayOpacityRatio => RunningOverlayAppearance.OpacityPercent / 100d;
+    public double RunningOverlayScaleRatio => RunningOverlayAppearance.ScalePercent / 100d;
+    public Thickness RunningOverlayBorderThickness => new(RunningOverlayAppearance.BorderWidth);
+    public string RunningOverlayBackgroundColor => RunningOverlayAppearance.BackgroundColorKey switch
+    {
+        "charcoal" => "#FF282926",
+        "moss" => "#FF2F3C34",
+        "blue" => "#FF33414A",
+        "light" => "#FFF2F2EE",
+        _ => "#FFFFFAF0"
+    };
+    public string RunningOverlayTextColor => RunningOverlayAppearance.TextColorKey switch
+    {
+        "white" => "#FFFFF8EC",
+        "soft" => "#FFE7E5DE",
+        "green" => "#FFDCE8DC",
+        _ => "#FF4A3F35"
+    };
+    public string RunningOverlayBorderColor
+    {
+        get
+        {
+            var alpha = Math.Min(255, RunningOverlayAppearance.OpacityPercent * 255 / 100 + 25);
+            var rgb = RunningOverlayAppearance.BorderColorKey switch
+            {
+                "referenceDark" => "42403D",
+                "warm" => "D6CBB9",
+                "moss" => "829184",
+                _ => "FFFFFF"
+            };
+            return $"#{alpha:X2}{rgb}";
+        }
+    }
 
     public int RunningOverlayOpacity
     {
@@ -54,6 +94,18 @@ internal sealed partial class WorkbenchViewModel
     {
         get => RunningOverlayAppearance.FontSize;
         set => UpdateRunningOverlayAppearance(options => options with { FontSize = value });
+    }
+
+    public int RunningOverlayBorderWidth
+    {
+        get => RunningOverlayAppearance.BorderWidth;
+        set => UpdateRunningOverlayAppearance(options => options with { BorderWidth = value });
+    }
+
+    public string RunningOverlayBorderColorKey
+    {
+        get => RunningOverlayAppearance.BorderColorKey;
+        set => UpdateRunningOverlayAppearance(options => options with { BorderColorKey = value });
     }
 
     public string RunningOverlayBackgroundColorKey
@@ -110,14 +162,44 @@ internal sealed partial class WorkbenchViewModel
 
     public UiCommand ResetRunningOverlayAppearance =>
         resetRunningOverlayAppearance ??= new UiCommand(_ =>
-            session.SetRunningOverlayAppearance(RunningOverlayOptions.Default));
+            UpdateRunningOverlayAppearance(_ => RunningOverlayOptions.Default));
 
-    private void UpdateRunningOverlayAppearance(Func<RunningOverlayOptions, RunningOverlayOptions> update) =>
+    private void UpdateRunningOverlayAppearance(Func<RunningOverlayOptions, RunningOverlayOptions> update)
+    {
         session.SetRunningOverlayAppearance(update(RunningOverlayAppearance));
+        foreach (var propertyName in new[]
+                 {
+                     nameof(RunningOverlayAppearance),
+                     nameof(RunningOverlayOpacityRatio),
+                     nameof(RunningOverlayScaleRatio),
+                     nameof(RunningOverlayBorderThickness),
+                     nameof(RunningOverlayBackgroundColor),
+                     nameof(RunningOverlayTextColor),
+                     nameof(RunningOverlayBorderColor),
+                     nameof(RunningOverlayOpacity),
+                     nameof(RunningOverlayFontSize),
+                     nameof(RunningOverlayBorderWidth),
+                     nameof(RunningOverlayBorderColorKey),
+                     nameof(RunningOverlayBackgroundColorKey),
+                     nameof(RunningOverlayTextColorKey),
+                     nameof(RunningOverlayScale),
+                     nameof(RunningOverlayAnchorIndex),
+                     nameof(RunningOverlayOffsetX),
+                     nameof(RunningOverlayOffsetY),
+                     nameof(RunningOverlayShowWhenIdle),
+                     nameof(RunningOverlayAnimateTransitions)
+                 })
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(propertyName));
+
+        UpdateRunningStatusOverlay();
+    }
 
     private void InitializeRunningStatusOverlay()
     {
-        idleRunningStatusOverlay = new RunningStatusOverlayIdleState(Modules);
+        runningStatusOverlayView.HouseFamilyTransferCommand = StartHouseFamilyAutomationForEntry;
+        runningStatusOverlayInteractiveView.HouseFamilyTransferCommand = StartHouseFamilyAutomationForEntry;
+        idleRunningStatusOverlay = new RunningStatusOverlayIdleState(Modules, session.HouseFamilyEntries);
+        houseFamilyRunningOverlay = new HouseFamilyRunningOverlayState();
         runningStatusOverlayTimer.Tick += OnRunningStatusOverlayTick;
         UpdateRunningStatusOverlay();
     }
@@ -132,16 +214,27 @@ internal sealed partial class WorkbenchViewModel
             : Cooking.IsRunning ? Cooking
             : Recognition.IsRunning ? Recognition
             : null;
+        var familyAutomationRunning = session.HouseFamilyAutomationRunning;
+        houseFamilyRunningOverlay?.Refresh(familyAutomationRunning, HouseFamilyAutomationStatus);
+        idleRunningStatusOverlay?.Refresh(
+            session.RunningOverlayAppearance.ShowWhenIdle,
+            session.HouseFamilyEntries);
+        runningStatusOverlayView.SetCapsuleStatus(familyAutomationRunning ? houseFamilyRunningOverlay : null);
+        runningStatusOverlayInteractiveView.SetCapsuleStatus(familyAutomationRunning ? houseFamilyRunningOverlay : null);
         var showRunningOverlay = session.RunningStatusOverlayEnabled &&
-                                 (activeModule is not null || session.RunningOverlayAppearance.ShowWhenIdle);
+                                 (activeModule is not null ||
+                                  familyAutomationRunning ||
+                                  session.RunningOverlayAppearance.ShowWhenIdle);
         if (showRunningOverlay)
         {
             runningStatusOverlayView.Appearance = session.RunningOverlayAppearance;
-            var overlayState = (object?)activeModule ?? idleRunningStatusOverlay;
+            runningStatusOverlayInteractiveView.Appearance = session.RunningOverlayAppearance;
+            object overlayState = (object?)activeModule ?? idleRunningStatusOverlay!;
             if (!ReferenceEquals(currentRunningStatusOverlayState, overlayState))
             {
                 currentRunningStatusOverlayState = overlayState;
                 runningStatusOverlayView.TransitionToState(overlayState);
+                runningStatusOverlayInteractiveView.TransitionToState(overlayState);
             }
         }
         else
@@ -150,24 +243,11 @@ internal sealed partial class WorkbenchViewModel
             FloatingOverlay.RemoveLayer(RunningStatusOverlayLayerKey);
         }
 
-        var showTransferOverlay = session.HouseFamilyOverlayEnabled && session.HouseFamilyEntries.Count > 0;
-        if (showTransferOverlay)
-        {
-            houseFamilyTransferOverlayView.DataContext = this;
-            houseFamilyTransferButtonsOverlayView.DataContext = this;
-        }
-        else
-        {
-            lastHouseFamilyTransferOverlaySequence = null;
-            FloatingOverlay.RemoveLayer(HouseFamilyTransferOverlayLayerKey);
-        }
-
-        if (showRunningOverlay || showTransferOverlay)
+        if (showRunningOverlay)
         {
             if (!runningStatusOverlayTimer.IsEnabled)
                 runningStatusOverlayTimer.Start();
             RefreshRunningStatusOverlayFrame();
-            RefreshHouseFamilyTransferOverlayFrame();
         }
         else
         {
@@ -178,16 +258,35 @@ internal sealed partial class WorkbenchViewModel
     private void OnRunningStatusOverlayTick(object? sender, EventArgs e)
     {
         RefreshRunningStatusOverlayFrame();
-        RefreshHouseFamilyTransferOverlayFrame();
     }
 
     private void RefreshRunningStatusOverlayFrame()
     {
+        var hasActiveModule = Fishing.IsRunning || Wood.IsRunning || Cooking.IsRunning || Recognition.IsRunning;
+        var familyAutomationRunning = session.HouseFamilyAutomationRunning;
         if (!session.RunningStatusOverlayEnabled ||
             !session.RunningOverlayAppearance.ShowWhenIdle &&
-            !Fishing.IsRunning && !Wood.IsRunning && !Cooking.IsRunning && !Recognition.IsRunning)
+            !hasActiveModule && !familyAutomationRunning)
         {
             FloatingOverlay.RemoveLayer(RunningStatusOverlayLayerKey);
+            return;
+        }
+
+        if (!hasActiveModule && !familyAutomationRunning)
+        {
+            lastRunningStatusOverlaySequence = null;
+            if (session.FloatingOverlayTarget is { } target)
+            {
+                FloatingOverlay.SetLayer(
+                    RunningStatusOverlayLayerKey,
+                    target,
+                    runningStatusOverlayView,
+                    runningStatusOverlayInteractiveView);
+            }
+            else
+            {
+                FloatingOverlay.RemoveLayer(RunningStatusOverlayLayerKey);
+            }
             return;
         }
 
@@ -196,27 +295,11 @@ internal sealed partial class WorkbenchViewModel
             return;
 
         lastRunningStatusOverlaySequence = frame.Sequence;
-        FloatingOverlay.SetLayer(RunningStatusOverlayLayerKey, frame, runningStatusOverlayView);
-    }
-
-    private void RefreshHouseFamilyTransferOverlayFrame()
-    {
-        if (!session.HouseFamilyOverlayEnabled || session.HouseFamilyEntries.Count == 0)
-        {
-            FloatingOverlay.RemoveLayer(HouseFamilyTransferOverlayLayerKey);
-            return;
-        }
-
-        if (session.LatestCapturedFrame is not { } frame ||
-            lastHouseFamilyTransferOverlaySequence == frame.Sequence)
-            return;
-
-        lastHouseFamilyTransferOverlaySequence = frame.Sequence;
         FloatingOverlay.SetLayer(
-            HouseFamilyTransferOverlayLayerKey,
+            RunningStatusOverlayLayerKey,
             frame,
-            houseFamilyTransferOverlayView,
-            houseFamilyTransferButtonsOverlayView);
+            runningStatusOverlayView,
+            runningStatusOverlayInteractiveView);
     }
 
     internal void DisposeFloatingOverlay()
@@ -228,16 +311,23 @@ internal sealed partial class WorkbenchViewModel
         runningStatusOverlayTimer.Stop();
         runningStatusOverlayTimer.Tick -= OnRunningStatusOverlayTick;
         FloatingOverlay.RemoveLayer(RunningStatusOverlayLayerKey);
-        FloatingOverlay.RemoveLayer(HouseFamilyTransferOverlayLayerKey);
         FloatingOverlay.Dispose();
     }
 
-    private sealed class RunningStatusOverlayIdleState(IReadOnlyList<ModuleRow> modules)
+    private sealed class RunningStatusOverlayIdleState(
+        IReadOnlyList<ModuleRow> modules,
+        IReadOnlyList<HouseFamilyTransferEntry> houseFamilyEntries) :
+        System.ComponentModel.INotifyPropertyChanged
     {
+        private bool showDetails = true;
+        private IReadOnlyList<HouseFamilyTransferEntry> currentHouseFamilyEntries = houseFamilyEntries;
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public bool IsRunning => false;
-        public bool HasOverlayDetails => true;
+        public bool HasOverlayDetails => showDetails;
         public bool ShowIdleHotkeyList => true;
         public IReadOnlyList<ModuleRow> IdleOverlayModules => modules;
+        public IReadOnlyList<HouseFamilyTransferEntry> IdleOverlayHouseFamilyEntries => currentHouseFamilyEntries;
         public string OverlayTitle => "无运行模块";
         public string OverlayHotkeyLabel => string.Empty;
         public string FishingEnabledSteps => string.Empty;
@@ -253,6 +343,41 @@ internal sealed partial class WorkbenchViewModel
         public string CookingBatchSummary => string.Empty;
         public bool ShowOverlayPhase => false;
         public string OverlayPhase => string.Empty;
+
+        public void Refresh(
+            bool detailsVisible,
+            IReadOnlyList<HouseFamilyTransferEntry> entries)
+        {
+            if (showDetails == detailsVisible && ReferenceEquals(currentHouseFamilyEntries, entries))
+                return;
+
+            showDetails = detailsVisible;
+            currentHouseFamilyEntries = entries;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(null));
+        }
+    }
+
+    private sealed class HouseFamilyRunningOverlayState
+        : System.ComponentModel.INotifyPropertyChanged
+    {
+        private bool isRunning;
+        private string overlayPhase = string.Empty;
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public bool IsRunning => isRunning;
+        public string OverlayTitle => "家装传送";
+        public bool ShowOverlayPhase => isRunning && !string.IsNullOrWhiteSpace(overlayPhase);
+        public string OverlayPhase => overlayPhase;
+
+        public void Refresh(bool running, string phase)
+        {
+            if (isRunning == running && overlayPhase == phase)
+                return;
+
+            isRunning = running;
+            overlayPhase = phase;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(null));
+        }
     }
 
 }

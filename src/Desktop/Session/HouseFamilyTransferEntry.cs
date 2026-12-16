@@ -15,7 +15,7 @@ internal sealed record HouseFamilyTransferEntry(
 
     [JsonIgnore]
     public string TransferLabel =>
-        string.IsNullOrWhiteSpace(Note) ? Family : $"{Note}/{Family}";
+        string.IsNullOrWhiteSpace(Note) ? Family : Note;
 
     [JsonIgnore]
     public string TransferLabelWithHotkey =>

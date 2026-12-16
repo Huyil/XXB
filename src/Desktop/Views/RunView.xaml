@@ -41,7 +41,8 @@
                                Style="{StaticResource Supporting}" VerticalAlignment="Center" />
                     <TextBlock Text="模块" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
                 </DockPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" MinHeight="30" Margin="0,0,0,9">
+                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                            MinHeight="{StaticResource ControlHeight}" Margin="0,0,0,9">
                     <TextBlock Text="{Binding SelectedModule.Name}" Style="{StaticResource SectionTitle}"
                                VerticalAlignment="Center" />
                     <Button Content="?" Command="{Binding OpenFishingTutorial}"
@@ -171,11 +172,11 @@
                         <StackPanel Visibility="{Binding IsWood, Converter={StaticResource VisibleWhen}}"
                                     Margin="0,0,0,10">
                             <TextBlock Text="砍树设置" Style="{StaticResource Supporting}" Margin="0,0,0,4" />
-                            <Grid Margin="0,0,0,5">
+                            <Grid Margin="{StaticResource FormRowMargin}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
-                                    <ColumnDefinition Width="105" />
-                                    <ColumnDefinition Width="34" />
+                                    <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="树场行数" VerticalAlignment="Center" />
                                 <controls:IntegerBox Grid.Column="1" Minimum="1" Maximum="2147483647"
@@ -186,11 +187,11 @@
                                 <TextBlock Grid.Column="2" Text="行" VerticalAlignment="Center"
                                            Style="{StaticResource Supporting}" Margin="6,0,0,0" />
                             </Grid>
-                            <Grid>
+                            <Grid Margin="{StaticResource FormRowMargin}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
-                                    <ColumnDefinition Width="105" />
-                                    <ColumnDefinition Width="34" />
+                                    <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="每行树木数量" VerticalAlignment="Center" />
                                 <controls:IntegerBox Grid.Column="1" Minimum="1" Maximum="2147483647"
@@ -207,11 +208,11 @@
                             <TextBlock Text="{Binding CookingSummary}" Style="{StaticResource Supporting}"
                                        TextWrapping="Wrap" Margin="0,0,0,8"
                                        AutomationProperties.AutomationId="CookingSummary" />
-                            <Grid Margin="0,0,0,10">
+                            <Grid Margin="{StaticResource FormRowMargin}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
-                                    <ColumnDefinition Width="105" />
-                                    <ColumnDefinition Width="34" />
+                                    <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="烹饪次数" VerticalAlignment="Center"
                                            ToolTip="0 不可启动；-1 为无限循环；正数按识别到跳过提示的次数计" />
@@ -222,11 +223,11 @@
                                 <TextBlock Grid.Column="2" Text="次" VerticalAlignment="Center"
                                            Style="{StaticResource Supporting}" Margin="6,0,0,0" />
                             </Grid>
-                            <Grid Margin="0,0,0,10">
+                            <Grid Margin="{StaticResource FormRowMargin}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
-                                    <ColumnDefinition Width="105" />
-                                    <ColumnDefinition Width="34" />
+                                    <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Esc 等待最大时长" VerticalAlignment="Center"
                                            ToolTip="连续这么久没在右上角搜到 Esc 跳过图标，就自动停止批量烹饪" />

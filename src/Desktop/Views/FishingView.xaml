@@ -6,7 +6,7 @@
                     xmlns:session="clr-namespace:XXB.Desktop.Session">
     <Style x:Key="FishingNumber" TargetType="controls:IntegerBox" BasedOn="{StaticResource {x:Type controls:IntegerBox}}">
         <Setter Property="Width" Value="62" />
-        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="MinHeight" Value="{StaticResource ControlHeight}" />
         <Setter Property="Padding" Value="6,3" />
         <Setter Property="TextAlignment" Value="Right" />
     </Style>
@@ -20,7 +20,7 @@
     </Style>
     <Style x:Key="FishingChoice" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
         <Setter Property="Width" Value="152" />
-        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="MinHeight" Value="{StaticResource ControlHeight}" />
         <Setter Property="Margin" Value="6,0,0,5" />
     </Style>
     <Style x:Key="FishingModelChoice" TargetType="ComboBox" BasedOn="{StaticResource FishingChoice}">
@@ -283,7 +283,7 @@
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="36" />
+                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
             </Grid.ColumnDefinitions>
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FishingValueEditor}"
                             HorizontalContentAlignment="Stretch" Focusable="False" />
@@ -292,7 +292,7 @@
         </Grid>
     </DataTemplate>
     <DataTemplate x:Key="FishingRangeEditor">
-        <DockPanel Margin="0,0,0,5">
+        <DockPanel Margin="{StaticResource FormRowMargin}">
             <Grid DockPanel.Dock="Right" Width="156">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -311,10 +311,10 @@
         </DockPanel>
     </DataTemplate>
     <DataTemplate x:Key="FishingParameter">
-        <Grid Margin="0,0,0,5">
+        <Grid Margin="{StaticResource FormRowMargin}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="108" />
+                <ColumnDefinition Width="{StaticResource FormValueColumn}" />
             </Grid.ColumnDefinitions>
             <DockPanel VerticalAlignment="Center">
                 <Border x:Name="Keycap" DockPanel.Dock="Left" MinWidth="24" Height="23" Margin="0,0,7,0" CornerRadius="4"

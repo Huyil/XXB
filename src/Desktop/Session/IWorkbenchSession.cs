@@ -54,6 +54,7 @@ internal interface IWorkbenchSession
     string AccentThemeKey => AccentThemeManager.DefaultKey;
     void SetAccentThemeKey(string key) { }
     bool PreviewVisible { get; }
+    WindowIdentity? FloatingOverlayTarget => null;
     bool CalibrationRunning => false;
     bool SupportsCalibration => false;
     YoloModelCatalog ModelCatalog => YoloModelCatalog.Application;
@@ -100,7 +101,10 @@ internal interface IWorkbenchSession
     void SelectHouseFamilyEntry(Guid? id) { }
     void AddHouseFamilyEntry() { }
     void DeleteSelectedHouseFamilyEntry() { }
+    void DeleteHouseFamilyEntry(Guid entryId) { }
+    void SetHouseFamilyEntryFamily(Guid entryId, string family) { }
     void SetSelectedHouseFamilyNote(string note) { }
+    void SetHouseFamilyEntryNote(Guid entryId, string note) { }
     void SetHouseFamilyOverlayEnabled(bool enabled) { }
     void SetHouseFamilyHotkey(ModuleHotkey? hotkey) { }
     void SetHouseFamilyEntryHotkey(Guid entryId, ModuleHotkey? hotkey) { }

@@ -21,12 +21,6 @@
                                 Command="{Binding ShowChildSessionWindow}"
                                 Visibility="{Binding CanShowChildSessionWindow, Converter={StaticResource VisibleWhen}}"
                                 AutomationProperties.AutomationId="ShowChildSessionWindow" />
-                        <Button Content="分身 XXB 显示" Margin="8,0,0,0" Style="{StaticResource QuietButton}"
-                                Command="{Binding ActivateChildSessionXxb}"
-                                IsEnabled="{Binding CanActivateChildSessionXxb}"
-                                Visibility="{Binding CanShowChildSessionWindow, Converter={StaticResource VisibleWhen}}"
-                                ToolTip="显示分身窗口，并把分身中的 XXB 切到前台"
-                                AutomationProperties.AutomationId="ActivateChildSessionXxb" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="桌面分身" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
@@ -50,7 +44,7 @@
                             <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,14">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100" />
+                                        <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="游戏路径" Style="{StaticResource SectionTitle}"
@@ -81,7 +75,7 @@
                             <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,14">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100" />
+                                        <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="分辨率" Style="{StaticResource SectionTitle}"
@@ -98,7 +92,7 @@
                             <Border Padding="0,14">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100" />
+                                        <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="会话状态" Style="{StaticResource SectionTitle}"

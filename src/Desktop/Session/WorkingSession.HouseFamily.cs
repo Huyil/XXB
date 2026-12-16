@@ -6,11 +6,18 @@ internal sealed partial class WorkingSession
 {
     public void SetSelectedHouseFamily(string family)
     {
+        if (SelectedHouseFamilyEntry is { } selectedEntry)
+            SetHouseFamilyEntryFamily(selectedEntry.Id, family);
+    }
+
+    public void SetHouseFamilyEntryFamily(Guid entryId, string family)
+    {
         if (!CanSelectHouseFamily || !HouseFamilyAutomationCatalog.IsKnownFamily(family) ||
-            SelectedHouseFamilyEntry is not { } selectedEntry || selectedEntry.Family == family)
+            HouseFamilyEntries.FirstOrDefault(entry => entry.Id == entryId) is not { } entry ||
+            entry.Family == family)
             return;
 
-        ReplaceSelectedHouseFamilyEntry(selectedEntry with { Family = family });
+        ReplaceHouseFamilyEntry(entry with { Family = family });
     }
 
     public void SelectHouseFamilyEntry(Guid? id)
@@ -48,27 +55,41 @@ internal sealed partial class WorkingSession
 
     public void DeleteSelectedHouseFamilyEntry()
     {
-        if (!CanDeleteHouseFamilyEntry || SelectedHouseFamilyEntry is not { } selectedEntry)
+        if (SelectedHouseFamilyEntry is { } selectedEntry)
+            DeleteHouseFamilyEntry(selectedEntry.Id);
+    }
+
+    public void DeleteHouseFamilyEntry(Guid entryId)
+    {
+        if (!CanDeleteHouseFamilyEntry || !HouseFamilyEntries.Any(entry => entry.Id == entryId))
             return;
 
-        var entries = HouseFamilyEntries.Where(entry => entry.Id != selectedEntry.Id).ToList();
-        var nextEntry = entries[0];
+        var entries = HouseFamilyEntries.Where(entry => entry.Id != entryId).ToList();
+        var selectedEntry = entries.FirstOrDefault(entry =>
+            entry.Id == settings.SelectedHouseFamilyEntryId) ?? entries[0];
         settings = settings with
         {
             HouseFamilyEntries = entries,
-            SelectedHouseFamilyEntryId = nextEntry.Id,
-            SelectedHouseFamily = nextEntry.Family
+            SelectedHouseFamilyEntryId = selectedEntry.Id,
+            SelectedHouseFamily = selectedEntry.Family
         };
         SaveSettings();
     }
 
     public void SetSelectedHouseFamilyNote(string note)
     {
-        if (!CanSelectHouseFamily || SelectedHouseFamilyEntry is not { } selectedEntry ||
-            selectedEntry.Note == note)
+        if (SelectedHouseFamilyEntry is { } selectedEntry)
+            SetHouseFamilyEntryNote(selectedEntry.Id, note);
+    }
+
+    public void SetHouseFamilyEntryNote(Guid entryId, string note)
+    {
+        if (!CanSelectHouseFamily ||
+            HouseFamilyEntries.FirstOrDefault(entry => entry.Id == entryId) is not { } entry ||
+            entry.Note == note)
             return;
 
-        ReplaceSelectedHouseFamilyEntry(selectedEntry with { Note = note });
+        ReplaceHouseFamilyEntry(entry with { Note = note });
     }
 
     public void SetHouseFamilyOverlayEnabled(bool enabled)
@@ -94,10 +115,10 @@ internal sealed partial class WorkingSession
             entry.Hotkey == hotkey)
             return;
 
-        ReplaceSelectedHouseFamilyEntry(entry with { Hotkey = hotkey });
+        ReplaceHouseFamilyEntry(entry with { Hotkey = hotkey });
     }
 
-    private void ReplaceSelectedHouseFamilyEntry(HouseFamilyTransferEntry updatedEntry)
+    private void ReplaceHouseFamilyEntry(HouseFamilyTransferEntry updatedEntry)
     {
         var entries = HouseFamilyEntries
             .Select(entry => entry.Id == updatedEntry.Id ? updatedEntry : entry)
@@ -105,7 +126,9 @@ internal sealed partial class WorkingSession
         settings = settings with
         {
             HouseFamilyEntries = entries,
-            SelectedHouseFamily = updatedEntry.Family
+            SelectedHouseFamily = settings.SelectedHouseFamilyEntryId == updatedEntry.Id
+                ? updatedEntry.Family
+                : settings.SelectedHouseFamily
         };
         SaveSettings();
     }

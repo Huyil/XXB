@@ -22,6 +22,9 @@ internal sealed record RunningOverlayOptions(
     bool ShowWhenIdle = true,
     bool AnimateTransitions = true)
 {
+    public int BorderWidth { get; init; } = 1;
+    public string BorderColorKey { get; init; } = "white";
+
     public static RunningOverlayOptions Default { get; } = new();
 
     public RunningOverlayOptions Normalize()
@@ -37,6 +40,10 @@ internal sealed record RunningOverlayOptions(
                 ? TextColorKey
                 : Default.TextColorKey,
             ScalePercent = Math.Clamp(ScalePercent, 70, 150),
+            BorderWidth = Math.Clamp(BorderWidth, 0, 5),
+            BorderColorKey = BorderColorKey is "white" or "referenceDark" or "warm" or "moss"
+                ? BorderColorKey
+                : Default.BorderColorKey,
             Anchor = Enum.IsDefined(Anchor) ? Anchor : Default.Anchor,
         OffsetX = Math.Clamp(OffsetX, -500, 500),
         OffsetY = Math.Clamp(OffsetY, -500, 500)

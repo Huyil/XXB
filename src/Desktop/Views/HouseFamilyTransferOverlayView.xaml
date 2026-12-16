@@ -2,36 +2,53 @@
              x:ClassModifier="internal"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
              Focusable="False" IsHitTestVisible="False" SnapsToDevicePixels="True">
     <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="18"
-                MaxWidth="360" Padding="12,9" CornerRadius="6"
-                Background="#E6F3F5EF" BorderBrush="#B3FFFFFF" BorderThickness="1">
+        <Border x:Name="TransferCard" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="18"
+                MaxWidth="340" Padding="12,10" CornerRadius="12"
+                Background="{Binding RunningOverlayBackgroundColor}"
+                BorderBrush="{Binding RunningOverlayBorderColor}"
+                BorderThickness="{Binding RunningOverlayBorderThickness}"
+                Opacity="{Binding RunningOverlayOpacityRatio}" RenderTransformOrigin="1,0">
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform ScaleX="{Binding RunningOverlayScaleRatio}"
+                                    ScaleY="{Binding RunningOverlayScaleRatio}" />
+                    <TranslateTransform x:Name="TransferTranslation" />
+                </TransformGroup>
+            </Border.RenderTransform>
             <Border.Effect>
-                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Direction="270"
-                                  Color="#80545E52" Opacity="0.22" />
+                <DropShadowEffect BlurRadius="14" ShadowDepth="2" Direction="270"
+                                  Color="#806B5237" Opacity="0.2" />
             </Border.Effect>
-            <StackPanel>
-                <TextBlock Text="家装传送" Foreground="#FF657064" FontSize="10" />
-                <ItemsControl ItemsSource="{Binding HouseFamilyEntries}" Margin="0,3,0,0">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Height="32">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="32" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding TransferLabelWithHotkey}"
-                                           VerticalAlignment="Center"
-                                           Foreground="#FF29372E" FontSize="12"
-                                           TextTrimming="CharacterEllipsis"
-                                           MaxWidth="316" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+            <ScrollViewer x:Name="TransferContent"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False">
+                <StackPanel>
+                    <TextBlock Text="家装传送" Foreground="{Binding RunningOverlayTextColor}"
+                               FontSize="{Binding RunningOverlayFontSize}" />
+                    <ItemsControl ItemsSource="{Binding HouseFamilyEntries}" Margin="0,3,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Height="32">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="32" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding TransferLabelWithHotkey}"
+                                               VerticalAlignment="Center"
+                                               Foreground="{Binding DataContext.RunningOverlayTextColor, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                               FontSize="{Binding DataContext.RunningOverlayFontSize, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxWidth="316" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
         </Border>
     </Grid>
 </UserControl>

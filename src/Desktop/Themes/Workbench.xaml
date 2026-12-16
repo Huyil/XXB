@@ -31,6 +31,10 @@
     <SolidColorBrush x:Key="PressedError" Color="#681927" />
     <CornerRadius x:Key="ControlRadius">8</CornerRadius>
     <System:Double x:Key="ControlHeight" xmlns:System="clr-namespace:System;assembly=mscorlib">36</System:Double>
+    <GridLength x:Key="FormLabelColumn">112</GridLength>
+    <GridLength x:Key="FormValueColumn">108</GridLength>
+    <GridLength x:Key="FormUnitColumn">36</GridLength>
+    <Thickness x:Key="FormRowMargin">0,0,0,5</Thickness>
     <BooleanToVisibilityConverter x:Key="VisibleWhen" />
     <system:String x:Key="RegionCaptureGlyph">&#xE7A8;</system:String>
 

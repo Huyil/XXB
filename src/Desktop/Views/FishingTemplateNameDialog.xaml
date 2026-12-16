@@ -13,7 +13,7 @@
         </StackPanel>
         <StackPanel>
             <TextBlock Text="模板名称" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-            <TextBox x:Name="NameInput" MaxLength="60" MinHeight="34"
+            <TextBox x:Name="NameInput" MaxLength="60"
                      AutomationProperties.Name="模板名称" />
             <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Error}" TextWrapping="Wrap" Margin="0,4,0,0" />
         </StackPanel>

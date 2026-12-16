@@ -69,6 +69,37 @@ public sealed class FloatingOverlayService : IDisposable
             return;
         }
 
+        SetLayerCore(key, frame.Window, frame.ProcessId, visualContent, interactiveContent);
+    }
+
+    /// <summary>Positions an idle layer from window metadata without requiring a captured frame.</summary>
+    public void SetLayer(string key, WindowIdentity target,
+        FrameworkElement? visualContent, FrameworkElement? interactiveContent = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (ReferenceEquals(visualContent, interactiveContent) && visualContent is not null)
+            throw new ArgumentException("显示内容与交互内容必须使用不同的 WPF 元素。");
+
+        if (!dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(new Action(() =>
+                SetLayer(key, target, visualContent, interactiveContent)), DispatcherPriority.Render);
+            return;
+        }
+
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!WindowGeometry.TryResolveWindow(target, out var window, out var processId))
+        {
+            RemoveLayerCore(key);
+            return;
+        }
+
+        SetLayerCore(key, window, processId, visualContent, interactiveContent);
+    }
+
+    private void SetLayerCore(string key, nint window, uint processId,
+        FrameworkElement? visualContent, FrameworkElement? interactiveContent)
+    {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (visualContent is null && interactiveContent is null)
         {
@@ -84,14 +115,15 @@ public sealed class FloatingOverlayService : IDisposable
         {
             contentChanged = !ReferenceEquals(layer.VisualContent, visualContent) ||
                              !ReferenceEquals(layer.InteractiveContent, interactiveContent);
-            layer.Frame = frame;
+            layer.Window = window;
+            layer.ProcessId = processId;
             layer.VisualContent = visualContent;
             layer.InteractiveContent = interactiveContent;
             layer.UpdatedAt = Stopwatch.GetTimestamp();
         }
         else
         {
-            layers.Add(key, new OverlayLayer(frame, visualContent, interactiveContent,
+            layers.Add(key, new OverlayLayer(window, processId, visualContent, interactiveContent,
                 Stopwatch.GetTimestamp(), nextLayerOrder++));
         }
 
@@ -210,22 +242,22 @@ public sealed class FloatingOverlayService : IDisposable
         }
 
         var target = layers.Values.MaxBy(item => item.UpdatedAt);
-        if (target is null || IsIconic(target.Frame.Window) ||
-            !WindowGeometry.TryGetClientAreaOnScreen(target.Frame, out var bounds))
+        if (target is null || IsIconic(target.Window) ||
+            !WindowGeometry.TryGetClientAreaOnScreen(target.Window, target.ProcessId, out var bounds))
         {
             HideWindows();
             return;
         }
 
-        if (foregroundProcessId != target.Frame.ProcessId)
+        if (foregroundProcessId != target.ProcessId)
         {
             HideWindows();
             return;
         }
 
         var activeLayers = layers.Values
-            .Where(item => item.Frame.Window == target.Frame.Window &&
-                           item.Frame.ProcessId == target.Frame.ProcessId)
+            .Where(item => item.Window == target.Window &&
+                           item.ProcessId == target.ProcessId)
             .OrderBy(item => item.Order)
             .ToArray();
         RefreshContent(activeLayers);
@@ -342,14 +374,7 @@ public sealed class FloatingOverlayService : IDisposable
 
     private static void ShowWindowAt(OverlayLayerWindow? window, FrameBounds bounds)
     {
-        if (window is null)
-            return;
-        if (!window.IsVisible)
-            window.Show();
-
-        var handle = new WindowInteropHelper(window).Handle;
-        if (!TrySetWindowBounds(handle, bounds))
-            window.Hide();
+        window?.ShowAt(bounds);
     }
 
     private static void HideWindow(OverlayLayerWindow? window)
@@ -385,6 +410,7 @@ public sealed class FloatingOverlayService : IDisposable
     private sealed class OverlayLayerWindow : Window
     {
         private readonly bool isInteractive;
+        private FrameBounds? lastBounds;
 
         public OverlayLayerWindow(bool isInteractive)
         {
@@ -411,6 +437,25 @@ public sealed class FloatingOverlayService : IDisposable
                 previousRoot.Children.Clear();
 
             Content = content;
+        }
+
+        public void ShowAt(FrameBounds bounds)
+        {
+            var newlyVisible = !IsVisible;
+            if (newlyVisible)
+                Show();
+
+            if (!newlyVisible && lastBounds == bounds)
+                return;
+
+            var handle = new WindowInteropHelper(this).Handle;
+            if (!TrySetWindowBounds(handle, bounds))
+            {
+                Hide();
+                return;
+            }
+
+            lastBounds = bounds;
         }
 
         private void OnSourceInitialized(object? sender, EventArgs e)
@@ -443,13 +488,15 @@ public sealed class FloatingOverlayService : IDisposable
     }
 
     private sealed class OverlayLayer(
-        CapturedFrame frame,
+        nint window,
+        uint processId,
         FrameworkElement? visualContent,
         FrameworkElement? interactiveContent,
         long updatedAt,
         long order)
     {
-        public CapturedFrame Frame { get; set; } = frame;
+        public nint Window { get; set; } = window;
+        public uint ProcessId { get; set; } = processId;
         public FrameworkElement? VisualContent { get; set; } = visualContent;
         public FrameworkElement? InteractiveContent { get; set; } = interactiveContent;
         public long UpdatedAt { get; set; } = updatedAt;

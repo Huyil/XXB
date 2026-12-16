@@ -39,12 +39,12 @@ public partial class MainWindow
         finally { hotkeyDialog = null; }
     }
 
-    internal void EditHouseFamilyHotkey()
+    internal void EditHouseFamilyHotkey(Guid entryId)
     {
         if (DataContext is not WorkbenchViewModel viewModel)
             return;
 
-        if (viewModel.SelectedHouseFamilyEntry is not { } entry)
+        if (viewModel.HouseFamilyEntries.FirstOrDefault(candidate => candidate.Id == entryId) is not { } entry)
             return;
 
         var dialog = new ModuleHotkeyDialog(
@@ -111,8 +111,8 @@ public partial class MainWindow
         return null;
     }
 
-    private void OnHouseFamilyHotkeyEditRequested(object? sender, EventArgs e) =>
-        EditHouseFamilyHotkey();
+    private void OnHouseFamilyHotkeyEditRequested(object? sender, HouseFamilyHotkeyEditEventArgs e) =>
+        EditHouseFamilyHotkey(e.EntryId);
 
     internal string? ChangeModuleHotkey(ModuleRow module, ModuleHotkey? hotkey)
     {

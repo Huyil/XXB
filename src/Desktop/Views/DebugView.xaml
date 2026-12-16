@@ -20,7 +20,7 @@
                                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,14">
                                     <Grid AutomationProperties.AutomationId="SafeModeSettings">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="运行模式" Style="{StaticResource SectionTitle}"
@@ -35,7 +35,7 @@
                                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,14">
                                     <Grid AutomationProperties.AutomationId="LogCleanupSettings">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="清理策略" Style="{StaticResource SectionTitle}"
@@ -51,12 +51,12 @@
                                                                    AutomationProperties.AutomationId="LogCleanupEnabled" />
                                             <Grid Grid.Row="1" Margin="0,8,0,0" IsEnabled="{Binding LogCleanupEnabled}">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="92" />
+                                                    <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="保留天数" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                                    <controls:IntegerBox Minimum="0" Maximum="3650" Width="84"
+                                                    <controls:IntegerBox Minimum="0" Maximum="3650" Width="108"
                                                                          Value="{Binding LogRetentionDays, Mode=TwoWay}"
                                                                          AutomationProperties.Name="日志保留天数" />
                                                     <TextBlock Text="天" VerticalAlignment="Center" Margin="6,0,0,0" />
@@ -70,7 +70,7 @@
                                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,14">
                                     <Grid AutomationProperties.AutomationId="LogManualSettings">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="手动操作" Style="{StaticResource SectionTitle}"

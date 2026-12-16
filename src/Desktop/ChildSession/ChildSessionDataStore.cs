@@ -31,6 +31,8 @@ internal sealed class ChildSessionDataStore
 
     public string? SelectedExecutablePath => ReadPreferences().ExecutablePath;
 
+    public bool ChildControlCommunicationEnabled => ReadPreferences().ChildControlCommunicationEnabled;
+
     public ChildSessionResolution SelectedResolution
     {
         get
@@ -53,6 +55,13 @@ internal sealed class ChildSessionDataStore
         var preferences = ReadPreferences();
         preferences.DesktopWidth = resolution.Width;
         preferences.DesktopHeight = resolution.Height;
+        parentStore.Write(PreferencesFile, preferences);
+    }
+
+    public void SaveChildControlCommunicationEnabled(bool enabled)
+    {
+        var preferences = ReadPreferences();
+        preferences.ChildControlCommunicationEnabled = enabled;
         parentStore.Write(PreferencesFile, preferences);
     }
 
@@ -125,6 +134,8 @@ internal sealed class ChildSessionDataStore
         }
 
         public string? ExecutablePath { get; set; }
+
+        public bool ChildControlCommunicationEnabled { get; set; } = true;
 
         public int DesktopWidth { get; set; } = ChildSessionResolution.Default.Width;
 

@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows.Threading;
 using XXB.Desktop.Session;
 
@@ -5,14 +7,15 @@ namespace XXB.Desktop.ViewModels;
 
 internal sealed partial class WorkbenchViewModel
 {
+    private readonly ObservableCollection<HouseFamilyTransferEntryRowViewModel> houseFamilyEntryRows = [];
     private UiCommand? addHouseFamilyEntry;
     private UiCommand? deleteHouseFamilyEntry;
     private UiCommand? editHouseFamilyHotkey;
     private UiCommand? startHouseFamilyEntry;
-    private readonly Dictionary<Guid, string> houseFamilyHotkeyErrors = [];
 
     public IReadOnlyList<string> HouseFamilyChoices => HouseFamilyAutomationCatalog.FamilyNames;
     public IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries => session.HouseFamilyEntries;
+    public ObservableCollection<HouseFamilyTransferEntryRowViewModel> HouseFamilyEntryRows => houseFamilyEntryRows;
     public HouseFamilyTransferEntry? SelectedHouseFamilyEntry
     {
         get => session.SelectedHouseFamilyEntry;
@@ -38,26 +41,31 @@ internal sealed partial class WorkbenchViewModel
     }
     public ModuleHotkey? HouseFamilyHotkey => session.HouseFamilyHotkey;
     public string HouseFamilyHotkeyLabel => session.HouseFamilyHotkey?.ToString() ?? "未设置";
-    public string? HouseFamilyHotkeyError =>
-        session.SelectedHouseFamilyEntry is { } entry &&
-        houseFamilyHotkeyErrors.TryGetValue(entry.Id, out var error)
-            ? error
-            : null;
     public bool HouseFamilyAutomationRunning => session.HouseFamilyAutomationRunning;
     public string HouseFamilyAutomationStatus => session.HouseFamilyAutomationStatus;
 
-    public event EventHandler? HouseFamilyHotkeyEditRequested;
+    public event EventHandler<HouseFamilyHotkeyEditEventArgs>? HouseFamilyHotkeyEditRequested;
 
     public UiCommand AddHouseFamilyEntry =>
         addHouseFamilyEntry ??= new UiCommand(_ => session.AddHouseFamilyEntry(), () => session.CanSelectHouseFamily);
 
     public UiCommand DeleteHouseFamilyEntry =>
         deleteHouseFamilyEntry ??= new UiCommand(
-            _ => session.DeleteSelectedHouseFamilyEntry(),
+            parameter =>
+            {
+                if (parameter is Guid entryId)
+                    session.DeleteHouseFamilyEntry(entryId);
+            },
             () => session.CanDeleteHouseFamilyEntry);
 
     public UiCommand EditHouseFamilyHotkey =>
-        editHouseFamilyHotkey ??= new UiCommand(_ => HouseFamilyHotkeyEditRequested?.Invoke(this, EventArgs.Empty));
+        editHouseFamilyHotkey ??= new UiCommand(
+            parameter =>
+            {
+                if (parameter is Guid entryId)
+                    HouseFamilyHotkeyEditRequested?.Invoke(this, new HouseFamilyHotkeyEditEventArgs(entryId));
+            },
+            () => session.CanSelectHouseFamily);
 
     public UiCommand StartHouseFamilyAutomationForEntry =>
         startHouseFamilyEntry ??= new UiCommand(QueueHouseFamilyEntryStart,
@@ -65,20 +73,48 @@ internal sealed partial class WorkbenchViewModel
 
     internal void SetHouseFamilyHotkeyError(Guid entryId, string? error)
     {
-        if (error is null)
+        houseFamilyEntryRows.FirstOrDefault(entry => entry.Id == entryId)?.SetHotkeyError(error);
+    }
+
+    internal void InitializeHouseFamilyEntryRows() => RefreshHouseFamilyEntryRows();
+
+    internal void RefreshHouseFamilyEntryRows()
+    {
+        var entries = session.HouseFamilyEntries;
+        for (var index = houseFamilyEntryRows.Count - 1; index >= 0; index--)
         {
-            if (!houseFamilyHotkeyErrors.Remove(entryId))
-                return;
-        }
-        else
-        {
-            if (houseFamilyHotkeyErrors.TryGetValue(entryId, out var current) && current == error)
-                return;
-            houseFamilyHotkeyErrors[entryId] = error;
+            if (!entries.Any(entry => entry.Id == houseFamilyEntryRows[index].Id))
+                houseFamilyEntryRows.RemoveAt(index);
         }
 
-        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(HouseFamilyHotkeyError)));
+        for (var index = 0; index < entries.Count; index++)
+        {
+            var entry = entries[index];
+            var row = houseFamilyEntryRows.FirstOrDefault(candidate => candidate.Id == entry.Id);
+            if (row is null)
+            {
+                row = new HouseFamilyTransferEntryRowViewModel(
+                    entry,
+                    SetHouseFamilyEntryFamily,
+                    SetHouseFamilyEntryNote);
+                houseFamilyEntryRows.Insert(index, row);
+            }
+            else
+            {
+                var currentIndex = houseFamilyEntryRows.IndexOf(row);
+                if (currentIndex != index)
+                    houseFamilyEntryRows.Move(currentIndex, index);
+            }
+
+            row.Refresh(entry, session.CanSelectHouseFamily, session.CanDeleteHouseFamilyEntry);
+        }
     }
+
+    internal void SetHouseFamilyEntryFamily(Guid entryId, string family) =>
+        session.SetHouseFamilyEntryFamily(entryId, family);
+
+    internal void SetHouseFamilyEntryNote(Guid entryId, string note) =>
+        session.SetHouseFamilyEntryNote(entryId, note);
 
     internal void SaveHouseFamilyHotkey(Guid entryId, ModuleHotkey hotkey)
     {
@@ -115,5 +151,83 @@ internal sealed partial class WorkbenchViewModel
         addHouseFamilyEntry?.Requery();
         deleteHouseFamilyEntry?.Requery();
         startHouseFamilyEntry?.Requery();
+    }
+}
+
+internal sealed class HouseFamilyHotkeyEditEventArgs(Guid entryId) : EventArgs
+{
+    public Guid EntryId { get; } = entryId;
+}
+
+internal sealed class HouseFamilyTransferEntryRowViewModel(
+    HouseFamilyTransferEntry entry,
+    Action<Guid, string> setFamily,
+    Action<Guid, string> setNote) : INotifyPropertyChanged
+{
+    private string family = entry.Family;
+    private string note = entry.Note;
+    private ModuleHotkey? hotkey = entry.Hotkey;
+    private bool canEdit;
+    private bool canDelete;
+    private string? hotkeyError;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public Guid Id { get; } = entry.Id;
+
+    public string Family
+    {
+        get => family;
+        set
+        {
+            if (!canEdit || family == value)
+                return;
+            family = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Family)));
+            setFamily(Id, value);
+        }
+    }
+
+    public string Note
+    {
+        get => note;
+        set
+        {
+            if (!canEdit || note == value)
+                return;
+            note = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Note)));
+            setNote(Id, value);
+        }
+    }
+
+    public ModuleHotkey? Hotkey => hotkey;
+    public string HotkeyLabel => hotkey?.ToString() ?? "设置";
+    public bool CanEdit => canEdit;
+    public bool CanDelete => canDelete;
+    public string? HotkeyError => hotkeyError;
+
+    internal void Refresh(HouseFamilyTransferEntry entry, bool allowEdit, bool allowDelete)
+    {
+        SetValue(ref family, entry.Family, nameof(Family));
+        SetValue(ref note, entry.Note, nameof(Note));
+        if (hotkey != entry.Hotkey)
+        {
+            hotkey = entry.Hotkey;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Hotkey)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HotkeyLabel)));
+        }
+        SetValue(ref canEdit, allowEdit, nameof(CanEdit));
+        SetValue(ref canDelete, allowDelete, nameof(CanDelete));
+    }
+
+    internal void SetHotkeyError(string? error) =>
+        SetValue(ref hotkeyError, error, nameof(HotkeyError));
+
+    private void SetValue<T>(ref T field, T value, string propertyName)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+            return;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 }

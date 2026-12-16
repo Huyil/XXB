@@ -22,12 +22,8 @@ internal sealed record ChildControlRequest(
     string? ExecutablePath = null);
 internal sealed record ChildControlModuleState(string Id, string Name, bool IsRunning, string Phase);
 internal sealed record ChildControlLog(DateTime Time, string Level, string Source, string Message, long Sequence);
-internal sealed record ChildControlRecognitionRow(string Name, int RunCount, int TotalCount);
-internal sealed record ChildControlRecognitionGroup(string Habitat, ChildControlRecognitionRow[] Rows)
-{
-    public int RunTotal => Rows.Sum(row => row.RunCount);
-    public int TotalCount => Rows.Sum(row => row.TotalCount);
-}
+internal sealed record ChildControlRecognitionFish(string Name, int RunCount, int TotalCount,
+    string[] Habitats, string Quality, string? ShimmerScreenshotPath);
 internal sealed record ChildControlResponse(
     bool Succeeded,
     string? Error,
@@ -41,7 +37,9 @@ internal sealed record ChildControlResponse(
     int RecognitionRunTotalCount = 0,
     string? RecognitionRuntime = null,
     int RecognitionTotalCount = 0,
-    ChildControlRecognitionGroup[]? RecognitionGroups = null);
+    string? RecognitionRunEfficiency = null,
+    string? RecognitionEfficiency = null,
+    ChildControlRecognitionFish[]? RecognitionFish = null);
 
 internal static class ChildSessionControlPipe
 {
@@ -295,16 +293,49 @@ internal sealed class ChildSessionControlServer : IDisposable
                 entry.Message, entry.Sequence))
             .ToArray();
         // 获取统计：分身自己的识别数据，父端只读展示。
-        var recognition = viewModel.RecognitionDetailGroups
-            .Select(group => new ChildControlRecognitionGroup(group.Habitat,
-                group.Rows.Select(row => new ChildControlRecognitionRow(row.Name, row.RunCount, row.TotalCount))
-                    .ToArray()))
+        var counts = viewModel.RecognitionDetailGroups.SelectMany(group => group.Rows)
+            .GroupBy(row => row.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key,
+                group => (RunCount: group.Sum(row => row.RunCount), TotalCount: group.Sum(row => row.TotalCount)),
+                StringComparer.Ordinal);
+        var catalog = session.GetCatalog().GroupBy(entry => entry.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+        var shimmerScreenshots = session.RecognitionShimmerScreenshots;
+        var recognition = counts.Keys.Concat(shimmerScreenshots.Keys)
+            .Distinct(StringComparer.Ordinal)
+            .Select(name =>
+            {
+                var entries = catalog.GetValueOrDefault(name, []);
+                var habitats = entries.Select(entry => entry.Habitat.Trim())
+                    .Where(habitat => habitat.Length > 0 && habitat != "未收录")
+                    .Distinct(StringComparer.Ordinal)
+                    .OrderBy(habitat => habitat, StringComparer.CurrentCulture)
+                    .ToArray();
+                var qualities = entries.Select(entry =>
+                    {
+                        var quality = entry.Quality?.Trim() ?? "";
+                        return quality.Length == 1 && quality is "金" or "紫" or "蓝" or "白"
+                            ? quality + "色"
+                            : quality;
+                    })
+                    .Where(quality => quality.Length > 0)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+                var shimmerPath = shimmerScreenshots.GetValueOrDefault(name);
+                var count = counts.GetValueOrDefault(name);
+                return new ChildControlRecognitionFish(name, count.RunCount, count.TotalCount,
+                    habitats.Length == 0 ? ["未收录"] : habitats,
+                    qualities.Length == 1 ? qualities[0] : "未标注",
+                    shimmerPath is null ? null : Path.GetRelativePath(session.DataDirectory, shimmerPath));
+            })
+            .Where(fish => fish.RunCount > 0 || fish.TotalCount > 0 || fish.ShimmerScreenshotPath is not null)
             .ToArray();
         return new ChildControlResponse(succeeded, error, sessionId, modules, logs,
             viewModel.FishingTemplates.ToArray(), viewModel.SelectedFishingTemplate,
             viewModel.CanEditPatrolMethod,
             viewModel.RecognitionRunRuntime, viewModel.RecognitionRunTotalCount,
-            viewModel.RecognitionRuntime, viewModel.RecognitionTotalCount, recognition);
+            viewModel.RecognitionRuntime, viewModel.RecognitionTotalCount,
+            viewModel.RecognitionRunEfficiency, viewModel.RecognitionEfficiency, recognition);
     }
 
     public void Dispose()

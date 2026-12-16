@@ -36,6 +36,7 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
     private const ushort ScanS = 0x1F;
     private const ushort ScanF = 0x21;
     private static readonly TimeSpan FramePollInterval = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan SearchTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan EscapeRetryInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan TapDuration = TimeSpan.FromMilliseconds(35);
     private static readonly WindowRegion HouseDecorationRegion = WindowRegion.FromEdges(187, 261, 726, 869);
@@ -151,38 +152,60 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
         bool holdS,
         CancellationToken cancellationToken)
     {
+        using var searchTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        searchTimeout.CancelAfter(SearchTimeout);
+        var searchToken = searchTimeout.Token;
         var startedAt = Stopwatch.GetTimestamp();
         var nextEscapeAt = TimeSpan.Zero;
-        while (true)
+
+        void ThrowIfSearchTimedOut()
         {
-            var frame = await WaitForNextFrameAsync(afterSequence, cancellationToken).ConfigureAwait(false);
-            afterSequence = frame.Sequence;
-            EnsureNotInSafeMode(cancellationToken);
+            if (Stopwatch.GetElapsedTime(startedAt) >= SearchTimeout)
+                searchTimeout.Cancel();
+            searchToken.ThrowIfCancellationRequested();
+        }
 
-            if (!FishingInput.IsForeground(frame))
+        try
+        {
+            while (true)
             {
+                var frame = await WaitForNextFrameAsync(afterSequence, searchToken).ConfigureAwait(false);
+                ThrowIfSearchTimedOut();
+                afterSequence = frame.Sequence;
+                EnsureNotInSafeMode(searchToken);
+
+                if (!FishingInput.IsForeground(frame))
+                {
+                    if (holdS)
+                        ReleaseKey(ScanS);
+                    Report("等待目标窗口前台");
+                    continue;
+                }
+
+                Report(stage);
                 if (holdS)
-                    ReleaseKey(ScanS);
-                Report("等待目标窗口前台");
-                continue;
+                    HoldS(frame);
+
+                using var image = FishingVision.NativeImage(frame);
+                ThrowIfSearchTimedOut();
+                var hit = search.Find(image, region, frame, searchToken);
+                ThrowIfSearchTimedOut();
+                if (hit is { } match)
+                    return (frame, match);
+
+                var elapsed = Stopwatch.GetElapsedTime(startedAt);
+                if (sendEscapeOnMiss && elapsed >= nextEscapeAt)
+                {
+                    Report("未找到家装，正在按 Esc 重试");
+                    await TapKeyAsync(frame, ScanEscape, searchToken).ConfigureAwait(false);
+                    nextEscapeAt = elapsed + EscapeRetryInterval;
+                }
             }
-
-            Report(stage);
-            if (holdS)
-                HoldS(frame);
-
-            using var image = FishingVision.NativeImage(frame);
-            var hit = search.Find(image, region, frame, cancellationToken);
-            if (hit is { } match)
-                return (frame, match);
-
-            var elapsed = Stopwatch.GetElapsedTime(startedAt);
-            if (sendEscapeOnMiss && elapsed >= nextEscapeAt)
-            {
-                Report("未找到家装，正在按 Esc 重试");
-                await TapKeyAsync(frame, ScanEscape, cancellationToken).ConfigureAwait(false);
-                nextEscapeAt = elapsed + EscapeRetryInterval;
-            }
+        }
+        catch (OperationCanceledException) when (
+            searchTimeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"{stage}超过 5 秒，已结束本次自动化。");
         }
     }
 
