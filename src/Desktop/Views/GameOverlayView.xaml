@@ -4,27 +4,296 @@
     <DataTemplate x:Key="GameOverlayPage">
         <Grid MaxWidth="760" AutomationProperties.AutomationId="GameOverlayContent">
             <StackPanel>
-                <TextBlock Text="游戏浮窗" Style="{StaticResource PageTitle}" Margin="0,0,0,16" />
+                <TextBlock Text="窗口浮窗" Style="{StaticResource PageTitle}" Margin="0,0,0,16" />
                 <controls:SlidingTabControl SelectedIndex="0" Style="{StaticResource SlidingTabs}">
                     <TabItem Header="运行浮窗">
-                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"
-                                Padding="12,14">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="100" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="显示设置" Style="{StaticResource SectionTitle}"
-                                           VerticalAlignment="Center" Margin="0,0,12,0" />
-                                <controls:ToggleSwitch Grid.Column="1" Content="运行状态浮窗"
-                                                       Style="{StaticResource Switch}"
-                                                       IsChecked="{Binding RunningStatusOverlayEnabled, Mode=TwoWay}"
-                                                       AutomationProperties.AutomationId="RunningStatusOverlayEnabled" />
-                            </Grid>
-                        </Border>
+                        <controls:FishingColumns>
+                            <controls:FishingColumns.Left>
+                                <StackPanel>
+                                    <TextBlock Text="显示与外观" Style="{StaticResource FishingHeading}" />
+                                    <controls:ToggleSwitch Content="运行状态浮窗" Style="{StaticResource FishingSwitch}"
+                                                           IsChecked="{Binding RunningStatusOverlayEnabled, Mode=TwoWay}"
+                                                           AutomationProperties.AutomationId="RunningStatusOverlayEnabled" />
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="108" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="透明度" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="36" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="35" Maximum="100"
+                                                                 Value="{Binding RunningOverlayOpacity, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="浮窗透明度" />
+                                            <TextBlock Grid.Column="1" Text="%" Style="{StaticResource Supporting}"
+                                                       Margin="4,7,0,0" VerticalAlignment="Top" />
+                                        </Grid>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="108" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="字号" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="36" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="9" Maximum="20"
+                                                                 Value="{Binding RunningOverlayFontSize, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="浮窗字号" />
+                                        </Grid>
+                                    </Grid>
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemsSource="{Binding RunningOverlayBackgroundColors}"
+                                                  SelectedValuePath="Key"
+                                                  SelectedValue="{Binding RunningOverlayBackgroundColorKey, Mode=TwoWay}"
+                                                  ItemContainerStyle="{StaticResource PickerItem}"
+                                                  AutomationProperties.Name="浮窗背景颜色">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" MinHeight="22">
+                                                        <Border Width="14" Height="14" CornerRadius="7"
+                                                                Background="{Binding Swatch}" VerticalAlignment="Center"
+                                                                Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Label Content="背景颜色" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemsSource="{Binding RunningOverlayTextColors}"
+                                                  SelectedValuePath="Key"
+                                                  SelectedValue="{Binding RunningOverlayTextColorKey, Mode=TwoWay}"
+                                                  ItemContainerStyle="{StaticResource PickerItem}"
+                                                  AutomationProperties.Name="浮窗文字颜色">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" MinHeight="22">
+                                                        <Border Width="14" Height="14" CornerRadius="7"
+                                                                Background="{Binding Swatch}" VerticalAlignment="Center"
+                                                                Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Label Content="文字颜色" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="108" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="大小" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="36" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="70" Maximum="150"
+                                                                 Value="{Binding RunningOverlayScale, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="浮窗缩放" />
+                                            <TextBlock Grid.Column="1" Text="%" Style="{StaticResource Supporting}"
+                                                       Margin="4,7,0,0" VerticalAlignment="Top" />
+                                        </Grid>
+                                    </Grid>
+                                </StackPanel>
+                            </controls:FishingColumns.Left>
+                            <controls:FishingColumns.Right>
+                                <StackPanel>
+                                    <TextBlock Text="位置与行为" Style="{StaticResource FishingHeading}" />
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemsSource="{Binding RunningOverlayAnchorChoices}"
+                                                  SelectedIndex="{Binding RunningOverlayAnchorIndex, Mode=TwoWay}"
+                                                  ItemContainerStyle="{StaticResource PickerItem}"
+                                                  AutomationProperties.Name="浮窗位置" />
+                                        <Label Content="位置" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="108" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="水平偏移" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="36" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="-500" Maximum="500"
+                                                                 Value="{Binding RunningOverlayOffsetX, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="浮窗水平偏移" />
+                                        </Grid>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="108" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="垂直偏移" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="36" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="-500" Maximum="500"
+                                                                 Value="{Binding RunningOverlayOffsetY, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="浮窗垂直偏移" />
+                                        </Grid>
+                                    </Grid>
+                                    <Border Style="{StaticResource FishingDivider}" />
+                                    <TextBlock Text="显示选项" Style="{StaticResource FishingHeading}" />
+                                    <controls:ToggleSwitch Content="无模块运行时显示胶囊"
+                                                           Style="{StaticResource FishingSwitch}"
+                                                           IsChecked="{Binding RunningOverlayShowWhenIdle, Mode=TwoWay}"
+                                                           AutomationProperties.Name="无模块运行时显示胶囊" />
+                                    <controls:ToggleSwitch Content="启停时播放过渡"
+                                                           Style="{StaticResource FishingSwitch}"
+                                                           IsChecked="{Binding RunningOverlayAnimateTransitions, Mode=TwoWay}"
+                                                           AutomationProperties.Name="启停时播放过渡" />
+                                    <Button HorizontalAlignment="Left" Margin="0,8,0,0"
+                                            Command="{Binding ResetRunningOverlayAppearance}"
+                                            AutomationProperties.AutomationId="ResetRunningOverlayAppearance">
+                                        <TextBlock Text="恢复默认设置" />
+                                    </Button>
+                                </StackPanel>
+                            </controls:FishingColumns.Right>
+                        </controls:FishingColumns>
                     </TabItem>
                     <TabItem Header="传送浮窗">
-                        <Grid MinHeight="64" />
+                        <controls:FishingColumns Margin="8,6,8,10" MinHeight="144" LeftWidth="1.05*">
+                            <controls:FishingColumns.Left>
+                                <StackPanel>
+                                    <TextBlock Text="设置" Style="{StaticResource FishingHeading}" />
+                                    <controls:ToggleSwitch Content="显示家装传送浮窗"
+                                                           Style="{StaticResource FishingSwitch}"
+                                                           IsChecked="{Binding HouseFamilyOverlayEnabled, Mode=TwoWay}"
+                                                           AutomationProperties.AutomationId="HouseFamilyOverlayEnabled" />
+                                    <Grid Margin="0,3,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox Style="{StaticResource FishingChoice}" Width="Auto"
+                                                  HorizontalAlignment="Stretch"
+                                                  ItemsSource="{Binding HouseFamilyEntries}"
+                                                  SelectedItem="{Binding SelectedHouseFamilyEntry, Mode=TwoWay}"
+                                                  IsEnabled="{Binding CanSelectHouseFamily}"
+                                                  AutomationProperties.Name="传送项目">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Button Grid.Column="1" Style="{StaticResource IconButton}"
+                                                Content="&#xE710;" FontFamily="Segoe MDL2 Assets"
+                                                ToolTip="添加传送项目"
+                                                AutomationProperties.Name="添加传送项目"
+                                                Command="{Binding AddHouseFamilyEntry}"
+                                                AutomationProperties.AutomationId="AddHouseFamilyEntry" />
+                                    </Grid>
+                                    <DockPanel Margin="0,0,0,5">
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemsSource="{Binding HouseFamilyChoices}"
+                                                  SelectedItem="{Binding SelectedHouseFamily, Mode=TwoWay}"
+                                                  IsEnabled="{Binding CanSelectHouseFamily}"
+                                                  ItemContainerStyle="{StaticResource PickerItem}"
+                                                  AutomationProperties.Name="传送目标" />
+                                        <Label Content="传送目标" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBox DockPanel.Dock="Right" Width="300" MaxLength="120"
+                                                 Text="{Binding HouseFamilyEntryNote, Mode=TwoWay}"
+                                                 IsEnabled="{Binding CanSelectHouseFamily}"
+                                                 AutomationProperties.Name="传送项目备注" />
+                                        <Label Content="备注" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
+                                    <Button HorizontalAlignment="Left" Margin="0,0,0,8"
+                                            Command="{Binding EditHouseFamilyHotkey}"
+                                            IsEnabled="{Binding CanSelectHouseFamily}"
+                                            AutomationProperties.AutomationId="EditHouseFamilyHotkey">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="设置启停热键" />
+                                            <TextBlock Text="{Binding HouseFamilyHotkeyLabel}"
+                                                       Foreground="{DynamicResource Muted}" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="{Binding HouseFamilyHotkeyError}"
+                                               Foreground="{DynamicResource Error}"
+                                               TextWrapping="Wrap"
+                                               AutomationProperties.AutomationId="HouseFamilyHotkeyError" />
+                                    <TextBlock Text="{Binding HouseFamilyAutomationStatus}"
+                                               Style="{StaticResource Supporting}"
+                                               TextWrapping="Wrap"
+                                               AutomationProperties.AutomationId="HouseFamilyAutomationStatus" />
+                                </StackPanel>
+                            </controls:FishingColumns.Left>
+                            <controls:FishingColumns.Right>
+                                <StackPanel>
+                                    <TextBlock Text="家装传送" Style="{StaticResource FishingHeading}" />
+                                    <Border HorizontalAlignment="Stretch" MaxWidth="360" Padding="10,7"
+                                            CornerRadius="6" Background="#E6F3F5EF"
+                                            BorderBrush="#B3FFFFFF" BorderThickness="1">
+                                        <ItemsControl ItemsSource="{Binding HouseFamilyEntries}"
+                                                      AutomationProperties.AutomationId="HouseFamilyTransferPreview">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,1">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding TransferLabelWithHotkey}"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="#FF29372E" FontSize="12"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding TransferLabelWithHotkey}" />
+                                                        <Button Grid.Column="1" Style="{StaticResource IconButton}"
+                                                                Content="&#xE724;" FontFamily="Segoe MDL2 Assets"
+                                                                Margin="6,0,0,0" ToolTip="传送到此项目"
+                                                                AutomationProperties.Name="传送到此项目"
+                                                                AutomationProperties.AutomationId="StartHouseFamilyEntry"
+                                                                Command="{Binding DataContext.StartHouseFamilyAutomationForEntry, RelativeSource={RelativeSource AncestorType={x:Type controls:FishingColumns}}}"
+                                                                CommandParameter="{Binding Id}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                    <Button HorizontalAlignment="Right" Margin="0,8,0,0"
+                                            Content="删除所选项目"
+                                            Command="{Binding DeleteHouseFamilyEntry}"
+                                            IsEnabled="{Binding CanDeleteHouseFamilyEntry}"
+                                            AutomationProperties.AutomationId="DeleteHouseFamilyEntry" />
+                                </StackPanel>
+                            </controls:FishingColumns.Right>
+                        </controls:FishingColumns>
                     </TabItem>
                 </controls:SlidingTabControl>
             </StackPanel>

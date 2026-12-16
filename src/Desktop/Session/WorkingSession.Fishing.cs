@@ -73,6 +73,7 @@ internal sealed partial class WorkingSession
                 () => vision,
                 () => SafeMode,
                 message => Log(LogLevel.Normal, "钓鱼", message),
+                Path.Combine(AppContext.BaseDirectory, "assets", "ocr"),
                 cancellationToken)
             : null;
         var useCoast = options.PatrolMethod == PatrolMethod.Coastline;

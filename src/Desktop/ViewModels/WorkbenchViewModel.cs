@@ -93,15 +93,15 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         stopAll = new UiCommand(_ => session.StopAll(), () => !CanSelectTarget);
         ToggleCalibration = new UiCommand(_ => session.SetCalibration(!session.CalibrationRunning),
             () => session.CalibrationRunning ||
-                session.SupportsCalibration && !session.SafeMode && !Fishing.IsRunning && !Wood.IsRunning);
+                session.SupportsCalibration && !session.SafeMode && !session.HouseFamilyAutomationRunning &&
+                !Fishing.IsRunning && !Wood.IsRunning);
         ApplyCalibration = new UiCommand(_ => session.ApplyCalibration(),
             () => session.CanApplyCalibration && !Fishing.IsRunning);
         BenchmarkFishModel = new UiCommand(async _ => await RunBenchmarkAsync(YoloModelKind.Fish),
             () => CanBenchmark(YoloModelKind.Fish));
         BenchmarkPatrolModel = new UiCommand(async _ => await RunBenchmarkAsync(PatrolModelKind),
             () => CanBenchmark(PatrolModelKind));
-        ImportYoloModel = new UiCommand(ImportYoloModelFromDialog,
-            () => !modelImportInProgress);
+        OpenYoloModelFolder = new UiCommand(OpenYoloModelFolderFromCommand);
         TogglePreview = new UiCommand(_ => session.SetPreview(!session.PreviewVisible));
         OpenFishingTutorial = new UiCommand(_ => ShowFishingTutorial());
         OpenWoodHelp = new UiCommand(_ => ShowWoodHelp());
@@ -511,7 +511,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         : recognitionRunDuration);
     public int RecognitionTotalCount => RecognitionGroups.Sum(group => group.Counts.Sum(count => count.Count));
     public int RecognitionRunTotalCount => session.RecognitionRunGroups.Sum(group => group.Counts.Sum(count => count.Count));
-    public bool CanSelectTarget => RunningCount == 0 && CanEditFishing;
+    public bool CanSelectTarget => RunningCount == 0 && CanEditFishing && !session.HouseFamilyAutomationRunning;
     public string TargetStatus => CanSelectTarget ? "" : "运行期间锁定";
     public bool SafeMode { get => session.SafeMode; set => session.SetSafeMode(value); }
     public bool RunAsAdministrator
@@ -956,6 +956,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         foreach (var row in Modules)
             row.Refresh();
+        RefreshHouseFamilyAutomationCommands();
         RefreshChildModuleControls();
         stopAll.Requery();
         RefreshTargets.Requery();
@@ -1067,7 +1068,7 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         this.id = id;
         Name = name;
         Glyph = glyph;
-        toggle = new UiCommand(_ => session.SetModuleRunning(id, !IsRunning), () => !IsBlocked);
+        toggle = new UiCommand(_ => session.SetModuleRunning(id, !IsRunning), () => !IsStartBlocked);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -1079,16 +1080,33 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public bool IsRecognition => id == ModuleId.Recognition;
     public bool IsWood => id == ModuleId.Wood;
     public bool IsCooking => id == ModuleId.Cooking;
+    public string OverlayModuleName => id switch
+    {
+        ModuleId.Fishing => "自动钓鱼",
+        ModuleId.Recognition => "获取统计",
+        ModuleId.Wood => "自动砍树",
+        ModuleId.Cooking => "批量烹饪",
+        _ => Name
+    };
+    public bool ShowIdleHotkeyList => false;
+    public IReadOnlyList<ModuleRow> IdleOverlayModules => owner.Modules;
     public string OverlayTitle => id switch
     {
         ModuleId.Fishing => "自动钓鱼运行中",
         ModuleId.Wood => "自动砍树运行中",
         ModuleId.Cooking => "批量烹饪运行中",
+        ModuleId.Recognition => "获取统计运行中",
         _ => Name
     };
+    public string OverlayHotkeyLabel => Hotkey is { } hotkey ? $"  {hotkey}" : string.Empty;
     public bool ShowFishingOverlayDetails => IsFishing;
+    public bool ShowRecognitionOverlayDetails => IsRecognition;
     public bool ShowWoodOverlayDetails => IsWood;
     public bool ShowCookingOverlayDetails => IsCooking;
+    public bool HasOverlayDetails => ShowFishingOverlayDetails ||
+                                     ShowRecognitionOverlayDetails ||
+                                     ShowWoodOverlayDetails ||
+                                     ShowCookingOverlayDetails;
     public bool ShowOverlayPhase => !IsWood || Phase != CurrentWoodPosition;
     public string CurrentWoodPosition
     {
@@ -1108,8 +1126,15 @@ internal sealed class ModuleRow : INotifyPropertyChanged
             return $"完成数 / 计划数：{state.CompletedTreeCount} / {state.PlannedTreeCount} 棵";
         }
     }
-    public string CookingBatchSummary =>
-        $"已批量烹饪 {session.GetModule(id).CookingBatchCount} 次";
+    public string CookingBatchSummary
+    {
+        get
+        {
+            var count = session.GetModule(id).CookingBatchCount;
+            var target = session.CookingOptions.CookingCount;
+            return target > 0 ? $"已批量烹饪 {count} / {target} 次" : $"已批量烹饪 {count} 次";
+        }
+    }
     public string OverlayPhase => IsWood && Phase == CurrentWoodPosition ? "砍树路线进行中" : Phase;
     public bool CanEditWoodPlan => IsWood && !IsRunning;
     public int WoodRows
@@ -1131,6 +1156,12 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         }
     }
     public bool CanEditCooking => IsCooking && !IsRunning && !IsBlocked;
+    public int CookingCount
+    {
+        get => session.CookingOptions.CookingCount;
+        set => session.SetCookingOptions(
+            session.CookingOptions with { CookingCount = value });
+    }
     public int CookingNoMatchTimeoutSeconds
     {
         get => session.CookingOptions.NoMatchTimeoutSeconds;
@@ -1139,8 +1170,13 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     }
     /// <summary>运行页「批量烹饪」的说明：直接写清启动前提与退出条件，X 就是下方的等待参数。</summary>
     public string CookingSummary =>
-        "先选择要批量烹饪的食物，启动后自动无限点击开始烹饪与跳过。" +
-        $"自动停止条件：右上角 Esc 搜索不到超过 {CookingNoMatchTimeoutSeconds} 秒（即下方「Esc 等待最大时长」）。";
+        "先选择要批量烹饪的食物，启动后自动点击开始烹饪与跳过。" +
+        "烹饪次数：0 不可启动，-1 为无限循环，正数按识别到跳过提示的次数计。" +
+        $"达到设定次数自动停止；兜底：右上角 Esc 连续 {CookingNoMatchTimeoutSeconds} 秒没搜到跳过图也会直接停止。";
+    /// <summary>烹饪次数为 0 只是不能启动，字段仍要可编辑，否则用户改不回来。</summary>
+    public bool IsCookingCountMissing => IsCooking && session.CookingOptions.CookingCount == 0;
+    public bool IsStartBlocked => !IsRunning &&
+        (IsBlocked || IsCookingCountMissing || session.HouseFamilyAutomationRunning);
     public bool IsBlocked => !IsRunning &&
         (IsFishing && (session.CalibrationRunning || owner.Wood.IsRunning || owner.Cooking.IsRunning) ||
          IsWood && (session.SafeMode || session.CalibrationRunning ||
@@ -1222,9 +1258,11 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     }
     public UiCommand ExportRecognition => owner.ExportRecognition;
     public string RecognitionExportStatus => owner.RecognitionExportStatus;
-    public bool ShowPhase => Phase != "待启动" || IsBlocked;
-    public string Phase => session.GetModule(id).Phase;
-    public string Status => IsRunning ? "运行中" : IsBlocked ? "不可启动" : "待启动";
+    public bool ShowPhase => Phase != "待启动" || IsStartBlocked;
+    public string Phase => !IsRunning && IsCookingCountMissing
+        ? "请先填写烹饪次数"
+        : session.GetModule(id).Phase;
+    public string Status => IsRunning ? "运行中" : IsStartBlocked ? "不可启动" : "待启动";
     public string ToggleLabel => IsRunning ? "停止" : "启动";
     public string ToggleAutomationName => ToggleLabel + Name;
     public string ToggleGlyph => IsRunning ? "\uE71A" : "\uE768";
@@ -1252,6 +1290,7 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HotkeyLabel)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ListLabel)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasHotkey)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OverlayHotkeyLabel)));
     }
 
     public void SetHotkeyError(string? error)

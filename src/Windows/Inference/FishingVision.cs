@@ -61,6 +61,7 @@ public sealed class FishingVision : IDisposable
             {
                 searchableSlots.Add(FishingImageSlot.MonthCard);
                 searchableSlots.Add(FishingImageSlot.MonthCardRewardSkip);
+                searchableSlots.Add(FishingImageSlot.SeasonCard);
             }
 
             if (searchableSlots.Count > 0)
@@ -89,6 +90,7 @@ public sealed class FishingVision : IDisposable
         FishingImageSlot.Shimmer => WindowRegion.Full,
         FishingImageSlot.MonthCard => options.MonthCardRegion,
         FishingImageSlot.MonthCardRewardSkip => new(1017, 1009, 68, 56),
+        FishingImageSlot.SeasonCard => options.MonthCardRegion,
         _ => NewCatchRegion
     };
 
@@ -207,13 +209,14 @@ public sealed class FishingVision : IDisposable
         return Match(FishingImageSlot.FriendshipPrompt, native, frame);
     }
 
-    /// <summary>月卡图标检测：任一内置月卡模板命中即成功。</summary>
+    /// <summary>月卡跳过检测：月卡、季卡或奖励跳过模板任一命中即成功。</summary>
     public bool DetectMonthCard(CapturedFrame frame)
     {
         if (!CaptureCoordinateMapper.TryGetClientArea(frame, out _))
             return false;
         using var native = NativeImage(frame);
         return Match(FishingImageSlot.MonthCard, native, frame) ||
+            Match(FishingImageSlot.SeasonCard, native, frame) ||
             Match(FishingImageSlot.MonthCardRewardSkip, native, frame);
     }
 
@@ -255,7 +258,8 @@ public sealed class FishingVision : IDisposable
 
     private static bool HasStaminaWarning(Mat stamina)
     {
-        const int hueMin = 8, hueMax = 28, saturationMin = 110, valueMin = 130;
+        // 更宽的色相范围会把右下角橙黄色地面连入数字掩码。
+        const int hueMin = 8, hueMax = 18, saturationMin = 110, valueMin = 130;
         const int holeMin = 15, holeMax = 60;
 
         using var hsv = new Mat();

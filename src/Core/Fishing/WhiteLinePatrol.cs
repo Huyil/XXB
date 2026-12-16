@@ -1,7 +1,7 @@
 namespace XXB.Core.Fishing;
 
 public sealed record WhiteLineOptions(int FeetX = 960, int FeetY = 680, int InnerRadius = 150,
-    int OuterRadius = 500, int RadiusGrowth = 240, int FeetGap = 45, int Arc = 110, int MinimumPoints = 25,
+    int OuterRadius = 500, int RadiusGrowth = 50, int FeetGap = 45, int Arc = 110, int MinimumPoints = 25,
     int MaximumHalfWidth = 80, int TopComponents = 3, int MinimumRadialSpan = 0, int ResumeFrom = 133, int ResumeTo = 165,
     bool InnerRing = true, int DPulseMilliseconds = 300, int DPulseIntervalMilliseconds = 5000,
     int ArcStart = 105)

@@ -25,7 +25,7 @@ internal sealed partial class WorkingSession
             }
             return;
         }
-        if (disposed || CalibrationRunning || SafeMode ||
+        if (disposed || CalibrationRunning || SafeMode || HouseFamilyAutomationRunning ||
             running.ContainsKey(ModuleId.Fishing) || running.ContainsKey(ModuleId.Wood) ||
             running.ContainsKey(ModuleId.Cooking))
             return;

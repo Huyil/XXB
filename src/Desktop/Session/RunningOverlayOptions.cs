@@ -1,0 +1,46 @@
+namespace XXB.Desktop.Session;
+
+internal enum RunningOverlayAnchor
+{
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+    TopLeft,
+    TopCenter,
+    TopRight
+}
+
+internal sealed record RunningOverlayOptions(
+    int OpacityPercent = 92,
+    int FontSize = 12,
+    string BackgroundColorKey = "warm",
+    string TextColorKey = "warm",
+    int ScalePercent = 100,
+    RunningOverlayAnchor Anchor = RunningOverlayAnchor.BottomLeft,
+    int OffsetX = 18,
+    int OffsetY = 18,
+    bool ShowWhenIdle = true,
+    bool AnimateTransitions = true)
+{
+    public static RunningOverlayOptions Default { get; } = new();
+
+    public RunningOverlayOptions Normalize()
+    {
+        var normalized = this with
+        {
+            OpacityPercent = Math.Clamp(OpacityPercent, 35, 100),
+            FontSize = Math.Clamp(FontSize, 9, 20),
+            BackgroundColorKey = BackgroundColorKey is "warm" or "charcoal" or "moss" or "blue" or "light"
+                ? BackgroundColorKey
+                : Default.BackgroundColorKey,
+            TextColorKey = TextColorKey is "warm" or "white" or "soft" or "green"
+                ? TextColorKey
+                : Default.TextColorKey,
+            ScalePercent = Math.Clamp(ScalePercent, 70, 150),
+            Anchor = Enum.IsDefined(Anchor) ? Anchor : Default.Anchor,
+        OffsetX = Math.Clamp(OffsetX, -500, 500),
+        OffsetY = Math.Clamp(OffsetY, -500, 500)
+        };
+        return normalized == this ? this : normalized;
+    }
+}

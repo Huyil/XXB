@@ -84,6 +84,28 @@ internal interface IWorkbenchSession
     void SetLogRetentionDays(int days) { }
     bool RunningStatusOverlayEnabled => false;
     void SetRunningStatusOverlayEnabled(bool enabled) { }
+    RunningOverlayOptions RunningOverlayAppearance => RunningOverlayOptions.Default;
+    void SetRunningOverlayAppearance(RunningOverlayOptions options) { }
+    string SelectedHouseFamily => HouseFamilyAutomationCatalog.DefaultFamily;
+    IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries => [];
+    HouseFamilyTransferEntry? SelectedHouseFamilyEntry => null;
+    bool HouseFamilyOverlayEnabled => false;
+    ModuleHotkey? HouseFamilyHotkey => SelectedHouseFamilyEntry?.Hotkey;
+    bool HouseFamilyAutomationRunning => false;
+    bool CanSelectHouseFamily => !HouseFamilyAutomationRunning;
+    bool CanDeleteHouseFamilyEntry => false;
+    bool CanStartHouseFamilyAutomation => false;
+    string HouseFamilyAutomationStatus => "当前会话不支持家庭自动化";
+    void SetSelectedHouseFamily(string family) { }
+    void SelectHouseFamilyEntry(Guid? id) { }
+    void AddHouseFamilyEntry() { }
+    void DeleteSelectedHouseFamilyEntry() { }
+    void SetSelectedHouseFamilyNote(string note) { }
+    void SetHouseFamilyOverlayEnabled(bool enabled) { }
+    void SetHouseFamilyHotkey(ModuleHotkey? hotkey) { }
+    void SetHouseFamilyEntryHotkey(Guid entryId, ModuleHotkey? hotkey) { }
+    void StartHouseFamilyAutomation(Guid? entryId = null) { }
+    void StopHouseFamilyAutomation() { }
     void OpenLogDirectory() { }
     WindowRegion Region => new(115, 606, 114, 36);
     bool BackgroundReel => false;

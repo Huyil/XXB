@@ -1,0 +1,328 @@
+using System.Diagnostics;
+using System.IO;
+using XXB.Core.Abstractions;
+using XXB.Core.Fishing;
+using XXB.Windows.Inference;
+using XXB.Windows.Input;
+
+namespace XXB.Desktop.Session;
+
+internal static class HouseFamilyAutomationCatalog
+{
+    private static readonly string[] names =
+    [
+        "热贝尔", "萨飞里", "缇卡", "伊佐奇", "云果",
+        "多杰郎", "哈佩诺", "鹤玉", "蛮蛮", "绵朵莉"
+    ];
+
+    public static IReadOnlyList<string> FamilyNames { get; } = Array.AsReadOnly(names);
+    public const string DefaultFamily = "热贝尔";
+
+    public static bool IsKnownFamily(string? family) =>
+        family is not null && names.Contains(family, StringComparer.Ordinal);
+
+    public static string NormalizeFamily(string? family) =>
+        IsKnownFamily(family) ? family! : DefaultFamily;
+
+    public static string AssetPath(string fileName) =>
+        Path.Combine(AppContext.BaseDirectory, "assets", "house-family", fileName);
+
+    public static string FamilyAssetPath(string family) => AssetPath($"{family}.png");
+}
+
+internal sealed class HouseFamilyAutomationWorker : IDisposable
+{
+    private const ushort ScanEscape = 0x01;
+    private const ushort ScanS = 0x1F;
+    private const ushort ScanF = 0x21;
+    private static readonly TimeSpan FramePollInterval = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan EscapeRetryInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan TapDuration = TimeSpan.FromMilliseconds(35);
+    private static readonly WindowRegion HouseDecorationRegion = WindowRegion.FromEdges(187, 261, 726, 869);
+    private static readonly WindowRegion FamilyRegion = WindowRegion.FromEdges(0, 0, 223, 1077);
+    private static readonly WindowRegion FRegion = WindowRegion.FromEdges(1222, 566, 1349, 750);
+
+    private readonly Func<CapturedFrame?> latestFrame;
+    private readonly Func<bool> isSafeMode;
+    private readonly Action<string> reportStatus;
+    private readonly CancellationTokenSource shutdown = new();
+    private readonly object inputGate = new();
+    private readonly HashSet<ushort> heldKeys = [];
+    private string? lastReportedStatus;
+    private int started;
+    private int stopped;
+
+    public HouseFamilyAutomationWorker(
+        Func<CapturedFrame?> latestFrame,
+        Func<bool> isSafeMode,
+        Action<string> reportStatus)
+    {
+        this.latestFrame = latestFrame ?? throw new ArgumentNullException(nameof(latestFrame));
+        this.isSafeMode = isSafeMode ?? throw new ArgumentNullException(nameof(isSafeMode));
+        this.reportStatus = reportStatus ?? throw new ArgumentNullException(nameof(reportStatus));
+    }
+
+    public bool IsCancellationRequested => shutdown.IsCancellationRequested;
+
+    public void Stop()
+    {
+        if (Interlocked.Exchange(ref stopped, 1) != 0)
+            return;
+
+        shutdown.Cancel();
+        ReleaseHeldKeys();
+    }
+
+    public async Task RunAsync(string family, long afterSequence)
+    {
+        if (Interlocked.Exchange(ref started, 1) != 0)
+            throw new InvalidOperationException("家庭自动化任务已启动。");
+        if (!HouseFamilyAutomationCatalog.IsKnownFamily(family))
+            throw new InvalidDataException("请选择有效的家庭名称。");
+
+        var cancellationToken = shutdown.Token;
+        try
+        {
+            Report("正在准备识别图片");
+            var familyAssets = HouseFamilyAutomationCatalog.FamilyNames.ToDictionary(
+                name => name,
+                name => File.ReadAllBytes(HouseFamilyAutomationCatalog.FamilyAssetPath(name)),
+                StringComparer.Ordinal);
+
+            using var houseSearch = new FishingImageSearch(
+                File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("家装.png")),
+                new ImageSearchOptions());
+            using var familySearch = new FishingImageSearch(familyAssets[family], new ImageSearchOptions());
+            using var fSearch = new FishingImageSearch(
+                File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("F.png")),
+                new ImageSearchOptions());
+
+            Report("正在搜索家装");
+            var (houseFrame, houseHit) = await FindMatchAsync(
+                houseSearch, HouseDecorationRegion, "正在搜索家装", afterSequence,
+                sendEscapeOnMiss: true, holdS: false, cancellationToken).ConfigureAwait(false);
+            var clickedHouse = await ClickMatchAsync(
+                houseFrame, houseHit, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+
+            Report($"正在搜索{family}");
+            var familyFrame = await WaitForNextFrameAsync(clickedHouse.Sequence, cancellationToken)
+                .ConfigureAwait(false);
+            var (matchedFamilyFrame, familyHit) = await FindMatchAsync(
+                familySearch, FamilyRegion, $"正在搜索{family}", familyFrame.Sequence,
+                sendEscapeOnMiss: false, holdS: false, cancellationToken).ConfigureAwait(false);
+            var clickedFamily = await ClickMatchAsync(
+                matchedFamilyFrame, familyHit, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+
+            Report("正在点击第一个坐标");
+            var firstPointFrame = await WaitForNextFrameAsync(clickedFamily.Sequence, cancellationToken)
+                .ConfigureAwait(false);
+            var clickedFirstPoint = await ClickPointAsync(
+                firstPointFrame, 1740, 1000, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+
+            Report("正在点击第二个坐标");
+            var secondPointFrame = await WaitForNextFrameAsync(clickedFirstPoint.Sequence, cancellationToken)
+                .ConfigureAwait(false);
+            var clickedSecondPoint = await ClickPointAsync(
+                secondPointFrame, 1152, 680, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+
+            Report("按住 S 搜索 F");
+            var fStartFrame = await WaitForNextFrameAsync(clickedSecondPoint.Sequence, cancellationToken)
+                .ConfigureAwait(false);
+            var (fFrame, _) = await FindMatchAsync(
+                fSearch, FRegion, "按住 S 搜索 F", fStartFrame.Sequence,
+                sendEscapeOnMiss: false, holdS: true, cancellationToken).ConfigureAwait(false);
+
+            ReleaseKey(ScanS);
+            await TapKeyAsync(fFrame, ScanF, cancellationToken).ConfigureAwait(false);
+            Report("已完成");
+        }
+        finally
+        {
+            ReleaseHeldKeys();
+        }
+    }
+
+    private async Task<(CapturedFrame Frame, ImageSearchHit Hit)> FindMatchAsync(
+        FishingImageSearch search,
+        WindowRegion region,
+        string stage,
+        long afterSequence,
+        bool sendEscapeOnMiss,
+        bool holdS,
+        CancellationToken cancellationToken)
+    {
+        var startedAt = Stopwatch.GetTimestamp();
+        var nextEscapeAt = TimeSpan.Zero;
+        while (true)
+        {
+            var frame = await WaitForNextFrameAsync(afterSequence, cancellationToken).ConfigureAwait(false);
+            afterSequence = frame.Sequence;
+            EnsureNotInSafeMode(cancellationToken);
+
+            if (!FishingInput.IsForeground(frame))
+            {
+                if (holdS)
+                    ReleaseKey(ScanS);
+                Report("等待目标窗口前台");
+                continue;
+            }
+
+            Report(stage);
+            if (holdS)
+                HoldS(frame);
+
+            using var image = FishingVision.NativeImage(frame);
+            var hit = search.Find(image, region, frame, cancellationToken);
+            if (hit is { } match)
+                return (frame, match);
+
+            var elapsed = Stopwatch.GetElapsedTime(startedAt);
+            if (sendEscapeOnMiss && elapsed >= nextEscapeAt)
+            {
+                Report("未找到家装，正在按 Esc 重试");
+                await TapKeyAsync(frame, ScanEscape, cancellationToken).ConfigureAwait(false);
+                nextEscapeAt = elapsed + EscapeRetryInterval;
+            }
+        }
+    }
+
+    private async Task<CapturedFrame> ClickMatchAsync(
+        CapturedFrame frame,
+        ImageSearchHit hit,
+        string waitingStatus,
+        CancellationToken cancellationToken)
+    {
+        if (!CaptureCoordinateMapper.TryMapFramePointToReference(
+                frame, hit.X + hit.Width / 2d, hit.Y + hit.Height / 2d,
+                out var referenceX, out var referenceY))
+            throw new InvalidOperationException("无法将匹配位置映射到目标窗口坐标。");
+
+        return await ClickPointAsync(frame, referenceX, referenceY, waitingStatus, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<CapturedFrame> ClickPointAsync(
+        CapturedFrame frame,
+        double x,
+        double y,
+        string waitingStatus,
+        CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureNotInSafeMode(cancellationToken);
+            if (FishingInput.IsForeground(frame) &&
+                new FishingInput().ClickReferencePoint(frame, x, y, safeMode: false))
+                return frame;
+
+            ReleaseKey(ScanS);
+            Report(waitingStatus);
+            frame = await WaitForNextFrameAsync(frame.Sequence, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<CapturedFrame> WaitForNextFrameAsync(
+        long afterSequence,
+        CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (latestFrame() is { } frame && frame.Sequence != afterSequence)
+                return frame;
+            await Task.Delay(FramePollInterval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task TapKeyAsync(
+        CapturedFrame frame,
+        ushort scanCode,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        EnsureNotInSafeMode(cancellationToken);
+        if (!FishingInput.IsForeground(frame))
+            throw new InvalidOperationException("目标窗口已失去前台，无法发送按键。");
+
+        lock (inputGate)
+        {
+            if (!FishingInput.SendKey(scanCode, up: false))
+                throw new IOException("按键按下失败。");
+            heldKeys.Add(scanCode);
+        }
+
+        try
+        {
+            await Task.Delay(TapDuration, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ReleaseKey(scanCode);
+        }
+    }
+
+    private void HoldS(CapturedFrame frame)
+    {
+        EnsureNotInSafeMode(shutdown.Token);
+        if (!FishingInput.IsForeground(frame))
+            return;
+
+        lock (inputGate)
+        {
+            if (heldKeys.Contains(ScanS))
+                return;
+            if (!FishingInput.SendKey(ScanS, up: false))
+                throw new IOException("S 键按下失败。");
+            heldKeys.Add(ScanS);
+        }
+    }
+
+    private void ReleaseKey(ushort scanCode)
+    {
+        lock (inputGate)
+        {
+            if (!heldKeys.Contains(scanCode))
+                return;
+            if (!FishingInput.SendKey(scanCode, up: true))
+            {
+                Report("按键释放失败，请检查目标窗口状态");
+                return;
+            }
+            heldKeys.Remove(scanCode);
+        }
+    }
+
+    private void ReleaseHeldKeys()
+    {
+        lock (inputGate)
+        {
+            foreach (var scanCode in heldKeys.ToArray())
+                if (FishingInput.SendKey(scanCode, up: true))
+                    heldKeys.Remove(scanCode);
+        }
+    }
+
+    private void EnsureNotInSafeMode(CancellationToken cancellationToken)
+    {
+        if (isSafeMode())
+        {
+            Stop();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("安全模式已开启。");
+        }
+    }
+
+    private void Report(string status)
+    {
+        var previous = Interlocked.Exchange(ref lastReportedStatus, status);
+        if (!string.Equals(previous, status, StringComparison.Ordinal))
+            reportStatus(status);
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        shutdown.Dispose();
+    }
+}

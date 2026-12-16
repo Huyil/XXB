@@ -37,12 +37,12 @@
         <Setter Property="FontSize" Value="16" />
         <Setter Property="FontWeight" Value="Bold" />
     </Style>
-    <Style x:Key="FishingModelImportButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Content" Value="导入外部模型" />
+    <Style x:Key="FishingModelFolderButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Content" Value="打开模型文件夹" />
         <Setter Property="Width" Value="152" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="Margin" Value="6,0,0,5" />
-        <Setter Property="ToolTip" Value="从电脑选择 .onnx 模型并导入到本应用" />
+        <Setter Property="ToolTip" Value="打开此类型的用户模型目录" />
     </Style>
     <Style x:Key="FishingBenchmarkButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Content" Value="设备测速" />
@@ -545,7 +545,7 @@
                                                       ItemsSource="{Binding LineModels}" SelectedItem="{Binding LineModel, Mode=TwoWay}" />
                                             <Label Content="YOLO 模型" Target="{Binding ElementName=LineModel}" VerticalAlignment="Center" Padding="0" />
                                         </DockPanel>
-                                        <Button Style="{StaticResource FishingModelImportButton}" Command="{Binding ImportYoloModel}"
+                                        <Button Style="{StaticResource FishingModelFolderButton}" Command="{Binding OpenYoloModelFolder}"
                                                 CommandParameter="{x:Static session:YoloModelKind.WhiteLine}" />
                                     </StackPanel>
                                     <StackPanel IsEnabled="{Binding CanEditPatrolMethod}">
@@ -563,7 +563,7 @@
                                                       ItemsSource="{Binding CoastlineModels}" SelectedItem="{Binding CoastlineModel, Mode=TwoWay}" />
                                             <Label Content="YOLO 模型" Target="{Binding ElementName=CoastModel}" VerticalAlignment="Center" Padding="0" />
                                         </DockPanel>
-                                        <Button Style="{StaticResource FishingModelImportButton}" Command="{Binding ImportYoloModel}"
+                                        <Button Style="{StaticResource FishingModelFolderButton}" Command="{Binding OpenYoloModelFolder}"
                                                 CommandParameter="{x:Static session:YoloModelKind.Coastline}" />
                                     </StackPanel>
                                     <Grid>
@@ -671,7 +671,7 @@
                                               ItemsSource="{Binding DetectionModels}" SelectedItem="{Binding DetectionModel, Mode=TwoWay}" />
                                     <Label Content="YOLO 模型" Target="{Binding ElementName=FishModel}" VerticalAlignment="Center" Padding="0" />
                                 </DockPanel>
-                                <Button Style="{StaticResource FishingModelImportButton}" Command="{Binding ImportYoloModel}"
+                                <Button Style="{StaticResource FishingModelFolderButton}" Command="{Binding OpenYoloModelFolder}"
                                         CommandParameter="{x:Static session:YoloModelKind.Fish}" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>

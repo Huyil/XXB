@@ -25,9 +25,11 @@ internal sealed partial class WorkingSession
     private const int PreviousDefaultForwardMilliseconds = 150;
     /// <summary>检测环内径的上一个默认值（60），仅用于把内置模板迁到新的 150。</summary>
     private const int PreviousDefaultWhiteLineInnerRadius = 60;
+    /// <summary>范围扩张的上一个默认值（182），仅用于把配置与内置模板迁到新的 50。</summary>
+    private const int PreviousDefaultWhiteLineRadiusGrowth = 182;
     /// <summary>月卡搜索区域的旧默认值，仅用于把配置与内置模板迁到整幅宽度。</summary>
     private static readonly WindowRegion PreviousDefaultMonthCardRegion = new(1100, 580, 130, 120);
-    internal const int BuiltinPresetVersion = 19;
+    internal const int BuiltinPresetVersion = 20;
     private const string ReelOnlyTemplateName = "仅识别拉线（后台）";
     private const string DefaultFishingTemplateName = ReelOnlyTemplateName;
 
@@ -49,6 +51,7 @@ internal sealed partial class WorkingSession
             templates = MigrateBuiltinForwardMilliseconds(templates);
             templates = MigrateBuiltinDockTimings(templates);
             templates = MigrateBuiltinWhiteLineInnerRadius(templates);
+            templates = MigrateBuiltinWhiteLineRadiusGrowth(templates);
             templates = MigrateBuiltinMonthCardRegion(templates);
             templates = MigrateBuiltinWhiteLineSector(templates);
             templates = MigrateBuiltinWhiteLineRing(templates);
@@ -91,7 +94,7 @@ internal sealed partial class WorkingSession
             Find = new(TurnSpeed: 1500) { GeneralRegion = new(0, 108, 1920, 972) },
             StaminaVision = new() { Region = BuiltinStaminaRegion },
             LineTurn = 120,
-            WhiteLine = new(InnerRadius: 150, OuterRadius: 531, RadiusGrowth: 182, FeetGap: 58, MinimumPoints: 86,
+            WhiteLine = new(InnerRadius: 150, OuterRadius: 531, RadiusGrowth: 50, FeetGap: 58, MinimumPoints: 86,
                 MaximumHalfWidth: 35, TopComponents: 2, Arc: 110, ArcStart: 105, ResumeFrom: 133, ResumeTo: 165,
                 InnerRing: true),
             ReelVision = new() { BiteRegion = new(206, 123, 1531, 724) },
@@ -317,6 +320,24 @@ internal sealed partial class WorkingSession
                 Preset = preset with
                 {
                     Options = preset.Options with { WhiteLine = whiteLine with { InnerRadius = 150 } }
+                }
+            };
+        }).ToArray();
+
+    private static FishingTemplateEntry[] MigrateBuiltinWhiteLineRadiusGrowth(
+        IReadOnlyList<FishingTemplateEntry> entries) =>
+        entries.Select(item =>
+        {
+            if (item.Name is not ("海钓" or "湖钓" or ReelOnlyTemplateName) ||
+                item.Preset is not { } preset ||
+                preset.Options.WhiteLine is not { RadiusGrowth: PreviousDefaultWhiteLineRadiusGrowth } whiteLine)
+                return item;
+
+            return item with
+            {
+                Preset = preset with
+                {
+                    Options = preset.Options with { WhiteLine = whiteLine with { RadiusGrowth = 50 } }
                 }
             };
         }).ToArray();

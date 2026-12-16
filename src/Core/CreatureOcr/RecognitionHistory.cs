@@ -24,7 +24,8 @@ public sealed class RecognitionHistory(IReadOnlyDictionary<string, string> catal
     };
     private static readonly IReadOnlyDictionary<string, string> Aliases = new Dictionary<string, string>
     {
-        ["桂鱼"] = "鲑鱼", ["彩石磅皱"] = "彩石鳑鲏", ["庶目鱼"] = "遮目鱼", ["赵目鱼"] = "遮目鱼",
+        ["桂鱼"] = "鲑鱼", ["彩石磅皱"] = "彩石鳑鲏", ["彩石酵螃皱"] = "彩石鳑鲏",
+        ["庶目鱼"] = "遮目鱼", ["赵目鱼"] = "遮目鱼",
         ["意目鱼"] = "遮目鱼", ["彩虹鳜"] = "彩虹鱥", ["蟑螂"] = "蜣螂",
         ["花蚊"] = "花鳅", ["虹鱼尊"] = "虹鳟",
         ["彩虹誠"] = "彩虹鳟", ["花耿"] = "花鳅", ["青锵"] = "青鳉"

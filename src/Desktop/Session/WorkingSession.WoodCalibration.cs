@@ -28,7 +28,7 @@ internal sealed partial class WorkingSession
         ? options
         : new();
     public bool CanEditPitCalibration => !PitCalibrationRunning && !SafeMode &&
-        running.Count == 0 && !CalibrationRunning;
+        running.Count == 0 && !CalibrationRunning && !HouseFamilyAutomationRunning;
 
     public void SetPitCalibrationOptions(PitCalibrationOptions options)
     {
@@ -59,6 +59,7 @@ internal sealed partial class WorkingSession
         }
 
         if (disposed || PitCalibrationRunning || SafeMode || CalibrationRunning ||
+            HouseFamilyAutomationRunning ||
             !running.ContainsKey(ModuleId.Wood) || running.Keys.Any(module => module != ModuleId.Wood))
             return;
 

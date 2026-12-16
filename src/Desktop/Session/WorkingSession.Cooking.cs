@@ -18,7 +18,7 @@ internal sealed partial class WorkingSession
         SaveSettings();
     }
 
-    private async Task<bool> RunCookingAsync(CancellationToken cancellationToken)
+    private async Task<string> RunCookingAsync(CancellationToken cancellationToken)
     {
         var options = settings.Cooking is { IsValid: true } configured
             ? configured
@@ -31,6 +31,11 @@ internal sealed partial class WorkingSession
         var nextActionAt = TimeSpan.Zero;
         long sequence = -1;
         var warnedInvalidGeometry = false;
+        var limit = options.CookingCount;
+        var goalText = limit > 0 ? $"目标 {limit} 次" : "无限循环";
+        Log(LogLevel.Normal, "烹饪",
+            $"开始批量烹饪：{goalText}（按识别到跳过提示计数），" +
+            $"兜底 {options.NoMatchTimeoutSeconds} 秒未检测到跳过图即停止");
 
         SetPhase(ModuleId.Cooking, "等待画面");
         try
@@ -116,9 +121,18 @@ internal sealed partial class WorkingSession
                         {
                             cookingBatchCount++;
                             Notify();
+                            var progress = limit > 0 ? $"{cookingBatchCount}/{limit}" : $"{cookingBatchCount}";
                             Log(LogLevel.Normal, "烹饪",
-                                $"检测到跳过图，已点击 {options.ClickCount} 次（参考坐标 {targetX:F0},{centerY:F0}）");
-                            SetPhase(ModuleId.Cooking, "已处理跳过提示");
+                                $"检测到跳过图，已点击 {options.ClickCount} 次" +
+                                $"（第 {progress} 次，参考坐标 {targetX:F0},{centerY:F0}）");
+                            if (limit > 0 && cookingBatchCount >= limit)
+                            {
+                                var done = $"已处理 {cookingBatchCount} 次跳过，达到设定次数 {limit}，已结束";
+                                SetPhase(ModuleId.Cooking, done);
+                                return done;
+                            }
+
+                            SetPhase(ModuleId.Cooking, $"已处理跳过提示（{progress}）");
                         }
                         else
                         {
@@ -134,9 +148,11 @@ internal sealed partial class WorkingSession
                 noMatchSince ??= clock.Elapsed;
                 if (clock.Elapsed - noMatchSince.Value >= noMatchTimeout)
                 {
-                    SetPhase(ModuleId.Cooking,
-                        $"连续 {options.NoMatchTimeoutSeconds} 秒未检测到跳过图，已结束");
-                    return true;
+                    var progress = limit > 0 ? $"{cookingBatchCount}/{limit}" : $"{cookingBatchCount}";
+                    var summary = $"连续 {options.NoMatchTimeoutSeconds} 秒未检测到跳过图" +
+                                  $"（已处理 {progress} 次），已结束";
+                    SetPhase(ModuleId.Cooking, summary);
+                    return summary;
                 }
 
                 if (input.ClickReferencePoint(frame, options.FallbackClickX, options.FallbackClickY,

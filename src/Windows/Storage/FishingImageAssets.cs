@@ -20,6 +20,7 @@ internal sealed class FishingImageAssets(string builtInDirectory, string? dataDi
                 FishingImageSlot.MonthCard => "month_card.png",
                 FishingImageSlot.MonthCardRewardSkip => "month_card_reward_skip.png",
                 FishingImageSlot.FriendshipPrompt => "friendship.png",
+                FishingImageSlot.SeasonCard => "season_card.png",
                 _ => throw new ArgumentOutOfRangeException(nameof(slot))
             }));
         if (dataDirectory is null || asset.Length != 64 || !asset.All(Uri.IsHexDigit))

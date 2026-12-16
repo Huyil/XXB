@@ -31,6 +31,9 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private readonly Dispatcher uiDispatcher;
     private readonly DispatcherTimer timer;
     private StaminaScanWorker? staminaWorker;
+    private HouseFamilyAutomationWorker? houseFamilyAutomationWorker;
+    private TaskCompletionSource? houseFamilyAutomationCompletion;
+    private string houseFamilyAutomationStatus = "待启动";
     /// <summary>体力线程当前使用的轮询间隔（秒）；参数变化时据此重建线程。</summary>
     private int staminaIntervalSeconds;
     /// <summary>最近一次检测到体力耗尽的时间戳（Stopwatch）。寻路时据此短暂停掉右下角 Tab 采样。</summary>
@@ -100,6 +103,14 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 };
                 migrateSettings = true;
             }
+            if (fishing?.WhiteLine is { RadiusGrowth: PreviousDefaultWhiteLineRadiusGrowth } oldGrowth)
+            {
+                fishing = fishing with
+                {
+                    WhiteLine = oldGrowth with { RadiusGrowth = new WhiteLineOptions().RadiusGrowth }
+                };
+                migrateSettings = true;
+            }
             if (fishing?.Coastline is { DockBack: 0.5, DockRight: 0.7, DockForward: 1.3 } oldDock)
             {
                 var dock = new CoastlineOptions();
@@ -155,6 +166,70 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 };
                 migrateSettings = true;
             }
+            var normalizedHouseFamily = HouseFamilyAutomationCatalog.NormalizeFamily(settings.SelectedHouseFamily);
+            migrateSettings |= settings.SelectedHouseFamily != normalizedHouseFamily;
+            var houseFamilyEntries = new List<HouseFamilyTransferEntry>();
+            var houseFamilyEntryIds = new HashSet<Guid>();
+            if (settings.HouseFamilyEntries is { Count: > 0 } savedHouseFamilyEntries)
+            {
+                foreach (var savedEntry in savedHouseFamilyEntries)
+                {
+                    if (savedEntry is null)
+                    {
+                        migrateSettings = true;
+                        continue;
+                    }
+
+                    var entryId = savedEntry.Id;
+                    if (entryId == Guid.Empty || !houseFamilyEntryIds.Add(entryId))
+                    {
+                        entryId = Guid.NewGuid();
+                        houseFamilyEntryIds.Add(entryId);
+                        migrateSettings = true;
+                    }
+
+                    var normalizedEntry = new HouseFamilyTransferEntry(
+                        entryId,
+                        HouseFamilyAutomationCatalog.NormalizeFamily(savedEntry.Family),
+                        savedEntry.Note ?? string.Empty,
+                        savedEntry.Hotkey);
+                    if (normalizedEntry != savedEntry)
+                        migrateSettings = true;
+                    houseFamilyEntries.Add(normalizedEntry);
+                }
+            }
+            else
+            {
+                migrateSettings = true;
+            }
+
+            if (houseFamilyEntries.Count == 0)
+                houseFamilyEntries.Add(new(
+                    HouseFamilyTransferEntry.LegacyDefaultId,
+                    normalizedHouseFamily,
+                    string.Empty));
+
+            var selectedHouseFamilyEntryId = houseFamilyEntries.Any(entry =>
+                    entry.Id == settings.SelectedHouseFamilyEntryId)
+                ? settings.SelectedHouseFamilyEntryId!.Value
+                : houseFamilyEntries[0].Id;
+            migrateSettings |= settings.SelectedHouseFamilyEntryId != selectedHouseFamilyEntryId;
+            var selectedHouseFamilyEntryIndex = houseFamilyEntries.FindIndex(entry =>
+                entry.Id == selectedHouseFamilyEntryId);
+            var selectedHouseFamilyEntry = houseFamilyEntries[selectedHouseFamilyEntryIndex];
+            if (settings.HouseFamilyHotkey is { } legacyHouseFamilyHotkey)
+            {
+                if (selectedHouseFamilyEntry.Hotkey is null)
+                {
+                    selectedHouseFamilyEntry = selectedHouseFamilyEntry with
+                    {
+                        Hotkey = legacyHouseFamilyHotkey
+                    };
+                    houseFamilyEntries[selectedHouseFamilyEntryIndex] = selectedHouseFamilyEntry;
+                }
+                migrateSettings = true;
+            }
+            migrateSettings |= settings.SelectedHouseFamily != selectedHouseFamilyEntry.Family;
             settings = settings with
             {
                 Region = (settings.Region ?? DefaultOcrRegion).Normalize(),
@@ -164,7 +239,11 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 LogRetentionDays = Math.Clamp(settings.LogRetentionDays, 0, 3650),
                 CaptureMethod = Enum.IsDefined(settings.CaptureMethod)
                     ? settings.CaptureMethod
-                    : ScreenshotMethod.PrintWindow
+                    : ScreenshotMethod.PrintWindow,
+                HouseFamilyEntries = houseFamilyEntries,
+                SelectedHouseFamilyEntryId = selectedHouseFamilyEntryId,
+                SelectedHouseFamily = selectedHouseFamilyEntry.Family,
+                HouseFamilyHotkey = null
             };
             totals = settings.CreatureTotals ?? store.Read<Dictionary<string, int>>(CountsFile) ?? [];
             var migratedModels = MigrateModelNames(settings);
@@ -251,6 +330,30 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public bool LogCleanupEnabled => settings.LogCleanupEnabled;
     public int LogRetentionDays => settings.LogRetentionDays;
     public bool RunningStatusOverlayEnabled => settings.RunningStatusOverlayEnabled;
+    public RunningOverlayOptions RunningOverlayAppearance =>
+        (settings.RunningOverlayAppearance ?? RunningOverlayOptions.Default).Normalize();
+    public string SelectedHouseFamily => SelectedHouseFamilyEntry?.Family ??
+        HouseFamilyAutomationCatalog.NormalizeFamily(settings.SelectedHouseFamily);
+    public IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries =>
+        settings.HouseFamilyEntries ?? [];
+    public HouseFamilyTransferEntry? SelectedHouseFamilyEntry =>
+        HouseFamilyEntries.FirstOrDefault(entry => entry.Id == settings.SelectedHouseFamilyEntryId);
+    public bool HouseFamilyOverlayEnabled => settings.HouseFamilyOverlayEnabled;
+    public ModuleHotkey? HouseFamilyHotkey => SelectedHouseFamilyEntry?.Hotkey;
+    public bool HouseFamilyAutomationRunning =>
+        houseFamilyAutomationCompletion is { Task.IsCompleted: false };
+    public bool CanSelectHouseFamily => !HouseFamilyAutomationRunning;
+    public bool CanDeleteHouseFamilyEntry => CanSelectHouseFamily && HouseFamilyEntries.Count > 1;
+    public bool CanStartHouseFamilyAutomation => !disposed && !SafeMode &&
+        !HouseFamilyAutomationRunning && running.Count == 0 &&
+        !CalibrationRunning && !PitCalibrationRunning && SelectedHouseFamilyEntry is not null;
+    public string HouseFamilyAutomationStatus => HouseFamilyAutomationRunning
+        ? houseFamilyAutomationStatus
+        : SafeMode
+            ? "请先关闭安全模式"
+            : running.Count > 0 || CalibrationRunning || PitCalibrationRunning
+                ? "请先停止其他操作"
+                : houseFamilyAutomationStatus;
     public bool HasSeenOpenSourceNotice => settings.OpenSourceNoticeSeen;
     public WindowRegion Region => settings.Region ?? DefaultOcrRegion;
     private WindowIdentity TargetIdentity => settings.Target ?? PrintWindowCapture.DefaultTarget;
@@ -346,6 +449,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         settings = settings with { SafeMode = enabled };
         if (enabled)
         {
+            StopHouseFamilyAutomation();
             SetCalibration(false);
             SetPitCalibration(false);
             SetModuleRunning(ModuleId.Wood, false);
@@ -417,6 +521,16 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         SaveSettings();
         UpdateCapture();
         Notify();
+    }
+
+    public void SetRunningOverlayAppearance(RunningOverlayOptions options)
+    {
+        options = options.Normalize();
+        if (RunningOverlayAppearance == options)
+            return;
+
+        settings = settings with { RunningOverlayAppearance = options };
+        SaveSettings();
     }
 
     public void OpenLogDirectory()
@@ -514,7 +628,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     public void RefreshTargets()
     {
-        if (running.Count > 0 || CalibrationRunning)
+        if (running.Count > 0 || CalibrationRunning || HouseFamilyAutomationRunning)
             return;
         identities.Clear();
         foreach (var identity in windows.ListWindows())
@@ -535,7 +649,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     public void SelectTarget(WindowTarget? target)
     {
-        if (target is null || target == Target || !Targets.Contains(target) || running.Count > 0 || CalibrationRunning)
+        if (target is null || target == Target || !Targets.Contains(target) ||
+            running.Count > 0 || CalibrationRunning || HouseFamilyAutomationRunning)
             return;
         capture.Stop();
         FishingPreview = null;
@@ -600,6 +715,11 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         }
         if (disposed || running.ContainsKey(module))
             return;
+        if (HouseFamilyAutomationRunning)
+        {
+            SetPhase(module, "请先停止家庭自动化");
+            return;
+        }
         if (module == ModuleId.Fishing &&
             (CalibrationRunning || running.ContainsKey(ModuleId.Wood) || running.ContainsKey(ModuleId.Cooking)))
             return;
@@ -608,6 +728,11 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
              running.ContainsKey(ModuleId.Wood)))
         {
             SetPhase(module, SafeMode ? "请先关闭安全模式" : "请先停止其他操作模块");
+            return;
+        }
+        if (module == ModuleId.Cooking && CookingOptions.CookingCount == 0)
+        {
+            SetPhase(module, "请先填写烹饪次数");
             return;
         }
         // 识别统计只能跟着钓鱼跑，且开关要打开；不接受单独启动。
@@ -659,7 +784,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     {
         var source = run.Source;
         var woodSummary = module == ModuleId.Wood ? new WoodRunSummaryState(WoodOptions) : null;
-        var cookingEndedByCondition = false;
+        var cookingSummary = (string?)null;
         try
         {
             if (module == ModuleId.Recognition)
@@ -667,12 +792,11 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             else if (module == ModuleId.Wood)
                 await RunWoodAsync(source.Token, woodSummary!);
             else if (module == ModuleId.Cooking)
-                cookingEndedByCondition = await RunCookingAsync(source.Token);
+                cookingSummary = await RunCookingAsync(source.Token);
             else
                 await RunFishingAsync(source.Token, fishingLog);
-            var summary = cookingEndedByCondition
-                ? $"连续 {CookingOptions.NoMatchTimeoutSeconds} 秒未检测到跳过图，已结束"
-                : module == ModuleId.Wood ? $"已砍完 {WoodOptions.Rows} 行" : "已停止";
+            var summary = cookingSummary ??
+                (module == ModuleId.Wood ? $"已砍完 {WoodOptions.Rows} 行" : "已停止");
             phases[module] = summary;
             Log(LogLevel.Normal, ModuleName(module), fishingLog?.Summary("正常结束") ?? summary);
         }
@@ -1006,6 +1130,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     public void StopAll()
     {
+        StopHouseFamilyAutomation();
         foreach (var module in running.Keys.ToArray())
             SetModuleRunning(module, false);
         SetCalibration(false);
@@ -1014,8 +1139,10 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     private void UpdateCapture()
     {
-        if (!disposed && (RunningStatusOverlayEnabled ||
-                          ShouldCapture(PreviewVisible, running.Count, CalibrationRunning || PitCalibrationRunning)))
+        if (!disposed && (RunningStatusOverlayEnabled || HouseFamilyOverlayEnabled ||
+                          ShouldCapture(PreviewVisible,
+                              running.Count + (HouseFamilyAutomationRunning ? 1 : 0),
+                              CalibrationRunning || PitCalibrationRunning)))
         {
             capture.Start(TargetIdentity);
             timer.Start();
@@ -1247,6 +1374,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         var pending = running.Values.Select(run => run.Completion.Task).ToList();
         if (calibrationRun is { } calibration)
             pending.Add(calibration.Completion.Task);
+        if (houseFamilyAutomationCompletion is { Task.IsCompleted: false } houseFamilyRun)
+            pending.Add(houseFamilyRun.Task);
         StopForShutdown();
         try
         {
@@ -1319,7 +1448,13 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         MainWindowCloseBehavior CloseBehavior = MainWindowCloseBehavior.Ask,
         InferenceOptions? Keng = null, PitCalibrationOptions? PitCalibration = null,
         bool PitCalibrationEnabled = false, bool RecognitionGroupByQuality = false,
-        bool RunningStatusOverlayEnabled = false)
+        bool RunningStatusOverlayEnabled = false,
+        RunningOverlayOptions? RunningOverlayAppearance = null,
+        string? SelectedHouseFamily = null,
+        List<HouseFamilyTransferEntry>? HouseFamilyEntries = null,
+        Guid? SelectedHouseFamilyEntryId = null,
+        bool HouseFamilyOverlayEnabled = false,
+        ModuleHotkey? HouseFamilyHotkey = null)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));

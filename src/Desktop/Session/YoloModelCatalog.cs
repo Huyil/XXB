@@ -8,14 +8,14 @@ internal enum YoloModelKind { Fish, WhiteLine, Coastline, Keng }
 internal sealed class YoloModelCatalog
 {
     private readonly string assetsDirectory;
-    private readonly string? importedModelsDirectory;
+    private readonly string? userModelsDirectory;
 
-    public YoloModelCatalog(string assetsDirectory, string? importedModelsDirectory = null)
+    public YoloModelCatalog(string assetsDirectory, string? userModelsDirectory = null)
     {
         this.assetsDirectory = Path.GetFullPath(assetsDirectory);
-        this.importedModelsDirectory = importedModelsDirectory is null
+        this.userModelsDirectory = userModelsDirectory is null
             ? null
-            : Path.GetFullPath(importedModelsDirectory);
+            : Path.GetFullPath(userModelsDirectory);
     }
 
     public static YoloModelCatalog Application { get; } = CreateApplication();
@@ -29,38 +29,14 @@ internal sealed class YoloModelCatalog
             .ToArray();
     }
 
-    public string Import(YoloModelKind kind, string sourcePath)
+    public string EnsureUserModelDirectory(YoloModelKind kind)
     {
-        if (importedModelsDirectory is null)
-            throw new InvalidOperationException("当前模型目录未配置导入位置。");
-        if (!string.Equals(Path.GetExtension(sourcePath), ".onnx", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("请选择 .onnx 格式的 YOLO 模型。");
+        if (userModelsDirectory is null)
+            throw new InvalidOperationException("当前模型目录未配置用户数据位置。");
 
-        var source = Path.GetFullPath(sourcePath);
-        if (!File.Exists(source))
-            throw new FileNotFoundException("找不到所选模型文件。", source);
-
-        var destinationDirectory = Path.Combine(importedModelsDirectory, Folder(kind));
-        Directory.CreateDirectory(destinationDirectory);
-        var sourceDirectory = Path.GetDirectoryName(source);
-        if (sourceDirectory is not null &&
-            string.Equals(Path.GetFullPath(sourceDirectory), destinationDirectory, StringComparison.OrdinalIgnoreCase))
-            return Path.GetFileName(source);
-
-        var name = AvailableName(kind, Path.GetFileName(source));
-        var destination = Path.Combine(destinationDirectory, name);
-        var temporary = Path.Combine(destinationDirectory, $".{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.Copy(source, temporary);
-            File.Move(temporary, destination);
-            return name;
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
+        var directory = Path.Combine(userModelsDirectory, Folder(kind));
+        Directory.CreateDirectory(directory);
+        return directory;
     }
 
     public static string? Resolve(YoloModelKind kind, string? configured, IReadOnlyList<string> installed)
@@ -126,8 +102,8 @@ internal sealed class YoloModelCatalog
     private IEnumerable<string> Directories(YoloModelKind kind)
     {
         yield return Path.Combine(assetsDirectory, Folder(kind));
-        if (importedModelsDirectory is not null)
-            yield return Path.Combine(importedModelsDirectory, Folder(kind));
+        if (userModelsDirectory is not null)
+            yield return Path.Combine(userModelsDirectory, Folder(kind));
     }
 
     private static string[] ListDirectory(string directory)
@@ -143,22 +119,6 @@ internal sealed class YoloModelCatalog
         catch (DirectoryNotFoundException)
         {
             return [];
-        }
-    }
-
-    private string AvailableName(YoloModelKind kind, string requested)
-    {
-        var installed = List(kind);
-        if (!installed.Contains(requested, StringComparer.OrdinalIgnoreCase))
-            return requested;
-
-        var stem = Path.GetFileNameWithoutExtension(requested);
-        var extension = Path.GetExtension(requested);
-        for (var suffix = 2; ; suffix++)
-        {
-            var candidate = $"{stem} ({suffix}){extension}";
-            if (!installed.Contains(candidate, StringComparer.OrdinalIgnoreCase))
-                return candidate;
         }
     }
 

@@ -20,6 +20,12 @@
     <Resource Include="Assets/FishingTutorial.png" />
     <Resource Include="Assets/FishingLakeTutorial.png" />
     <Resource Include="Assets/WoodExample.png" />
+    <Resource Include="Assets/QualityCategoryMarker.png" />
+    <Resource Include="Assets/QualityCategoryMarkerGold.png" />
+    <Resource Include="Assets/QualityCategoryMarkerBlue.png" />
+    <Resource Include="Assets/QualityCategoryMarkerWhite.png" />
+    <Resource Include="Assets/QualityCategoryMarkerUnknown.png" />
+    <Resource Include="Assets/QualityCategoryMarkerRed.png" />
     <ProjectReference Include="../Core/Core.csproj" />
     <ProjectReference Include="../Windows/Windows.csproj" />
     <Content Include="Assets/Flowers/**/*"

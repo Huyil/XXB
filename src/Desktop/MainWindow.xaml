@@ -100,7 +100,7 @@
                                 </DataTrigger></Style.Triggers>
                             </Style></Button.Style>
                         </Button>
-                        <Button CommandParameter="GameOverlay" Content="游戏浮窗" Tag="&#xE8A7;">
+                        <Button CommandParameter="GameOverlay" Content="窗口浮窗" Tag="&#xE8A7;">
                             <Button.Style><Style TargetType="Button" BasedOn="{StaticResource ShellNav}">
                                 <Style.Triggers><DataTrigger Binding="{Binding Page}" Value="GameOverlay">
                                     <Setter Property="Selector.IsSelected" Value="True" />

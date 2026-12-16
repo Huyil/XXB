@@ -41,6 +41,7 @@ public partial class MainWindow : WorkbenchWindow
             oldViewModel.ChildXxbLaunchRequested -= OnChildXxbLaunchRequested;
             oldViewModel.ChildSessionGameLaunchRequested -= OnChildSessionGameLaunchRequested;
             oldViewModel.ChildSessionXxbActivationRequested -= OnChildSessionXxbActivationRequested;
+            oldViewModel.HouseFamilyHotkeyEditRequested -= OnHouseFamilyHotkeyEditRequested;
         }
         if (e.NewValue is WorkbenchViewModel viewModel)
         {
@@ -53,6 +54,7 @@ public partial class MainWindow : WorkbenchWindow
             viewModel.ChildXxbLaunchRequested += OnChildXxbLaunchRequested;
             viewModel.ChildSessionGameLaunchRequested += OnChildSessionGameLaunchRequested;
             viewModel.ChildSessionXxbActivationRequested += OnChildSessionXxbActivationRequested;
+            viewModel.HouseFamilyHotkeyEditRequested += OnHouseFamilyHotkeyEditRequested;
             UpdatePageContent(viewModel);
             UpdatePreviewWindow(viewModel);
             RestoreModuleHotkeys(viewModel);
@@ -200,6 +202,7 @@ public partial class MainWindow : WorkbenchWindow
             previousPage = viewModel.Page;
             PageScroll.ScrollToTop();
         }
+        RefreshHouseFamilyHotkeys(viewModel);
         UpdatePageContent(viewModel);
         UpdatePreviewWindow(viewModel);
     }

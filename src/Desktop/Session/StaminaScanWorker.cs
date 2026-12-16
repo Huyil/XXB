@@ -17,7 +17,7 @@ internal sealed record StaminaScanTiming(
     internal TimeSpan RefillKeyInterval { get; init; } = TimeSpan.FromMilliseconds(100);
 
     internal static StaminaScanTiming Default { get; } = new(
-        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(3),
         TimeSpan.FromSeconds(1),
         TimeSpan.FromMilliseconds(100),
         TimeSpan.FromMilliseconds(80));
@@ -26,6 +26,7 @@ internal sealed record StaminaScanTiming(
 internal sealed class StaminaScanWorker : IDisposable
 {
     private const int DetectionHitThreshold = 2;
+    private const int DetectionHitPercent = 20;
     private static readonly TimeSpan RecoveryFrameInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan CancelEatingSearchInterval = TimeSpan.FromSeconds(10);
     private static readonly WindowRegion CancelEatingSearchRegion = new(1360, 535, 90, 70);
@@ -413,7 +414,7 @@ internal sealed class StaminaScanWorker : IDisposable
                 shutdown.Token.ThrowIfCancellationRequested();
         }
 
-        return samples > 0 && hits * 10 >= samples * 3 ? lastHit : null;
+        return samples > 0 && hits * 100 >= samples * DetectionHitPercent ? lastHit : null;
     }
 
     private bool RefillStamina(CapturedFrame frame, bool safeMode)

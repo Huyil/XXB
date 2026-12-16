@@ -16,8 +16,8 @@
                                       SelectedItem="{Binding KengModel, Mode=TwoWay}" />
                             <Label Content="YOLO 模型" Target="{Binding ElementName=KengModel}" VerticalAlignment="Center" Padding="0" />
                         </DockPanel>
-                        <Button Style="{StaticResource FishingModelImportButton}" IsEnabled="{Binding CanEditPitCalibration}"
-                                Command="{Binding ImportYoloModel}"
+                        <Button Style="{StaticResource FishingModelFolderButton}" IsEnabled="{Binding CanEditPitCalibration}"
+                                Command="{Binding OpenYoloModelFolder}"
                                 CommandParameter="{x:Static session:YoloModelKind.Keng}" />
                         <DockPanel>
                             <ComboBox DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"

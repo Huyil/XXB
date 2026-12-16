@@ -30,13 +30,13 @@ internal sealed class PreviewSession : IWorkbenchSession
     private long logSequence;
     private bool recognitionGroupByQuality;
     private bool runningStatusOverlayEnabled;
-    private static readonly (string Name, string Habitat, string Quality, int Count)[] RecognitionSamples =
-    [
-        ("暗雷龙", "山地湖泊", "金色", 6),
-        ("白云金丝鱼", "平原湖泊", "紫色", 4),
-        ("暗纹东方鲀", "山地湖泊", "白色", 2)
-    ];
-
+    private RunningOverlayOptions runningOverlayAppearance = RunningOverlayOptions.Default;
+    private bool houseFamilyAutomationRunning;
+    private readonly List<HouseFamilyTransferEntry> houseFamilyEntries =
+        [new(HouseFamilyTransferEntry.LegacyDefaultId, HouseFamilyAutomationCatalog.DefaultFamily, string.Empty)];
+    private Guid selectedHouseFamilyEntryId = HouseFamilyTransferEntry.LegacyDefaultId;
+    private bool houseFamilyOverlayEnabled;
+    private string houseFamilyAutomationStatus = "预览模式，不会发送输入";
     public PreviewSession()
     {
         Target = Targets[0];
@@ -63,12 +63,12 @@ internal sealed class PreviewSession : IWorkbenchSession
     public bool PitCalibrationRunning => running[ModuleId.Wood] && PitCalibrationEnabled;
     public string PitCalibrationStatus => PitCalibrationRunning ? "示例：随砍树运行" : "未启动";
     public PitCalibrationOptions PitCalibrationOptions { get; private set; } = new();
-    public bool CanEditPitCalibration => !running[ModuleId.Wood];
+    public bool CanEditPitCalibration => !running[ModuleId.Wood] && !houseFamilyAutomationRunning;
     public void SavePreviewPreferences(PreviewPreferences preferences) => PreviewPreferences = preferences;
 
     public void SetPitCalibrationEnabled(bool enabled)
     {
-        if (running[ModuleId.Wood] || pitCalibrationPreference == enabled)
+        if (running[ModuleId.Wood] || houseFamilyAutomationRunning || pitCalibrationPreference == enabled)
             return;
         pitCalibrationPreference = enabled;
         Changed?.Invoke(this, EventArgs.Empty);
@@ -78,7 +78,8 @@ internal sealed class PreviewSession : IWorkbenchSession
 
     public void SetPitCalibrationOptions(PitCalibrationOptions options)
     {
-        if (!options.IsValid || running[ModuleId.Wood] || PitCalibrationOptions == options)
+        if (!options.IsValid || running[ModuleId.Wood] || houseFamilyAutomationRunning ||
+            PitCalibrationOptions == options)
             return;
         PitCalibrationOptions = options;
         Changed?.Invoke(this, EventArgs.Empty);
@@ -87,6 +88,19 @@ internal sealed class PreviewSession : IWorkbenchSession
     public bool LogCleanupEnabled { get; private set; } = true;
     public int LogRetentionDays { get; private set; }
     public bool RunningStatusOverlayEnabled => runningStatusOverlayEnabled;
+    public RunningOverlayOptions RunningOverlayAppearance => runningOverlayAppearance;
+    public string SelectedHouseFamily => SelectedHouseFamilyEntry?.Family ?? HouseFamilyAutomationCatalog.DefaultFamily;
+    public IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries => houseFamilyEntries;
+    public HouseFamilyTransferEntry? SelectedHouseFamilyEntry =>
+        houseFamilyEntries.FirstOrDefault(entry => entry.Id == selectedHouseFamilyEntryId);
+    public bool HouseFamilyOverlayEnabled => houseFamilyOverlayEnabled;
+    public ModuleHotkey? HouseFamilyHotkey => SelectedHouseFamilyEntry?.Hotkey;
+    public bool HouseFamilyAutomationRunning => houseFamilyAutomationRunning;
+    public bool CanSelectHouseFamily => !houseFamilyAutomationRunning;
+    public bool CanDeleteHouseFamilyEntry => CanSelectHouseFamily && houseFamilyEntries.Count > 1;
+    public bool CanStartHouseFamilyAutomation => !houseFamilyAutomationRunning &&
+        !running.Values.Any(active => active);
+    public string HouseFamilyAutomationStatus => houseFamilyAutomationStatus;
     public FishingOptions FishingOptions { get; private set; } = new();
     public WoodOptions WoodOptions { get; private set; } = new();
     public CookingOptions CookingOptions { get; private set; } = new();
@@ -133,22 +147,9 @@ internal sealed class PreviewSession : IWorkbenchSession
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private bool IsBusy => running.Values.Any(active => active);
+    private bool IsBusy => running.Values.Any(active => active) || houseFamilyAutomationRunning;
 
-    private IGrouping<string, (string Name, string Habitat, string Quality, int Count)>[] PreviewGroups() =>
-        RecognitionSamples.GroupBy(row => recognitionGroupByQuality ? row.Quality : row.Habitat)
-            .OrderBy(group => recognitionGroupByQuality ? QualityGroupOrder(group.Key) : 0)
-            .ThenBy(group => group.Key, StringComparer.Ordinal).ToArray();
-
-    private static int QualityGroupOrder(string group) => group switch
-    {
-        "金色" => 0,
-        "紫色" => 1,
-        "蓝色" => 2,
-        "白色" => 3,
-        "未标注" => 99,
-        _ => 4
-    };
+    private IGrouping<string, (string Name, string Habitat, string Quality, int Count)>[] PreviewGroups() => [];
 
     public ModuleState GetModule(ModuleId module)
     {
@@ -217,6 +218,8 @@ internal sealed class PreviewSession : IWorkbenchSession
 
     public void SetModuleRunning(ModuleId module, bool value)
     {
+        if (value && houseFamilyAutomationRunning)
+            return;
         if (running[module] == value)
             return;
 
@@ -257,6 +260,8 @@ internal sealed class PreviewSession : IWorkbenchSession
             return;
 
         SafeMode = enabled;
+        if (enabled)
+            StopHouseFamilyAutomation();
         Notify("调试", enabled ? "已开启安全模式" : "已关闭安全模式");
     }
 
@@ -305,6 +310,112 @@ internal sealed class PreviewSession : IWorkbenchSession
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    public void SetRunningOverlayAppearance(RunningOverlayOptions options)
+    {
+        options = options.Normalize();
+        if (runningOverlayAppearance == options)
+            return;
+        runningOverlayAppearance = options;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetSelectedHouseFamily(string family)
+    {
+        if (!HouseFamilyAutomationCatalog.IsKnownFamily(family) ||
+            !CanSelectHouseFamily || SelectedHouseFamilyEntry is not { } selectedEntry ||
+            selectedEntry.Family == family)
+            return;
+        ReplaceSelectedHouseFamilyEntry(selectedEntry with { Family = family });
+    }
+
+    public void SelectHouseFamilyEntry(Guid? id)
+    {
+        if (!CanSelectHouseFamily || id is not { } selectedId ||
+            !houseFamilyEntries.Any(entry => entry.Id == selectedId) ||
+            selectedHouseFamilyEntryId == selectedId)
+            return;
+        selectedHouseFamilyEntryId = selectedId;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void AddHouseFamilyEntry()
+    {
+        if (!CanSelectHouseFamily)
+            return;
+        var entry = HouseFamilyTransferEntry.Create(SelectedHouseFamily);
+        houseFamilyEntries.Add(entry);
+        selectedHouseFamilyEntryId = entry.Id;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void DeleteSelectedHouseFamilyEntry()
+    {
+        if (!CanDeleteHouseFamilyEntry || SelectedHouseFamilyEntry is not { } selectedEntry)
+            return;
+        houseFamilyEntries.RemoveAll(entry => entry.Id == selectedEntry.Id);
+        selectedHouseFamilyEntryId = houseFamilyEntries[0].Id;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetSelectedHouseFamilyNote(string note)
+    {
+        if (!CanSelectHouseFamily || SelectedHouseFamilyEntry is not { } selectedEntry ||
+            selectedEntry.Note == note)
+            return;
+        ReplaceSelectedHouseFamilyEntry(selectedEntry with { Note = note });
+    }
+
+    public void SetHouseFamilyOverlayEnabled(bool enabled)
+    {
+        if (houseFamilyOverlayEnabled == enabled)
+            return;
+        houseFamilyOverlayEnabled = enabled;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetHouseFamilyHotkey(ModuleHotkey? hotkey)
+    {
+        if (SelectedHouseFamilyEntry is { } selectedEntry)
+            SetHouseFamilyEntryHotkey(selectedEntry.Id, hotkey);
+    }
+
+    public void SetHouseFamilyEntryHotkey(Guid entryId, ModuleHotkey? hotkey)
+    {
+        if (!CanSelectHouseFamily ||
+            houseFamilyEntries.FirstOrDefault(entry => entry.Id == entryId) is not { } entry ||
+            entry.Hotkey == hotkey)
+            return;
+        ReplaceSelectedHouseFamilyEntry(entry with { Hotkey = hotkey });
+    }
+
+    private void ReplaceSelectedHouseFamilyEntry(HouseFamilyTransferEntry updatedEntry)
+    {
+        var index = houseFamilyEntries.FindIndex(entry => entry.Id == updatedEntry.Id);
+        if (index < 0)
+            return;
+        houseFamilyEntries[index] = updatedEntry;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void StartHouseFamilyAutomation(Guid? entryId = null)
+    {
+        if (!CanStartHouseFamilyAutomation ||
+            (entryId is { } requestedId && !houseFamilyEntries.Any(entry => entry.Id == requestedId)))
+            return;
+        houseFamilyAutomationRunning = true;
+        houseFamilyAutomationStatus = "预览模拟运行，不会发送输入";
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void StopHouseFamilyAutomation()
+    {
+        if (!houseFamilyAutomationRunning)
+            return;
+        houseFamilyAutomationRunning = false;
+        houseFamilyAutomationStatus = "预览模拟已停止";
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SetThemeModeKey(string key)
     {
         if (!ThemeManager.IsKnownKey(key) || ThemeModeKey == key)
@@ -342,6 +453,8 @@ internal sealed class PreviewSession : IWorkbenchSession
         running[ModuleId.Wood] = false;
         running[ModuleId.Cooking] = false;
         WoodPaused = false;
+        houseFamilyAutomationRunning = false;
+        houseFamilyAutomationStatus = "预览模拟已停止";
         Notify("运行", "已停止全部任务");
     }
 

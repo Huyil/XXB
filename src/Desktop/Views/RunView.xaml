@@ -213,6 +213,21 @@
                                     <ColumnDefinition Width="105" />
                                     <ColumnDefinition Width="34" />
                                 </Grid.ColumnDefinitions>
+                                <TextBlock Text="烹饪次数" VerticalAlignment="Center"
+                                           ToolTip="0 不可启动；-1 为无限循环；正数按识别到跳过提示的次数计" />
+                                <controls:IntegerBox Grid.Column="1" Minimum="-1" Maximum="9999"
+                                                     IsEnabled="{Binding CanEditCooking}"
+                                                     AutomationProperties.Name="烹饪次数"
+                                                     Value="{Binding CookingCount, Mode=TwoWay}" />
+                                <TextBlock Grid.Column="2" Text="次" VerticalAlignment="Center"
+                                           Style="{StaticResource Supporting}" Margin="6,0,0,0" />
+                            </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="105" />
+                                    <ColumnDefinition Width="34" />
+                                </Grid.ColumnDefinitions>
                                 <TextBlock Text="Esc 等待最大时长" VerticalAlignment="Center"
                                            ToolTip="连续这么久没在右上角搜到 Esc 跳过图标，就自动停止批量烹饪" />
                                 <controls:IntegerBox Grid.Column="1" Minimum="1" Maximum="3600"

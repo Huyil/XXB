@@ -14,6 +14,7 @@ public partial class MainWindow
     private const int HotkeyMessage = 0x0312;
     private const uint NoRepeat = 0x4000;
     private readonly Dictionary<ModuleRow, List<HotkeyRegistration>> moduleHotkeys = [];
+    private readonly Dictionary<Guid, List<HotkeyRegistration>> houseFamilyHotkeys = [];
     private HwndSource? hotkeySource;
     private int nextHotkeyId;
     private ModuleHotkeyDialog? hotkeyDialog;
@@ -38,6 +39,81 @@ public partial class MainWindow
         finally { hotkeyDialog = null; }
     }
 
+    internal void EditHouseFamilyHotkey()
+    {
+        if (DataContext is not WorkbenchViewModel viewModel)
+            return;
+
+        if (viewModel.SelectedHouseFamilyEntry is not { } entry)
+            return;
+
+        var dialog = new ModuleHotkeyDialog(
+            entry.DisplayLabel,
+            entry.Hotkey,
+            hotkey => ChangeHouseFamilyHotkey(entry.Id, hotkey))
+        {
+            Owner = this
+        };
+        hotkeyDialog = dialog;
+        try { dialog.ShowDialog(); }
+        finally { hotkeyDialog = null; }
+    }
+
+    private string? ChangeHouseFamilyHotkey(Guid entryId, ModuleHotkey hotkey)
+    {
+        if (hotkeySource is not { } source || DataContext is not WorkbenchViewModel viewModel)
+            return "无法设置热键。";
+        if (!viewModel.CanSelectHouseFamily)
+            return "请先停止当前传送操作。";
+        if (!viewModel.HouseFamilyEntries.Any(entry => entry.Id == entryId))
+            return "传送项目已不存在。";
+        if (!hotkey.IsSupported())
+            return "无法使用此热键。";
+        if (moduleHotkeys.Keys.Any(module => module.Hotkey is { } existing &&
+                GetRegisteredHotkeys(module, existing).Contains(hotkey)))
+            return "此热键已分配给另一个模块。";
+        if (viewModel.HouseFamilyEntries.Any(entry =>
+                entry.Id != entryId && entry.Hotkey == hotkey))
+            return "此热键已分配给另一个传送项目。";
+
+        var alreadyRegistered = houseFamilyHotkeys.TryGetValue(entryId, out var currentRegistrations) &&
+                                currentRegistrations.Any(registration => registration.Hotkey == hotkey);
+        var replacement = alreadyRegistered ? null : TryRegister(source.Handle, hotkey);
+        if (!alreadyRegistered && replacement is null)
+            return "此热键不可用或已被占用。";
+
+        houseFamilyHotkeys.TryGetValue(entryId, out var previousRegistrations);
+        if (replacement is not null)
+            houseFamilyHotkeys[entryId] = replacement;
+
+        try
+        {
+            viewModel.SaveHouseFamilyHotkey(entryId, hotkey);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (replacement is not null)
+            {
+                houseFamilyHotkeys.Remove(entryId);
+                UnregisterHotkeys(source.Handle, replacement);
+            }
+            if (previousRegistrations is not null)
+                houseFamilyHotkeys[entryId] = previousRegistrations;
+            return "无法保存热键设置。";
+        }
+
+        if (replacement is not null)
+        {
+            if (previousRegistrations is not null)
+                UnregisterHotkeys(source.Handle, previousRegistrations);
+        }
+        viewModel.SetHouseFamilyHotkeyError(entryId, null);
+        return null;
+    }
+
+    private void OnHouseFamilyHotkeyEditRequested(object? sender, EventArgs e) =>
+        EditHouseFamilyHotkey();
+
     internal string? ChangeModuleHotkey(ModuleRow module, ModuleHotkey? hotkey)
     {
         if (hotkeySource is not { } source || DataContext is not WorkbenchViewModel viewModel ||
@@ -51,6 +127,9 @@ public partial class MainWindow
                 return "无法使用此热键。";
             if (viewModel.Modules.Any(other => other != module && other.Hotkey == value))
                 return "此热键已分配给另一个模块。";
+            if (GetRegisteredHotkeys(module, value)
+                .Any(candidate => viewModel.HouseFamilyEntries.Any(entry => entry.Hotkey == candidate)))
+                return "此热键已分配给传送自动化。";
             replacement = TryRegister(source.Handle, module, value);
             if (replacement is null)
                 return "此热键不可用或已被占用。";
@@ -94,18 +173,88 @@ public partial class MainWindow
             else
                 module.SetHotkeyError("此热键不可用或已被占用。");
         }
+
+        houseFamilyHotkeys.Clear();
+        foreach (var entry in viewModel.HouseFamilyEntries)
+            viewModel.SetHouseFamilyHotkeyError(entry.Id, null);
+        RefreshHouseFamilyHotkeys(viewModel);
+    }
+
+    internal void RefreshHouseFamilyHotkeys(WorkbenchViewModel viewModel)
+    {
+        if (hotkeySource is not { } source)
+            return;
+
+        var entries = viewModel.HouseFamilyEntries.ToDictionary(entry => entry.Id);
+        foreach (var (entryId, registrations) in houseFamilyHotkeys.ToArray())
+        {
+            if (entries.TryGetValue(entryId, out var entry) &&
+                registrations.Any(registration => registration.Hotkey == entry.Hotkey))
+                continue;
+
+            UnregisterHotkeys(source.Handle, registrations);
+            houseFamilyHotkeys.Remove(entryId);
+        }
+
+        foreach (var entry in viewModel.HouseFamilyEntries)
+        {
+            if (entry.Hotkey is not { } hotkey)
+            {
+                viewModel.SetHouseFamilyHotkeyError(entry.Id, null);
+                continue;
+            }
+
+            if (houseFamilyHotkeys.TryGetValue(entry.Id, out var current) &&
+                current.Any(registration => registration.Hotkey == hotkey))
+            {
+                viewModel.SetHouseFamilyHotkeyError(entry.Id, null);
+                continue;
+            }
+
+            var conflictsWithModule = moduleHotkeys.Keys.Any(module => module.Hotkey is { } moduleHotkey &&
+                GetRegisteredHotkeys(module, moduleHotkey).Contains(hotkey));
+            var conflictsWithTransfer = houseFamilyHotkeys.Values
+                .SelectMany(registrations => registrations)
+                .Any(registration => registration.Hotkey == hotkey);
+            if (conflictsWithModule || conflictsWithTransfer)
+            {
+                viewModel.SetHouseFamilyHotkeyError(entry.Id, "此热键已分配给另一个模块或传送项目。");
+                continue;
+            }
+
+            if (hotkey.IsSupported() && TryRegister(source.Handle, hotkey) is { } registrations)
+            {
+                houseFamilyHotkeys.Add(entry.Id, registrations);
+                viewModel.SetHouseFamilyHotkeyError(entry.Id, null);
+            }
+            else
+            {
+                viewModel.SetHouseFamilyHotkeyError(entry.Id, "此热键不可用或已被占用。");
+            }
+        }
     }
 
     private List<HotkeyRegistration>? TryRegister(nint window, ModuleRow module, ModuleHotkey hotkey)
+        => TryRegister(window, hotkey, GetRegisteredHotkeys(module, hotkey));
+
+    private List<HotkeyRegistration>? TryRegister(nint window, ModuleHotkey hotkey)
+        => TryRegister(window, hotkey, [hotkey]);
+
+    private List<HotkeyRegistration>? TryRegister(
+        nint window,
+        ModuleHotkey hotkey,
+        IEnumerable<ModuleHotkey> hotkeysToRegister)
     {
         var registrations = new List<HotkeyRegistration>();
-        foreach (var registeredHotkey in GetRegisteredHotkeys(module, hotkey))
+        foreach (var registeredHotkey in hotkeysToRegister)
         {
             do
             {
                 nextHotkeyId = nextHotkeyId % 0xBFFF + 1;
             }
-            while (moduleHotkeys.Values.SelectMany(entries => entries).Any(entry => entry.Id == nextHotkeyId));
+            while (moduleHotkeys.Values.SelectMany(entries => entries)
+                       .Concat(houseFamilyHotkeys.Values.SelectMany(entries => entries))
+                       .Any(entry => entry.Id == nextHotkeyId));
 
             var virtualKey = KeyInterop.VirtualKeyFromKey(registeredHotkey.Key);
             if (!RegisterHotKey(window, nextHotkeyId, (uint)registeredHotkey.Modifiers | NoRepeat, (uint)virtualKey))
@@ -134,6 +283,22 @@ public partial class MainWindow
         if (message != HotkeyMessage)
             return 0;
 
+        foreach (var (entryId, registrations) in houseFamilyHotkeys)
+        {
+            foreach (var registration in registrations)
+            {
+                if (registration.Id != id)
+                    continue;
+
+                handled = true;
+                if (hotkeyDialog is { } dialog)
+                    dialog.CaptureRegisteredHotkey(registration.Hotkey);
+                else if (DataContext is WorkbenchViewModel viewModel)
+                    viewModel.ToggleHouseFamilyAutomation(entryId);
+                return 0;
+            }
+        }
+
         foreach (var (module, registrations) in moduleHotkeys)
         {
             foreach (var registration in registrations)
@@ -161,9 +326,14 @@ public partial class MainWindow
     private void UnregisterModuleHotkeys()
     {
         if (hotkeySource is { } source)
+        {
             foreach (var registration in moduleHotkeys.Values)
                 UnregisterHotkeys(source.Handle, registration);
+            foreach (var registration in houseFamilyHotkeys.Values)
+                UnregisterHotkeys(source.Handle, registration);
+        }
         moduleHotkeys.Clear();
+        houseFamilyHotkeys.Clear();
     }
 
     private void ReleaseModuleHotkeys()
