@@ -28,7 +28,8 @@ internal sealed partial class WorkbenchViewModel
     private string recognitionCardFilterKey = AllFishFilterKey;
     private bool hasLoadedRecognitionCardData;
     private IReadOnlyList<RecognitionDetailGroup>? lastRecognitionCardDetails;
-    private IReadOnlyDictionary<string, string>? lastRecognitionShimmerScreenshots;
+    private IReadOnlyDictionary<string, string>? lastRecognitionRunShimmerScreenshots;
+    private IReadOnlyDictionary<string, string>? lastRecognitionTotalShimmerScreenshots;
     private IReadOnlyList<RecognitionFishData> recognitionFishData = [];
     private IReadOnlyList<RecognitionCardFilter> recognitionAllFilters = [];
     private IReadOnlyList<RecognitionCardFilter> recognitionQualityFilters = [];
@@ -88,7 +89,8 @@ internal sealed partial class WorkbenchViewModel
     private void OpenRecognitionShimmerScreenshot(object? parameter)
     {
         if (parameter is not string fishName ||
-            !session.RecognitionShimmerScreenshots.TryGetValue(fishName, out var path))
+            recognitionFishData.FirstOrDefault(fish => fish.Name == fishName) is not { } fish ||
+            CurrentShimmerScreenshotPath(fish) is not { } path)
             return;
 
         try
@@ -125,9 +127,11 @@ internal sealed partial class WorkbenchViewModel
     private void RefreshRecognitionCardData()
     {
         var details = session.RecognitionDetailGroups;
-        var shimmerScreenshots = session.RecognitionShimmerScreenshots;
+        var runShimmerScreenshots = session.RecognitionRunShimmerScreenshots;
+        var totalShimmerScreenshots = session.RecognitionShimmerScreenshots;
         if (hasLoadedRecognitionCardData && ReferenceEquals(details, lastRecognitionCardDetails) &&
-            ScreenshotPathsEqual(shimmerScreenshots, lastRecognitionShimmerScreenshots))
+            ScreenshotPathsEqual(runShimmerScreenshots, lastRecognitionRunShimmerScreenshots) &&
+            ScreenshotPathsEqual(totalShimmerScreenshots, lastRecognitionTotalShimmerScreenshots))
             return;
 
         var catalog = session.GetCatalog().GroupBy(entry => entry.Name, StringComparer.Ordinal)
@@ -135,7 +139,9 @@ internal sealed partial class WorkbenchViewModel
         var counts = details.SelectMany(group => group.Rows)
             .GroupBy(row => row.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
-        var fishNames = counts.Keys.Concat(shimmerScreenshots.Keys).Distinct(StringComparer.Ordinal);
+        var fishNames = counts.Keys.Concat(runShimmerScreenshots.Keys)
+            .Concat(totalShimmerScreenshots.Keys)
+            .Distinct(StringComparer.Ordinal);
         recognitionFishData = fishNames.Select(name =>
             {
                 var rows = counts.GetValueOrDefault(name, []);
@@ -157,14 +163,19 @@ internal sealed partial class WorkbenchViewModel
                     habitats.Length == 0 ? ["未收录"] : habitats,
                     quality)
                 {
-                    ShimmerScreenshotPath = shimmerScreenshots.GetValueOrDefault(name)
+                    RunShimmerScreenshotPath = runShimmerScreenshots.GetValueOrDefault(name),
+                    TotalShimmerScreenshotPath = totalShimmerScreenshots.GetValueOrDefault(name)
                 };
             })
-            .Where(fish => fish.RunCount > 0 || fish.TotalCount > 0 || fish.ShimmerScreenshotPath is not null)
+            .Where(fish => fish.RunCount > 0 || fish.TotalCount > 0 ||
+                fish.RunShimmerScreenshotPath is not null || fish.TotalShimmerScreenshotPath is not null)
             .ToArray();
 
         lastRecognitionCardDetails = details;
-        lastRecognitionShimmerScreenshots = new Dictionary<string, string>(shimmerScreenshots, StringComparer.Ordinal);
+        lastRecognitionRunShimmerScreenshots =
+            new Dictionary<string, string>(runShimmerScreenshots, StringComparer.Ordinal);
+        lastRecognitionTotalShimmerScreenshots =
+            new Dictionary<string, string>(totalShimmerScreenshots, StringComparer.Ordinal);
         hasLoadedRecognitionCardData = true;
         if (!FilterExists(recognitionCardFilterKey))
             recognitionCardFilterKey = AllFishFilterKey;
@@ -174,7 +185,7 @@ internal sealed partial class WorkbenchViewModel
     private void RefreshRecognitionCardLists()
     {
         var fish = recognitionFishData
-            .Where(item => CurrentCount(item) > 0 || item.ShimmerScreenshotPath is not null)
+            .Where(item => CurrentCount(item) > 0 || CurrentShimmerScreenshotPath(item) is not null)
             .ToArray();
         var total = fish.Sum(CurrentCount);
         recognitionAllFilters =
@@ -196,12 +207,12 @@ internal sealed partial class WorkbenchViewModel
             return new RecognitionCardFilter(QualityFilterKey(quality), ShortQuality(quality), count,
                 true, false, recognitionCardFilterKey == QualityFilterKey(quality), brush,
                 quality == "白色" ? WhiteQualityOutlineBrush : brush, 0,
-                fish.Any(item => item.Quality == quality && item.ShimmerScreenshotPath is not null));
+                fish.Any(item => item.Quality == quality && CurrentShimmerScreenshotPath(item) is not null));
         }).ToArray();
 
         var habitatCounts = fish.SelectMany(item => item.Habitats
                 .Select(habitat => (Habitat: habitat, Count: CurrentCount(item),
-                    HasShimmer: item.ShimmerScreenshotPath is not null)))
+                    HasShimmer: CurrentShimmerScreenshotPath(item) is not null)))
             .GroupBy(item => item.Habitat, StringComparer.Ordinal)
             .Select(group => new
             {
@@ -237,7 +248,7 @@ internal sealed partial class WorkbenchViewModel
                 return new RecognitionFishCard(item.Name, CurrentCount(item), item.Habitats,
                     item.Quality, brush, QualityTintBrush(item.Quality),
                     item.Quality == "白色" ? WhiteQualityOutlineBrush : brush,
-                    item.ShimmerScreenshotPath is not null, item.ShimmerScreenshotPath);
+                    CurrentShimmerScreenshotPath(item) is not null, CurrentShimmerScreenshotPath(item));
             })
             .ToArray();
     }
@@ -267,6 +278,9 @@ internal sealed partial class WorkbenchViewModel
 
     private int CurrentCount(RecognitionFishData fish) =>
         recognitionCumulativeScope ? fish.TotalCount : fish.RunCount;
+
+    private string? CurrentShimmerScreenshotPath(RecognitionFishData fish) =>
+        recognitionCumulativeScope ? fish.TotalShimmerScreenshotPath : fish.RunShimmerScreenshotPath;
 
     private static string QualityFilterKey(string quality) => $"quality:{quality}";
     private static string HabitatFilterKey(string habitat) => $"habitat:{habitat}";
@@ -334,7 +348,8 @@ internal sealed partial class WorkbenchViewModel
     private sealed record RecognitionFishData(string Name, int RunCount, int TotalCount,
         IReadOnlyList<string> Habitats, string Quality)
     {
-        public string? ShimmerScreenshotPath { get; init; }
+        public string? RunShimmerScreenshotPath { get; init; }
+        public string? TotalShimmerScreenshotPath { get; init; }
     }
 }
 

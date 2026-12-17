@@ -13,7 +13,7 @@ internal sealed partial class WorkbenchViewModel
     private UiCommand? editHouseFamilyHotkey;
     private UiCommand? startHouseFamilyEntry;
 
-    public IReadOnlyList<string> HouseFamilyChoices => HouseFamilyAutomationCatalog.FamilyNames;
+    public IReadOnlyList<string> HouseFamilyChoices => HouseFamilyAutomationCatalog.TransferTargetNames;
     public IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries => session.HouseFamilyEntries;
     public ObservableCollection<HouseFamilyTransferEntryRowViewModel> HouseFamilyEntryRows => houseFamilyEntryRows;
     public HouseFamilyTransferEntry? SelectedHouseFamilyEntry

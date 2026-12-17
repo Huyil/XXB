@@ -3,8 +3,8 @@ using XXB.Core.Woodcutting;
 namespace XXB.Windows.Inference;
 
 /// <summary>
-/// 坑位场景的只读发布点：由视觉检测线程写入，砍树路线线程读取。
-/// 真实框与预测框都发布，路线只把框的 x 中心当作过坑参考点。
+/// 砖位场景的只读发布点：由视觉检测线程写入，砍树路线线程读取。
+/// 真实框与预测框都发布，路线只把框的 x 中心当作经过砖位的参考点。
 /// </summary>
 public sealed class PitSceneSource : IWoodVision
 {

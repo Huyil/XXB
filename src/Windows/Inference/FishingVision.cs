@@ -87,7 +87,7 @@ public sealed class FishingVision : IDisposable
         FishingImageSlot.Tool => ToolLabelRegion,
         FishingImageSlot.FriendshipPrompt => FriendshipPromptRegion,
         FishingImageSlot.NewCatchDialogue => options.NewCatchDialogueRegion,
-        FishingImageSlot.Shimmer => WindowRegion.Full,
+        FishingImageSlot.Shimmer => WindowRegion.FromEdges(900, 900, 1700, 1200),
         FishingImageSlot.MonthCard => options.MonthCardRegion,
         FishingImageSlot.MonthCardRewardSkip => new(1017, 1009, 68, 56),
         FishingImageSlot.SeasonCard => options.MonthCardRegion,

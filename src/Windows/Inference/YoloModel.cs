@@ -31,7 +31,7 @@ public sealed partial class YoloModel(string path, OnnxBackend backend, string? 
         double scale, int padX, int padY, float threshold, bool includeBoxes)
     {
         if (tensor.Rank != 3 || tensor.Dimensions[2] != 6 && tensor.Dimensions[1] < 5)
-            throw new InvalidOperationException("坑位模型输出格式不受支持。");
+            throw new InvalidOperationException("砖位模型输出格式不受支持。");
         if (!CaptureCoordinateMapper.TryGetClientArea(frame, out var clientArea))
             return includeBoxes ? [] : null;
 

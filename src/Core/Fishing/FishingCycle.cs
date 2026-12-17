@@ -193,8 +193,9 @@ public sealed class FishingCycle(FishingOptions? settings = null)
                     detections.Dequeue();
                 if (frame.Fish.HasValue && IsFishConfirmed(now))
                 {
+                    // 确认鱼只切阶段，不再附带下压移动；下压只留给寻路开始时那一次。
                     Enter(FishingStage.Align, now, FishingTransitionReason.FishLocated);
-                    return [new(ActionKind.Move, 0, InitialDown)];
+                    return [];
                 }
                 return [];
 

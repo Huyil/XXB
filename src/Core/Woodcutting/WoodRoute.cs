@@ -81,11 +81,11 @@ public interface IWoodInput
     }
 }
 
-/// <summary>屏幕参考坐标（1920×1080）下的一个坑位框。</summary>
+/// <summary>屏幕参考坐标（1920×1080）下的一个砖位检测框。</summary>
 public sealed record WoodPit(double CenterX, double CenterY, double Width, double Height,
     bool IsPredicted = false);
 
-/// <summary>坑位检测的只读快照。由独立的视觉线程发布，砍树线程只读。</summary>
+/// <summary>砖位检测的只读快照。由独立的视觉线程发布，砍树线程只读。</summary>
 public sealed record WoodScene(IReadOnlyList<WoodPit> Pits, PitLineFit? Line, long Sequence = 0)
 {
     public static readonly WoodScene Empty = new([], null);
@@ -98,7 +98,7 @@ public sealed record WoodScene(IReadOnlyList<WoodPit> Pits, PitLineFit? Line, lo
 
 public interface IWoodVision
 {
-    /// <summary>最近一帧的坑位场景；视觉线程未就绪时为 null。</summary>
+    /// <summary>最近一帧的砖位场景；视觉线程未就绪时为 null。</summary>
     WoodScene? Scene { get; }
 }
 
@@ -122,15 +122,15 @@ public static class WoodRoute
     private const double MoveScale = 2.0;
     private const int RowEdgeConfirmationFrames = 2;
     private const int RowEdgeConfirmationTimeout = 750;
-    /// <summary>行尾人物基点越过边缘真实坑框中心时沿用的容差。</summary>
+    /// <summary>行尾人物基点越过边缘真实砖框中心时沿用的容差。</summary>
     private const double RowEdgePitCenterTolerance = 30;
     /// <summary>排除集里的框与当前框 x 相差在此范围内，视为同一棵，跳过判定。</summary>
     private const double IgnoredMatchDistance = 60;
     /// <summary>
     /// 第一行向右、下一行向左的蛇形路线：
-    /// 行首长按右键砍第一棵 → 按住方向键行进，人物基点相对坑框中心进入配置范围即算到达 →
+    /// 行首长按右键砍第一棵 → 按住方向键行进，人物基点相对砖框中心进入配置范围即算到达 →
     /// 按住 W 插入脉冲，按下左键后再释放方向键和 W；重复 (Columns-1) 次。
-    /// 换行后使用新行真实坑框拟合线对齐基线，再按行号锁定边缘坑框并对齐到对应一侧。
+    /// 换行后使用新行真实砖框拟合线对齐基线，再按行号锁定边缘砖框并对齐到对应一侧。
     /// </summary>
     public static async Task<WoodRunResult> RunAsync(WoodOptions options, IWoodInput input, IWoodVision vision,
         WoodViewport viewport, Action<int, int> progress, CancellationToken cancellationToken,
@@ -187,8 +187,8 @@ public static class WoodRoute
     }
 
     /// <summary>
-    /// 走向下一棵树：按住方向键，等人物基点 x 跨过某个坑框的 x 中心，
-    /// 补一个 W 脉冲踩到坑里，按下左键后立刻松开方向键。
+    /// 走向下一棵树：按住方向键，等人物基点 x 跨过某个砖框的 x 中心，
+    /// 补一个 W 脉冲踩到砖位上，按下左键后立刻松开方向键。
     /// </summary>
     private static async Task AdvanceTreeAsync(WoodOptions options, IWoodInput input, IWoodVision vision,
         WoodViewport viewport, WoodKey direction, bool pickupEnabled,
@@ -258,8 +258,8 @@ public static class WoodRoute
     }
 
     /// <summary>
-    /// 按住方向键期间，只要人物基点相对任意坑框（真实框或预测框）中心的有符号偏移
-    /// 落入配置范围，就判定到达；负值表示人物在坑中心左侧，正值表示在右侧。
+    /// 按住方向键期间，只要人物基点相对任意砖框（真实框或预测框）中心的有符号偏移
+    /// 落入配置范围，就判定到达；负值表示人物在砖位中心左侧，正值表示在右侧。
     /// 起步第一帧先把已经在容差内的框（刚砍完的那一棵）记入排除集，之后每帧跟随它们移动并跳过，
     /// 避免站在原地就被判成「又走到了一棵」。
     /// </summary>
@@ -304,7 +304,7 @@ public static class WoodRoute
             }
         }
 
-        throw new TimeoutException("等待走到坑位中心超时，请检查坑位识别或移动速度。");
+        throw new TimeoutException("等待走到砖位中心超时，请检查砖位识别或移动速度。");
     }
 
     private static bool IsWithinPitCenterRange(double centerX, int feetX, WoodOptions options)
@@ -343,7 +343,7 @@ public static class WoodRoute
         await HoldForwardUntilBaselineAsync(input, vision, options.EffectiveRowAdvance, beforeAdvanceSequence,
             cancellationToken);
 
-        // 第2行锁定右侧边缘框，人物站在坑右侧；第3行反向，之后逐行交替。
+        // 第2行锁定右侧边缘框，人物站在砖位右侧；第3行反向，之后逐行交替。
         await AlignToBaselineAsync(input, vision, viewport, options.BaselineDistance, cancellationToken);
         var pitOffset = movingRight ? -options.PitSideDistance : options.PitSideDistance;
         await AlignToPitOffsetAsync(input, vision, viewport, options, movingRight, pitOffset, cancellationToken);
@@ -379,7 +379,7 @@ public static class WoodRoute
         CancellationToken cancellationToken) =>
         waitForStaminaRecovery?.Invoke(cancellationToken) ?? Task.CompletedTask;
 
-    /// <summary>按住 W 至少 1 秒；之后等待新一行的真实坑框拟合出基线，最多按住 maxDuration 毫秒。</summary>
+    /// <summary>按住 W 至少 1 秒；之后等待新一行的真实砖框拟合出基线，最多按住 maxDuration 毫秒。</summary>
     private static async Task HoldForwardUntilBaselineAsync(IWoodInput input, IWoodVision vision, int maxDuration,
         long afterSequence, CancellationToken cancellationToken)
     {
@@ -403,7 +403,7 @@ public static class WoodRoute
             }
 
             if (!HasFreshBaseline(vision.Scene, afterSequence))
-                throw new TimeoutException("换行前进期间未识别到新一行的坑位基线。");
+                throw new TimeoutException("换行前进期间未识别到新一行的砖位基线。");
         }
         finally
         {
@@ -437,12 +437,12 @@ public static class WoodRoute
             await input.HoldAsync(key, PulseFor(error), cancellationToken);
         }
 
-        throw new TimeoutException("对齐坑位基线超时。");
+        throw new TimeoutException("对齐砖位基线超时。");
     }
 
     /// <summary>
     /// 选取换行方向对应的边缘真实框，根据目标偏移做一次固定时长的横移。
-    /// pitOffset 是坑中心相对人物基点的偏移，因此负数表示人物站在坑右侧。
+    /// pitOffset 是砖位中心相对人物基点的偏移，因此负数表示人物站在砖位右侧。
     /// </summary>
     private static async Task AlignToPitOffsetAsync(IWoodInput input, IWoodVision vision, WoodViewport viewport,
         WoodOptions options, bool chooseRightmost, double pitOffset, CancellationToken cancellationToken)
@@ -471,7 +471,7 @@ public static class WoodRoute
             return;
         }
 
-        throw new TimeoutException("横向对齐真实坑框超时。");
+        throw new TimeoutException("横向对齐真实砖框超时。");
     }
 
     /// <summary>点到直线的有符号垂直距离，正数表示点在直线下方（屏幕 y 更大一侧）。</summary>

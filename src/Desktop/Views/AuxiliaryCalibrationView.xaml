@@ -8,7 +8,7 @@
             <controls:FishingColumns>
                 <controls:FishingColumns.Left>
                     <StackPanel>
-                        <TextBlock Text="坑位模型" Style="{StaticResource FishingHeading}" />
+                        <TextBlock Text="砖位模型" Style="{StaticResource FishingHeading}" />
                         <DockPanel>
                             <ComboBox x:Name="KengModel" DockPanel.Dock="Right" IsEnabled="{Binding CanEditPitCalibration}"
                                       Style="{StaticResource FishingModelChoice}"

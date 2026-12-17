@@ -90,6 +90,12 @@ internal sealed partial class WorkbenchViewModel
         set => UpdateRunningOverlayAppearance(options => options with { OpacityPercent = value });
     }
 
+    public int RunningOverlayHoverOpacity
+    {
+        get => RunningOverlayAppearance.HoverOpacityPercent;
+        set => UpdateRunningOverlayAppearance(options => options with { HoverOpacityPercent = value });
+    }
+
     public int RunningOverlayFontSize
     {
         get => RunningOverlayAppearance.FontSize;
@@ -177,6 +183,7 @@ internal sealed partial class WorkbenchViewModel
                      nameof(RunningOverlayTextColor),
                      nameof(RunningOverlayBorderColor),
                      nameof(RunningOverlayOpacity),
+                     nameof(RunningOverlayHoverOpacity),
                      nameof(RunningOverlayFontSize),
                      nameof(RunningOverlayBorderWidth),
                      nameof(RunningOverlayBorderColorKey),
@@ -198,6 +205,7 @@ internal sealed partial class WorkbenchViewModel
     {
         runningStatusOverlayView.HouseFamilyTransferCommand = StartHouseFamilyAutomationForEntry;
         runningStatusOverlayInteractiveView.HouseFamilyTransferCommand = StartHouseFamilyAutomationForEntry;
+        runningStatusOverlayInteractiveView.HoverStateChanged = runningStatusOverlayView.SetHoverState;
         idleRunningStatusOverlay = new RunningStatusOverlayIdleState(VisibleModules, session.HouseFamilyEntries);
         houseFamilyRunningOverlay = new HouseFamilyRunningOverlayState();
         runningStatusOverlayTimer.Tick += OnRunningStatusOverlayTick;
@@ -364,7 +372,7 @@ internal sealed partial class WorkbenchViewModel
 
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public bool IsRunning => isRunning;
-        public string OverlayTitle => "家装传送";
+        public string OverlayTitle => "传送点";
         public bool ShowOverlayPhase => isRunning && !string.IsNullOrWhiteSpace(overlayPhase);
         public string OverlayPhase => overlayPhase;
 

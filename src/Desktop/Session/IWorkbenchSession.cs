@@ -133,6 +133,7 @@ internal interface IWorkbenchSession
     bool RecognitionGroupByQuality => false;
     string? LatestRecognizedFish => null;
     IReadOnlyDictionary<string, string> RecognitionShimmerScreenshots => new Dictionary<string, string>();
+    IReadOnlyDictionary<string, string> RecognitionRunShimmerScreenshots => new Dictionary<string, string>();
     void SetRecognitionGroupByQuality(bool enabled) { }
     PatrolMethod PatrolMethod => PatrolMethod.WhiteLine;
     void SetPatrolMethod(PatrolMethod method) { }
@@ -148,6 +149,8 @@ internal interface IWorkbenchSession
     IReadOnlyList<RecognitionCountGroup> RecognitionGroups { get; }
     /// <summary>本次运行（一次启停）的识别统计；不支持时为空。</summary>
     IReadOnlyList<RecognitionCountGroup> RecognitionRunGroups => [];
+    /// <summary>本次钓鱼运行中检测到的焕彩鱼数量。</summary>
+    int RecognitionRunShimmerCount => 0;
     /// <summary>明细：本次运行与累计并列，供统计页表格使用。</summary>
     IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups => [];
     /// <summary>清空「本次运行」与「本进程累计」计数；历史总量不受影响。</summary>

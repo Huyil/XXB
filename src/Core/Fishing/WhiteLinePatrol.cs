@@ -4,7 +4,7 @@ public sealed record WhiteLineOptions(int FeetX = 960, int FeetY = 680, int Inne
     int OuterRadius = 500, int RadiusGrowth = 50, int FeetGap = 45, int Arc = 110, int MinimumPoints = 25,
     int MaximumHalfWidth = 80, int TopComponents = 3, int MinimumRadialSpan = 0, int ResumeFrom = 133, int ResumeTo = 165,
     bool InnerRing = true, int DPulseMilliseconds = 300, int DPulseIntervalMilliseconds = 5000,
-    int ArcStart = 105, int TurnDecayPercent = 60)
+    int ArcStart = 105, int TurnDecayPercent = 4)
 {
     /// <summary>扇区起点归一化到 0–360（0=右、90=下、180=左、270=上）。</summary>
     public int SectorStart => ((ArcStart % 360) + 360) % 360;

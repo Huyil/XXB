@@ -3,7 +3,7 @@ namespace XXB.Core.Woodcutting;
 public sealed record PitLinePoint(double X, double Y);
 
 /// <summary>
-/// 屏幕坐标中的坑位拟合结果。角度范围归一到 [-90, 90]，正角度表示右侧更低。
+/// 屏幕坐标中的砖位拟合结果。角度范围归一到 [-90, 90]，正角度表示右侧更低。
 /// </summary>
 public sealed record PitLineFit(
     double AngleDegrees,

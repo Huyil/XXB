@@ -28,9 +28,31 @@
                                             </Grid.ColumnDefinitions>
                                             <controls:IntegerBox Style="{StaticResource FishingNumber}"
                                                                  HorizontalAlignment="Right"
-                                                                 Minimum="35" Maximum="100"
+                                                                 Minimum="0" Maximum="100"
                                                                  Value="{Binding RunningOverlayOpacity, Mode=TwoWay}"
                                                                  AutomationProperties.Name="浮窗透明度" />
+                                            <TextBlock Grid.Column="1" Text="%" Style="{StaticResource Supporting}"
+                                                       Margin="4,7,0,0" VerticalAlignment="Top" />
+                                        </Grid>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="悬停不透明度" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="0"
+                                                                 Maximum="100"
+                                                                 Value="{Binding RunningOverlayHoverOpacity, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="浮窗悬停不透明度" />
                                             <TextBlock Grid.Column="1" Text="%" Style="{StaticResource Supporting}"
                                                        Margin="4,7,0,0" VerticalAlignment="Top" />
                                         </Grid>
@@ -226,7 +248,7 @@
                             </controls:FishingColumns.Right>
                         </controls:FishingColumns>
                     </TabItem>
-                    <TabItem Header="家装传送">
+                    <TabItem Header="传送点">
                         <controls:FishingColumns LeftWidth="2*">
                             <controls:FishingColumns.Left>
                                 <StackPanel>
@@ -326,7 +348,7 @@
                                                               Color="#806B5237" Opacity="0.2" />
                                         </Border.Effect>
                                         <StackPanel>
-                                            <TextBlock Text="家装传送"
+                                            <TextBlock Text="传送点"
                                                        FontFamily="汉仪元隆黑, HYYuanLongHei, Microsoft YaHei UI, Segoe UI"
                                                        Foreground="{Binding RunningOverlayTextColor}"
                                                        FontSize="{Binding RunningOverlayFontSize}" />

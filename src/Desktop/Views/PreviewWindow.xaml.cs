@@ -332,9 +332,9 @@ public partial class PreviewWindow : WorkbenchWindow
             Refresh();
         };
         row.Children.Add(pitGroupButton);
-        pitBoxesSwitch = CreatePitSwitch("土坑框");
+        pitBoxesSwitch = CreatePitSwitch("砖框");
         pitLineSwitch = CreatePitSwitch("砍树校准线");
-        pitRegionSwitch = CreatePitSwitch("土坑中间区域");
+        pitRegionSwitch = CreatePitSwitch("砖中间区域");
         row.Children.Add(pitBoxesSwitch);
         row.Children.Add(pitLineSwitch);
         row.Children.Add(pitRegionSwitch);

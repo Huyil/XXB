@@ -10,7 +10,7 @@ public sealed record PitLayoutPrediction(
     int PredictedCount);
 
 /// <summary>
-/// Uses a short, stable history of real坑框 to fill only obvious gaps.
+/// Uses a short, stable history of real brick boxes to fill only obvious gaps.
 /// Predictions are deliberately bounded so a fully lost target cannot drive the camera forever.
 /// </summary>
 public sealed class PitLayoutPredictor

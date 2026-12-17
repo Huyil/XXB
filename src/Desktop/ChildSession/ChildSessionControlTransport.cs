@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -23,7 +24,8 @@ internal sealed record ChildControlRequest(
 internal sealed record ChildControlModuleState(string Id, string Name, bool IsRunning, string Phase);
 internal sealed record ChildControlLog(DateTime Time, string Level, string Source, string Message, long Sequence);
 internal sealed record ChildControlRecognitionFish(string Name, int RunCount, int TotalCount,
-    string[] Habitats, string Quality, string? ShimmerScreenshotPath);
+    string[] Habitats, string Quality, string? RunShimmerScreenshotPath = null,
+    [property: JsonPropertyName("ShimmerScreenshotPath")] string? TotalShimmerScreenshotPath = null);
 internal sealed record ChildControlResponse(
     bool Succeeded,
     string? Error,
@@ -300,8 +302,10 @@ internal sealed class ChildSessionControlServer : IDisposable
                 StringComparer.Ordinal);
         var catalog = session.GetCatalog().GroupBy(entry => entry.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
-        var shimmerScreenshots = session.RecognitionShimmerScreenshots;
-        var recognition = counts.Keys.Concat(shimmerScreenshots.Keys)
+        var runShimmerScreenshots = session.RecognitionRunShimmerScreenshots;
+        var totalShimmerScreenshots = session.RecognitionShimmerScreenshots;
+        var recognition = counts.Keys.Concat(runShimmerScreenshots.Keys)
+            .Concat(totalShimmerScreenshots.Keys)
             .Distinct(StringComparer.Ordinal)
             .Select(name =>
             {
@@ -321,14 +325,17 @@ internal sealed class ChildSessionControlServer : IDisposable
                     .Where(quality => quality.Length > 0)
                     .Distinct(StringComparer.Ordinal)
                     .ToArray();
-                var shimmerPath = shimmerScreenshots.GetValueOrDefault(name);
+                var runShimmerPath = runShimmerScreenshots.GetValueOrDefault(name);
+                var totalShimmerPath = totalShimmerScreenshots.GetValueOrDefault(name);
                 var count = counts.GetValueOrDefault(name);
                 return new ChildControlRecognitionFish(name, count.RunCount, count.TotalCount,
                     habitats.Length == 0 ? ["未收录"] : habitats,
                     qualities.Length == 1 ? qualities[0] : "未标注",
-                    shimmerPath is null ? null : Path.GetRelativePath(session.DataDirectory, shimmerPath));
+                    runShimmerPath is null ? null : Path.GetRelativePath(session.DataDirectory, runShimmerPath),
+                    totalShimmerPath is null ? null : Path.GetRelativePath(session.DataDirectory, totalShimmerPath));
             })
-            .Where(fish => fish.RunCount > 0 || fish.TotalCount > 0 || fish.ShimmerScreenshotPath is not null)
+            .Where(fish => fish.RunCount > 0 || fish.TotalCount > 0 ||
+                fish.RunShimmerScreenshotPath is not null || fish.TotalShimmerScreenshotPath is not null)
             .ToArray();
         return new ChildControlResponse(succeeded, error, sessionId, modules, logs,
             viewModel.FishingTemplates.ToArray(), viewModel.SelectedFishingTemplate,

@@ -145,6 +145,33 @@ public sealed class FishingInput
         finally { SendMouse(4); }
     }
 
+    public bool DragReferencePoint(CapturedFrame frame, double referenceX, double referenceY,
+        int deltaX, int deltaY, bool safeMode)
+    {
+        if (safeMode || !IsTarget(frame.Window, frame.ProcessId) || !IsForeground(frame) ||
+            !CaptureCoordinateMapper.TryMapReferencePointToClient(
+                frame, referenceX, referenceY, out var clientX, out var clientY))
+            return false;
+
+        var point = new NativePoint
+        {
+            X = (int)Math.Round(clientX),
+            Y = (int)Math.Round(clientY)
+        };
+        if (!ClientToScreen(frame.Window, ref point) || !SetCursorPos(point.X, point.Y) ||
+            !IsForeground(frame) || !SendMouse(2))
+            return false;
+
+        try
+        {
+            return SetCursorPos(point.X + deltaX, point.Y + deltaY);
+        }
+        finally
+        {
+            SendMouse(4);
+        }
+    }
+
     internal static (int X, int Y) RegionCenterClientPoint(WindowRegion region, int clientWidth, int clientHeight)
     {
         if (clientWidth <= 0)

@@ -336,7 +336,7 @@ internal sealed partial class WorkbenchViewModel
             { SliderId = "LineThreshold", InputId = "LineValue" };
         FishConfidence = new("鱼（id0）", 5, 95, _ => DetectionThreshold, () => DetectionThreshold, value => DetectionThreshold = value, "%")
             { SliderId = "DetectionThreshold", InputId = "DetectionValue" };
-        PitConfidenceField = new("坑（id0）", 5, 95, _ => PitConfidence, () => PitConfidence,
+        PitConfidenceField = new("砖（id0）", 5, 95, _ => PitConfidence, () => PitConfidence,
             value => PitConfidence = value, "%")
             { SliderId = "PitConfidenceThreshold", InputId = "PitConfidenceValue" };
         WhiteFilterFields = [.. WhiteLineFields.Skip(4).Take(4), WhiteLineFields[9]];

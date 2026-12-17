@@ -239,7 +239,7 @@ internal sealed class MonthCardWorker : IDisposable
     private void SendEscape()
     {
         FishingInput.SendKey(EscapeScanCode, up: false);
-        try { Wait(30); }
+        try { Wait(80); }
         finally { FishingInput.SendKey(EscapeScanCode, up: true); }
     }
 

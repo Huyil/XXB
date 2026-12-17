@@ -327,7 +327,7 @@ internal sealed class PreviewSession : IWorkbenchSession
 
     public void SetHouseFamilyEntryFamily(Guid entryId, string family)
     {
-        if (!HouseFamilyAutomationCatalog.IsKnownFamily(family) ||
+        if (!HouseFamilyAutomationCatalog.IsKnownTarget(family) ||
             !CanSelectHouseFamily ||
             houseFamilyEntries.FirstOrDefault(entry => entry.Id == entryId) is not { } entry ||
             entry.Family == family)

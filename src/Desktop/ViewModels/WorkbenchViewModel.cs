@@ -1224,6 +1224,8 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public string RecognitionRunRuntime => owner.RecognitionRunRuntime;
     public int RecognitionTotalCount => owner.RecognitionTotalCount;
     public int RecognitionRunTotalCount => owner.RecognitionRunTotalCount;
+    public int RecognitionRunShimmerCount => session.RecognitionRunShimmerCount;
+    public bool ShowRecognitionRunShimmerCount => RecognitionRunShimmerCount > 0;
     public string RecognitionEfficiency => owner.RecognitionEfficiency;
     public string RecognitionRunEfficiency => owner.RecognitionRunEfficiency;
     public bool RecognitionRunScopeSelected

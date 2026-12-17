@@ -9,20 +9,24 @@ namespace XXB.Desktop.Session;
 
 internal static class HouseFamilyAutomationCatalog
 {
+    public const string PierDestination = "码头";
+
     private static readonly string[] names =
     [
         "热贝尔", "萨飞里", "缇卡", "伊佐奇", "云果",
         "多杰郎", "哈佩诺", "鹤玉", "蛮蛮", "绵朵莉"
     ];
+    private static readonly string[] transferTargetNames = [.. names, PierDestination];
 
     public static IReadOnlyList<string> FamilyNames { get; } = Array.AsReadOnly(names);
+    public static IReadOnlyList<string> TransferTargetNames { get; } = Array.AsReadOnly(transferTargetNames);
     public const string DefaultFamily = "热贝尔";
 
-    public static bool IsKnownFamily(string? family) =>
-        family is not null && names.Contains(family, StringComparer.Ordinal);
+    public static bool IsKnownTarget(string? target) =>
+        target is not null && transferTargetNames.Contains(target, StringComparer.Ordinal);
 
-    public static string NormalizeFamily(string? family) =>
-        IsKnownFamily(family) ? family! : DefaultFamily;
+    public static string NormalizeTarget(string? target) =>
+        IsKnownTarget(target) ? target! : DefaultFamily;
 
     public static string AssetPath(string fileName) =>
         Path.Combine(AppContext.BaseDirectory, "assets", "house-family", fileName);
@@ -80,21 +84,37 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
     {
         if (Interlocked.Exchange(ref started, 1) != 0)
             throw new InvalidOperationException("家庭自动化任务已启动。");
-        if (!HouseFamilyAutomationCatalog.IsKnownFamily(family))
-            throw new InvalidDataException("请选择有效的家庭名称。");
+        if (!HouseFamilyAutomationCatalog.IsKnownTarget(family))
+            throw new InvalidDataException("请选择有效的传送目标。");
 
         var cancellationToken = shutdown.Token;
         try
         {
             Report("正在准备识别图片");
+            using var houseSearch = new FishingImageSearch(
+                File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("家装.png")),
+                new ImageSearchOptions());
+
+            if (family == HouseFamilyAutomationCatalog.PierDestination)
+            {
+                using var exitSearch = new FishingImageSearch(
+                    File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("脱离.png")),
+                    new ImageSearchOptions());
+                using var entranceSearch = new FishingImageSearch(
+                    File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("入口.png")),
+                    new ImageSearchOptions());
+
+                await RunPierAutomationAsync(
+                    houseSearch, exitSearch, entranceSearch, afterSequence, cancellationToken)
+                    .ConfigureAwait(false);
+                Report("已完成");
+                return;
+            }
+
             var familyAssets = HouseFamilyAutomationCatalog.FamilyNames.ToDictionary(
                 name => name,
                 name => File.ReadAllBytes(HouseFamilyAutomationCatalog.FamilyAssetPath(name)),
                 StringComparer.Ordinal);
-
-            using var houseSearch = new FishingImageSearch(
-                File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("家装.png")),
-                new ImageSearchOptions());
             using var familySearch = new FishingImageSearch(familyAssets[family], new ImageSearchOptions());
             using var fSearch = new FishingImageSearch(
                 File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("F.png")),
@@ -147,6 +167,76 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
         }
     }
 
+    private async Task RunPierAutomationAsync(
+        FishingImageSearch houseSearch,
+        FishingImageSearch exitSearch,
+        FishingImageSearch entranceSearch,
+        long afterSequence,
+        CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Report("正在搜索家装");
+            var (houseFrame, houseHit) = await FindMatchAsync(
+                houseSearch, HouseDecorationRegion, "正在搜索家装", afterSequence,
+                sendEscapeOnMiss: true, holdS: false, cancellationToken).ConfigureAwait(false);
+            var draggedHouse = await DragMatchUpAsync(
+                houseFrame, houseHit, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+
+            CapturedFrame exitFrame;
+            ImageSearchHit exitHit;
+            try
+            {
+                Report("正在搜索脱离");
+                (exitFrame, exitHit) = await FindMatchAsync(
+                    exitSearch, WindowRegion.Full, "正在搜索脱离", draggedHouse.Sequence,
+                    sendEscapeOnMiss: false, holdS: false, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                Report("未找到脱离，重新搜索家装");
+                afterSequence = latestFrame()?.Sequence ?? draggedHouse.Sequence;
+                continue;
+            }
+
+            await Task.Delay(FamilySelectionDelay, cancellationToken).ConfigureAwait(false);
+            var clickedExit = await ClickMatchAsync(
+                exitFrame, exitHit, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+
+            Report("正在点击第一个坐标");
+            var clickedFirstPoint = await ClickPointAsync(
+                clickedExit, 1376, 564, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+
+            Report("正在点击第二个坐标");
+            await Task.Delay(BetweenCoordinateClicksDelay, cancellationToken).ConfigureAwait(false);
+            var clickedSecondPoint = await ClickPointAsync(
+                clickedFirstPoint, 1376, 564, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+
+            var (entranceFrame, entranceHit) = await FindMatchAsync(
+                entranceSearch, WindowRegion.Full, "正在搜索入口", clickedSecondPoint.Sequence,
+                sendEscapeOnMiss: false, holdS: false, cancellationToken,
+                onMissAsync: async (frame, searchToken) =>
+                {
+                    await ClickPointAsync(
+                        frame, 380, 750, "等待目标窗口前台", searchToken).ConfigureAwait(false);
+                    await Task.Delay(BetweenCoordinateClicksDelay, searchToken).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+
+            if (!CaptureCoordinateMapper.TryMapFramePointToReference(
+                    entranceFrame, entranceHit.X + entranceHit.Width / 2d,
+                    entranceHit.Y + entranceHit.Height / 2d, out var entranceX, out var entranceY))
+                throw new InvalidOperationException("无法将入口匹配位置映射到目标窗口坐标。");
+
+            var clickedEntrance = await ClickPointAsync(
+                entranceFrame, entranceX, entranceY, "等待目标窗口前台", cancellationToken)
+                .ConfigureAwait(false);
+            await ClickPointAsync(
+                clickedEntrance, entranceX, entranceY, "等待目标窗口前台", cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+    }
+
     private async Task<(CapturedFrame Frame, ImageSearchHit Hit)> FindMatchAsync(
         FishingImageSearch search,
         WindowRegion region,
@@ -154,13 +244,13 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
         long afterSequence,
         bool sendEscapeOnMiss,
         bool holdS,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CapturedFrame, CancellationToken, Task>? onMissAsync = null)
     {
         using var searchTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         searchTimeout.CancelAfter(SearchTimeout);
         var searchToken = searchTimeout.Token;
         var startedAt = Stopwatch.GetTimestamp();
-        var nextEscapeAt = TimeSpan.Zero;
 
         void ThrowIfSearchTimedOut()
         {
@@ -197,12 +287,15 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
                 if (hit is { } match)
                     return (frame, match);
 
-                var elapsed = Stopwatch.GetElapsedTime(startedAt);
-                if (sendEscapeOnMiss && elapsed >= nextEscapeAt)
+                if (sendEscapeOnMiss)
                 {
                     Report("未找到家装，正在按 Esc 重试");
                     await TapKeyAsync(frame, ScanEscape, searchToken).ConfigureAwait(false);
-                    nextEscapeAt = elapsed + EscapeRetryInterval;
+                    await Task.Delay(EscapeRetryInterval, searchToken).ConfigureAwait(false);
+                }
+                else if (onMissAsync is not null)
+                {
+                    await onMissAsync(frame, searchToken).ConfigureAwait(false);
                 }
             }
         }
@@ -210,6 +303,30 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
             searchTimeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException($"{stage}超过 5 秒，已结束本次自动化。");
+        }
+    }
+
+    private async Task<CapturedFrame> DragMatchUpAsync(
+        CapturedFrame frame,
+        ImageSearchHit hit,
+        string waitingStatus,
+        CancellationToken cancellationToken)
+    {
+        if (!CaptureCoordinateMapper.TryMapFramePointToReference(
+                frame, hit.X + hit.Width / 2d, hit.Y + hit.Height / 2d,
+                out var referenceX, out var referenceY))
+            throw new InvalidOperationException("无法将家装匹配位置映射到目标窗口坐标。");
+
+        var input = new FishingInput();
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureNotInSafeMode(cancellationToken);
+            if (input.DragReferencePoint(frame, referenceX, referenceY, 0, -550, safeMode: false))
+                return frame;
+
+            Report(waitingStatus);
+            frame = await WaitForNextFrameAsync(frame.Sequence, cancellationToken).ConfigureAwait(false);
         }
     }
 

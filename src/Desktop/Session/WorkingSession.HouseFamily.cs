@@ -12,7 +12,7 @@ internal sealed partial class WorkingSession
 
     public void SetHouseFamilyEntryFamily(Guid entryId, string family)
     {
-        if (!CanSelectHouseFamily || !HouseFamilyAutomationCatalog.IsKnownFamily(family) ||
+        if (!CanSelectHouseFamily || !HouseFamilyAutomationCatalog.IsKnownTarget(family) ||
             HouseFamilyEntries.FirstOrDefault(entry => entry.Id == entryId) is not { } entry ||
             entry.Family == family)
             return;

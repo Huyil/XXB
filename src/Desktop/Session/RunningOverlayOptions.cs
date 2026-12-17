@@ -24,14 +24,17 @@ internal sealed record RunningOverlayOptions(
 {
     public int BorderWidth { get; init; } = 1;
     public string BorderColorKey { get; init; } = "white";
+    public int HoverOpacityPercent { get; init; } = 30;
 
     public static RunningOverlayOptions Default { get; } = new();
 
     public RunningOverlayOptions Normalize()
     {
+        var opacityPercent = Math.Clamp(OpacityPercent, 0, 100);
         var normalized = this with
         {
-            OpacityPercent = Math.Clamp(OpacityPercent, 35, 100),
+            OpacityPercent = opacityPercent,
+            HoverOpacityPercent = Math.Clamp(HoverOpacityPercent, 0, 100),
             FontSize = Math.Clamp(FontSize, 9, 20),
             BackgroundColorKey = BackgroundColorKey is "warm" or "charcoal" or "moss" or "blue" or "light"
                 ? BackgroundColorKey

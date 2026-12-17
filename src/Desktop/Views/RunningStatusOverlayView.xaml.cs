@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -13,6 +14,8 @@ public partial class RunningStatusOverlayView : UserControl
 {
     private static readonly TimeSpan CapsuleMoveDuration = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan DetailsTransitionDuration = TimeSpan.FromMilliseconds(340);
+    private static readonly TimeSpan OpacityTransitionDuration = TimeSpan.FromMilliseconds(180);
+    private static readonly TimeSpan HoverTrackingInterval = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan StateFadeOutDuration = TimeSpan.FromMilliseconds(90);
     private static readonly TimeSpan StateResizeDuration = TimeSpan.FromMilliseconds(260);
     private static readonly TimeSpan StateFadeInDuration = TimeSpan.FromMilliseconds(150);
@@ -27,7 +30,10 @@ public partial class RunningStatusOverlayView : UserControl
     private object? _pendingDataContext;
     private bool _detailsTransitioning;
     private bool _contentTransitioning;
+    private bool _isHovered;
+    private bool _reportedHoverState;
     private readonly bool _isInteractiveLayer;
+    private readonly DispatcherTimer _hoverTrackingTimer;
     private Brush _transferButtonForeground = Brushes.White;
 
     public static readonly DependencyProperty IsDetailsExpandedProperty =
@@ -53,8 +59,18 @@ public partial class RunningStatusOverlayView : UserControl
     public RunningStatusOverlayView(bool isInteractiveLayer = false)
     {
         _isInteractiveLayer = isInteractiveLayer;
+        _hoverTrackingTimer = new DispatcherTimer(DispatcherPriority.Input)
+        {
+            Interval = HoverTrackingInterval
+        };
+        _hoverTrackingTimer.Tick += OnHoverTrackingTick;
         InitializeComponent();
         IsHitTestVisible = isInteractiveLayer;
+        if (isInteractiveLayer)
+        {
+            Loaded += OnInteractiveViewLoaded;
+            Unloaded += OnInteractiveViewUnloaded;
+        }
         DataContextChanged += OnOverlayDataContextChanged;
         DetailsContent.LayoutUpdated += OnDetailsContentLayoutUpdated;
         DetailsPanel.Clip = _detailsPanelClip;
@@ -97,6 +113,95 @@ public partial class RunningStatusOverlayView : UserControl
         get => (RunningOverlayOptions)GetValue(AppearanceProperty);
         set => SetValue(AppearanceProperty, value);
     }
+
+    internal Action<bool>? HoverStateChanged { get; set; }
+
+    internal void SetHoverState(bool isHovered)
+    {
+        if (_isInteractiveLayer || _isHovered == isHovered)
+            return;
+
+        _isHovered = isHovered;
+        ApplyOverlayOpacity(animate: true);
+    }
+
+    private void OnInteractiveViewLoaded(object sender, RoutedEventArgs e)
+    {
+        _hoverTrackingTimer.Start();
+        UpdateHoverStateFromCursor();
+    }
+
+    private void OnInteractiveViewUnloaded(object sender, RoutedEventArgs e)
+    {
+        _hoverTrackingTimer.Stop();
+        ReportHoverState(false);
+    }
+
+    private void OnHoverTrackingTick(object? sender, EventArgs e) =>
+        UpdateHoverStateFromCursor();
+
+    private void UpdateHoverStateFromCursor()
+    {
+        if (!IsLoaded || !IsVisible || !GetCursorPos(out var cursor))
+        {
+            ReportHoverState(false);
+            return;
+        }
+
+        var screenPoint = new Point(cursor.X, cursor.Y);
+        var isOverOverlay =
+            IsPointerWithin(CapsuleBorder, screenPoint) ||
+            IsPointerWithin(DetailsCard, screenPoint);
+        if (!isOverOverlay)
+        {
+            ReportHoverState(false);
+            return;
+        }
+
+        var isOverTransferButton = FindVisuals<Button>(OverlayStack)
+            .Any(button => IsPointerWithin(button, screenPoint));
+        ReportHoverState(!isOverTransferButton);
+    }
+
+    private void ReportHoverState(bool isHovered)
+    {
+        if (_reportedHoverState == isHovered)
+            return;
+
+        _reportedHoverState = isHovered;
+        HoverStateChanged?.Invoke(isHovered);
+    }
+
+    private static bool IsPointerWithin(FrameworkElement element, Point screenPoint)
+    {
+        if (!element.IsVisible || element.ActualWidth <= 0 || element.ActualHeight <= 0)
+            return false;
+
+        try
+        {
+            var topLeft = element.PointToScreen(new Point(0, 0));
+            var bottomRight = element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight));
+            return screenPoint.X >= Math.Min(topLeft.X, bottomRight.X) &&
+                   screenPoint.X <= Math.Max(topLeft.X, bottomRight.X) &&
+                   screenPoint.Y >= Math.Min(topLeft.Y, bottomRight.Y) &&
+                   screenPoint.Y <= Math.Max(topLeft.Y, bottomRight.Y);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out NativePoint point);
 
     public static bool GetIsDetailsExpanded(DependencyObject target) =>
         (bool)target.GetValue(IsDetailsExpandedProperty);
@@ -300,7 +405,7 @@ public partial class RunningStatusOverlayView : UserControl
             ? options.OffsetX
             : -options.OffsetX;
         PositionTransform.Y = top ? options.OffsetY : -options.OffsetY;
-        OverlayStack.Opacity = options.OpacityPercent / 100d;
+        ApplyOverlayOpacity(animate: IsLoaded);
 
         var fontSize = options.FontSize;
         var foreground = new SolidColorBrush(options.TextColorKey switch
@@ -347,6 +452,32 @@ public partial class RunningStatusOverlayView : UserControl
         if (GetIsDetailsExpanded(this))
             DetailsPanel.Visibility = Visibility.Visible;
         ApplyLayerAppearance();
+    }
+
+    private void ApplyOverlayOpacity(bool animate)
+    {
+        var options = Appearance.Normalize();
+        var opacityPercent = !_isInteractiveLayer && _isHovered
+            ? options.HoverOpacityPercent
+            : options.OpacityPercent;
+        var targetOpacity = opacityPercent / 100d;
+        if (!animate || !IsLoaded)
+        {
+            OverlayStack.BeginAnimation(UIElement.OpacityProperty, null);
+            OverlayStack.Opacity = targetOpacity;
+            return;
+        }
+
+        var currentOpacity = OverlayStack.Opacity;
+        OverlayStack.BeginAnimation(
+            UIElement.OpacityProperty,
+            new DoubleAnimation
+            {
+                From = currentOpacity,
+                To = targetOpacity,
+                Duration = new Duration(OpacityTransitionDuration),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+            });
     }
 
     private void ApplyLayerAppearance()

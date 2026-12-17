@@ -21,7 +21,7 @@
                           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           Focusable="False">
                 <StackPanel>
-                    <TextBlock Text="家装传送" Foreground="Transparent"
+                    <TextBlock Text="传送点" Foreground="Transparent"
                                FontSize="{Binding RunningOverlayFontSize}"
                                IsHitTestVisible="False" />
                     <ItemsControl ItemsSource="{Binding HouseFamilyEntries}" Margin="0,3,0,0">

@@ -49,9 +49,12 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private Dictionary<string, int> sessionCounts = [];
     private IReadOnlyDictionary<string, string> shimmerScreenshotPaths =
         new Dictionary<string, string>(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, string> recognitionRunShimmerScreenshotPaths =
+        new Dictionary<string, string>(StringComparer.Ordinal);
     private string? latestRecognizedFish;
     /// <summary>本次运行（识别统计模块一次启停）的计数，模块启动时清零。</summary>
     private Dictionary<string, int> runCounts = [];
+    private int recognitionRunShimmerCount;
     private int currentWoodRow;
     private int currentWoodTree;
     private int completedWoodTreeCount;
@@ -137,6 +140,16 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 fishing = oldForward with { ForwardMilliseconds = FishingOptions.DefaultForwardMilliseconds };
                 migrateSettings = true;
             }
+            if (fishing is { LineTurn: 120 } oldTurn)
+            {
+                fishing = oldTurn with { LineTurn = 150 };
+                migrateSettings = true;
+            }
+            if (fishing?.WhiteLine is { TurnDecayPercent: 60 } oldDecay)
+            {
+                fishing = fishing with { WhiteLine = fishing.WhiteLine with { TurnDecayPercent = 4 } };
+                migrateSettings = true;
+            }
             // 居中区间回到 40~60：之前按 45~55 迁移过的再改回来，用户手动调过的不动。
             if (fishing is { LeftEnd: 45, RightStart: 55 } oldCenter)
             {
@@ -165,7 +178,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 };
                 migrateSettings = true;
             }
-            var normalizedHouseFamily = HouseFamilyAutomationCatalog.NormalizeFamily(settings.SelectedHouseFamily);
+            var normalizedHouseFamily = HouseFamilyAutomationCatalog.NormalizeTarget(settings.SelectedHouseFamily);
             migrateSettings |= settings.SelectedHouseFamily != normalizedHouseFamily;
             var houseFamilyEntries = new List<HouseFamilyTransferEntry>();
             var houseFamilyEntryIds = new HashSet<Guid>();
@@ -189,7 +202,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
                     var normalizedEntry = new HouseFamilyTransferEntry(
                         entryId,
-                        HouseFamilyAutomationCatalog.NormalizeFamily(savedEntry.Family),
+                        HouseFamilyAutomationCatalog.NormalizeTarget(savedEntry.Family),
                         savedEntry.Note ?? string.Empty,
                         savedEntry.Hotkey);
                     if (normalizedEntry != savedEntry)
@@ -296,6 +309,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public string? LatestRecognizedFish => Volatile.Read(ref latestRecognizedFish);
     public IReadOnlyDictionary<string, string> RecognitionShimmerScreenshots =>
         Volatile.Read(ref shimmerScreenshotPaths);
+    public IReadOnlyDictionary<string, string> RecognitionRunShimmerScreenshots =>
+        Volatile.Read(ref recognitionRunShimmerScreenshotPaths);
     public bool SupportsCalibration => true;
     public YoloModelCatalog ModelCatalog { get; }
     public bool BackgroundReel => settings.BackgroundReel;
@@ -316,6 +331,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public IReadOnlyList<RecognitionCountGroup> RecognitionGroups { get; private set; } = [];
     /// <summary>本次运行的识别统计（分组后）。模块停止后保留最后一次的结果。</summary>
     public IReadOnlyList<RecognitionCountGroup> RecognitionRunGroups { get; private set; } = [];
+    public int RecognitionRunShimmerCount => Volatile.Read(ref recognitionRunShimmerCount);
     /// <summary>明细表数据：本次运行与累计并列（沿用累计的分组与排序）。</summary>
     public IReadOnlyList<RecognitionDetailGroup> RecognitionDetailGroups { get; private set; } = [];
     public CapturedFrame? PreviewFrame => PreviewVisible || PitCalibrationRunning ? capture.PreviewFrame : null;
@@ -331,7 +347,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public RunningOverlayOptions RunningOverlayAppearance =>
         (settings.RunningOverlayAppearance ?? RunningOverlayOptions.Default).Normalize();
     public string SelectedHouseFamily => SelectedHouseFamilyEntry?.Family ??
-        HouseFamilyAutomationCatalog.NormalizeFamily(settings.SelectedHouseFamily);
+        HouseFamilyAutomationCatalog.NormalizeTarget(settings.SelectedHouseFamily);
     public IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries =>
         settings.HouseFamilyEntries ?? [];
     public HouseFamilyTransferEntry? SelectedHouseFamilyEntry =>
@@ -750,7 +766,13 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
         var run = new SessionRun();
         var fishingLog = module == ModuleId.Fishing ? new FishingRunLog() : null;
-        if (module == ModuleId.Wood)
+        if (module == ModuleId.Fishing)
+        {
+            Interlocked.Exchange(ref recognitionRunShimmerCount, 0);
+            Volatile.Write(ref recognitionRunShimmerScreenshotPaths,
+                new Dictionary<string, string>(StringComparer.Ordinal));
+        }
+        else if (module == ModuleId.Wood)
         {
             currentWoodRow = 0;
             currentWoodTree = 0;
@@ -1039,21 +1061,30 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
 
     private void RenameShimmerScreenshotPaths(IReadOnlyDictionary<string, string> renames)
     {
-        var current = Volatile.Read(ref shimmerScreenshotPaths);
-        if (!current.Keys.Any(renames.ContainsKey))
-            return;
+        Volatile.Write(ref shimmerScreenshotPaths,
+            RenameShimmerScreenshotPaths(Volatile.Read(ref shimmerScreenshotPaths), renames));
+        Volatile.Write(ref recognitionRunShimmerScreenshotPaths,
+            RenameShimmerScreenshotPaths(Volatile.Read(ref recognitionRunShimmerScreenshotPaths), renames));
+    }
 
-        var renamed = current
+    private static IReadOnlyDictionary<string, string> RenameShimmerScreenshotPaths(
+        IReadOnlyDictionary<string, string> current,
+        IReadOnlyDictionary<string, string> renames)
+    {
+        if (!current.Keys.Any(renames.ContainsKey))
+            return current;
+
+        return current
             .GroupBy(entry => renames.GetValueOrDefault(entry.Key, entry.Key), StringComparer.Ordinal)
             .ToDictionary(group => group.Key,
                 group => group.OrderByDescending(entry => File.Exists(entry.Value)
                     ? File.GetLastWriteTimeUtc(entry.Value) : DateTime.MinValue).First().Value,
                 StringComparer.Ordinal);
-        Volatile.Write(ref shimmerScreenshotPaths, renamed);
     }
 
     private void RecordShimmerScreenshot(string fishName, CapturedFrame frame)
     {
+        Interlocked.Increment(ref recognitionRunShimmerCount);
         try
         {
             var relativePath = Path.Combine("shimmer-catches",
@@ -1068,13 +1099,22 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 [fishName] = fullPath
             };
             Volatile.Write(ref shimmerScreenshotPaths, updated);
+            var updatedRun = new Dictionary<string, string>(
+                Volatile.Read(ref recognitionRunShimmerScreenshotPaths), StringComparer.Ordinal)
+            {
+                [fishName] = fullPath
+            };
+            Volatile.Write(ref recognitionRunShimmerScreenshotPaths, updatedRun);
             Log(LogLevel.Normal, "获取统计", $"{fishName} 焕彩截图已保存");
-            PostToUi(Notify);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             InvalidOperationException or OpenCvSharp.OpenCvSharpException)
         {
             Log(LogLevel.Error, "数据", $"保存焕彩截图失败：{error.Message}");
+        }
+        finally
+        {
+            PostToUi(Notify);
         }
     }
 

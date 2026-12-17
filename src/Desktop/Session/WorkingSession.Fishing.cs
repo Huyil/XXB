@@ -546,9 +546,9 @@ internal sealed partial class WorkingSession
                     if (!patrolPulledDown)
                     {
                         patrolPulledDown = true;
-                        // 每次开始寻路前先把视角下压一次（与"调整视角"同一动作量，同样按 MouseScaleY 缩放），本帧不走位。
+                        // 每次开始寻路前先把视角下压一次（位移减半，同样按 MouseScaleY 缩放），本帧不走位。
                         input.Apply(frame, new FishingAction(ActionKind.Move, 0,
-                            (int)Math.Clamp(FishingCycle.InitialDown * options.MouseScaleY, -1000, 1000)),
+                            (int)Math.Clamp(FishingCycle.InitialDown * options.MouseScaleY * .5, -1000, 1000)),
                             SafeMode, false);
                         if (!decision.Stop)
                             decision = new(MovementKeys.None, 0, "寻路前压低视角");
@@ -1084,7 +1084,7 @@ internal sealed partial class WorkingSession
         YoloModelKind.Fish => "找鱼模型",
         YoloModelKind.WhiteLine => "白线模型",
         YoloModelKind.Coastline => "海岸线模型",
-        YoloModelKind.Keng => "坑位模型",
+        YoloModelKind.Keng => "砖位模型",
         _ => "YOLO 模型"
     };
 

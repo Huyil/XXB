@@ -38,7 +38,7 @@ internal sealed partial class WorkbenchViewModel
             Field("换行前 D/A 移动时长", 1, "ms", o => o.RowShift, (o, v) => o with { RowShift = v }),
             Field("换行后首棵树 W 时长", 1, "ms",
                 o => o.RowEntryPulse, (o, v) => o with { RowEntryPulse = v }),
-            Field("边缘坑位横向偏移", 0, "px",
+            Field("边缘砖位横向偏移", 0, "px",
                 o => o.PitSideDistance, (o, v) => o with { PitSideDistance = v }),
             Field("基线后 A/D 横移时长", 1, "ms",
                 o => o.PitSideAlignHold, (o, v) => o with { PitSideAlignHold = v }),

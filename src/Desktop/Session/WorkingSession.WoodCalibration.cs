@@ -20,7 +20,7 @@ internal sealed partial class WorkingSession
 
     public bool PitCalibrationRunning => pitCancellation is not null;
     public bool PitCalibrationEnabled => settings.PitCalibrationEnabled || running.ContainsKey(ModuleId.Wood);
-    /// <summary>供砍树路线读取的坑位实时快照，与校准开关无关。</summary>
+    /// <summary>供砍树路线读取的砖位实时快照，与校准开关无关。</summary>
     public IWoodVision PitVision => pitScene;
     public string PitCalibrationStatus { get; private set; } = "未启动";
     public PitCalibrationFrame? PitCalibrationPreview { get; private set; }
@@ -74,7 +74,7 @@ internal sealed partial class WorkingSession
         PitCalibrationStatus = PitCalibrationEnabled ? "正在连接目标窗口" : "正在连接目标窗口（仅识别，不修正视角）";
         UpdateCapture();
         Log(LogLevel.Normal, "辅助校准",
-            PitCalibrationEnabled ? "已启动坑位水平校准" : "已启动坑位识别（水平校准已关闭）");
+            PitCalibrationEnabled ? "已启动砖位水平校准" : "已启动砖位识别（水平校准已关闭）");
         Notify();
     }
 
@@ -106,7 +106,7 @@ internal sealed partial class WorkingSession
         if (wasRunning)
         {
             PitCalibrationStatus = "已停止";
-            Log(LogLevel.Normal, "辅助校准", "已停止坑位水平校准");
+            Log(LogLevel.Normal, "辅助校准", "已停止砖位水平校准");
         }
         if (route is not null)
         {
@@ -144,7 +144,7 @@ internal sealed partial class WorkingSession
             catch (Exception error)
             {
                 pitModelError = error.GetBaseException().Message;
-                PitCalibrationStatus = $"坑位识别失败：{pitModelError}";
+                PitCalibrationStatus = $"砖位识别失败：{pitModelError}";
                 pitMouse?.StopImmediate();
                 Notify();
             }
@@ -166,7 +166,7 @@ internal sealed partial class WorkingSession
 
         if (pitRoute.Model is null)
         {
-            SetPitStatus("正在加载坑位模型");
+            SetPitStatus("正在加载砖位模型");
             return;
         }
 
@@ -206,8 +206,8 @@ internal sealed partial class WorkingSession
                 : 0;
             var predictedCount = detections.Count(box => box.IsPredicted);
             var status = line is not { } result
-                ? $"已识别 {realDetections.Length} 个坑，至少需要 2 个"
-                : $"已识别 {realDetections.Length} 个坑" +
+                ? $"已识别 {realDetections.Length} 个砖块，至少需要 2 个"
+                : $"已识别 {realDetections.Length} 个砖块" +
                   (predictedCount > 0 ? $"，预测补齐 {predictedCount} 个" : "") +
                   $"｜拟合角度 {result.AngleDegrees:+0.0;-0.0;0.0}°｜" +
                   (direction == 0 ? "角度已在容差内" : direction > 0 ? "向右平滑修正" : "向左平滑修正");

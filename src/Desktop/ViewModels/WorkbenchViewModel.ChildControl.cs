@@ -914,7 +914,8 @@ internal sealed class ChildRecognitionSnapshot : INotifyPropertyChanged
 
     private void RefreshRecognitionCardLists()
     {
-        var visibleFish = fish.Where(item => CurrentCount(item) > 0 || item.ShimmerScreenshotPath is not null)
+        var visibleFish = fish.Where(item =>
+                CurrentCount(item) > 0 || CurrentShimmerScreenshotPath(item) is not null)
             .ToArray();
         var total = visibleFish.Sum(CurrentCount);
         allFilters =
@@ -936,12 +937,12 @@ internal sealed class ChildRecognitionSnapshot : INotifyPropertyChanged
             return new RecognitionCardFilter(QualityFilterKey(quality), WorkbenchViewModel.ShortQuality(quality),
                 count, true, false, selectedFilterKey == QualityFilterKey(quality), brush,
                 quality == "白色" ? WorkbenchViewModel.WhiteQualityOutlineBrush : brush, 0,
-                visibleFish.Any(item => item.Quality == quality && item.ShimmerScreenshotPath is not null));
+                visibleFish.Any(item => item.Quality == quality && CurrentShimmerScreenshotPath(item) is not null));
         }).ToArray();
 
         var habitatCounts = visibleFish.SelectMany(item => item.Habitats
                 .Select(habitat => (Habitat: habitat, Count: CurrentCount(item),
-                    HasShimmer: item.ShimmerScreenshotPath is not null)))
+                    HasShimmer: CurrentShimmerScreenshotPath(item) is not null)))
             .GroupBy(item => item.Habitat, StringComparer.Ordinal)
             .Select(group => new
             {
@@ -976,7 +977,7 @@ internal sealed class ChildRecognitionSnapshot : INotifyPropertyChanged
             return new RecognitionFishCard(item.Name, CurrentCount(item), item.Habitats, item.Quality,
                 brush, WorkbenchViewModel.QualityTintBrush(item.Quality),
                 item.Quality == "白色" ? WorkbenchViewModel.WhiteQualityOutlineBrush : brush,
-                item.ShimmerScreenshotPath is not null, item.ShimmerScreenshotPath);
+                CurrentShimmerScreenshotPath(item) is not null, CurrentShimmerScreenshotPath(item));
         }).ToArray();
 
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RecognitionAllFilters)));
@@ -998,13 +999,17 @@ internal sealed class ChildRecognitionSnapshot : INotifyPropertyChanged
     private int CurrentCount(ChildControlRecognitionFish item) =>
         cumulativeScope ? item.TotalCount : item.RunCount;
 
+    private string? CurrentShimmerScreenshotPath(ChildControlRecognitionFish item) =>
+        cumulativeScope ? item.TotalShimmerScreenshotPath : item.RunShimmerScreenshotPath;
+
     private static string QualityFilterKey(string quality) => $"quality:{quality}";
     private static string HabitatFilterKey(string habitat) => $"habitat:{habitat}";
 
     private void OpenRecognitionShimmerScreenshot(object? parameter)
     {
         if (parameter is not string fishName ||
-            fish.FirstOrDefault(item => item.Name == fishName)?.ShimmerScreenshotPath is not { } relativePath)
+            fish.FirstOrDefault(item => item.Name == fishName) is not { } fishItem ||
+            CurrentShimmerScreenshotPath(fishItem) is not { } relativePath)
             return;
 
         try
@@ -1037,7 +1042,8 @@ internal sealed class ChildRecognitionSnapshot : INotifyPropertyChanged
             pair.First.RunCount == pair.Second.RunCount &&
             pair.First.TotalCount == pair.Second.TotalCount &&
             pair.First.Quality == pair.Second.Quality &&
-            pair.First.ShimmerScreenshotPath == pair.Second.ShimmerScreenshotPath &&
+            pair.First.RunShimmerScreenshotPath == pair.Second.RunShimmerScreenshotPath &&
+            pair.First.TotalShimmerScreenshotPath == pair.Second.TotalShimmerScreenshotPath &&
             pair.First.Habitats.SequenceEqual(pair.Second.Habitats, StringComparer.Ordinal));
 
     private void Set<T>(ref T field, T value, string name)

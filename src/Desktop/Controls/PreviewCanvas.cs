@@ -280,7 +280,7 @@ public sealed class PreviewCanvas : FrameworkElement
             var bottom = regionOptions.MiddleRegionBottomPercent * WindowRegion.ReferenceHeight / 100d;
             var region = new Rect(0, top, WindowRegion.ReferenceWidth, bottom - top);
             drawing.DrawRectangle(null, PitRegionPen, region);
-            AddLabel("土坑中间区域", PitRegionPen.Brush, region);
+            AddLabel("砖中间区域", PitRegionPen.Brush, region);
         }
 
         var feet = new Point(options.WhiteLine.FeetX, options.WhiteLine.FeetY);

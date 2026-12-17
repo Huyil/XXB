@@ -15,7 +15,7 @@ internal sealed record StaminaScanTiming(
     TimeSpan ScanInterval,
     TimeSpan RefillKeyDuration)
 {
-    internal TimeSpan RefillKeyInterval { get; init; } = TimeSpan.FromMilliseconds(100);
+    internal TimeSpan RefillPostKeyDelay { get; init; } = TimeSpan.FromMilliseconds(1000);
 
     internal static StaminaScanTiming Default { get; } = new(
         TimeSpan.FromSeconds(3),
@@ -151,7 +151,7 @@ internal sealed class StaminaScanWorker : IDisposable
             value.ScanWindow <= TimeSpan.Zero ||
             value.ScanInterval <= TimeSpan.Zero ||
             value.RefillKeyDuration < TimeSpan.Zero ||
-            value.RefillKeyInterval < TimeSpan.Zero)
+            value.RefillPostKeyDelay < TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(value));
     }
 
@@ -191,8 +191,18 @@ internal sealed class StaminaScanWorker : IDisposable
             try
             {
                 CheckCancelEatingPrompt();
-                if (Scan(getOptions()) is { } hit && !shutdown.IsCancellationRequested)
-                    RefillFor(hit);
+                if (Scan(getOptions()) is { } hit && !shutdown.IsCancellationRequested &&
+                    RefillFor(hit))
+                {
+                    while (!shutdown.IsCancellationRequested)
+                    {
+                        CheckCancelEatingPrompt();
+                        if (Scan(getOptions()) is not { } stillDepleted || !RefillFor(stillDepleted))
+                            break;
+                    }
+
+                    cycleStarted = Stopwatch.GetTimestamp();
+                }
             }
             catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
             {
@@ -326,13 +336,14 @@ internal sealed class StaminaScanWorker : IDisposable
         shutdown.Token.ThrowIfCancellationRequested();
     }
 
-    private void RefillFor(CapturedFrame hit)
+    private bool RefillFor(CapturedFrame hit)
     {
         var current = latestFrame();
         var sent = current is { } frame &&
             frame.Window == hit.Window && frame.ProcessId == hit.ProcessId &&
             refill(frame, isSafeMode());
         onDetected?.Invoke(sent);
+        return sent;
     }
 
     private CapturedFrame? ScanAfterChop(StaminaVisionOptions options, long afterSequence)
@@ -429,28 +440,20 @@ internal sealed class StaminaScanWorker : IDisposable
 
     private bool RefillStamina(CapturedFrame frame, bool safeMode)
     {
-        for (var click = 0; click < 2; click++)
+        if (!input.PressStamina(frame, safeMode))
+            return false;
+
+        bool completed;
+        try
         {
-            if (!input.PressStamina(frame, safeMode))
-                return false;
-
-            bool completed;
-            try
-            {
-                completed = !shutdown.Token.WaitHandle.WaitOne(timing.RefillKeyDuration);
-            }
-            finally
-            {
-                input.ReleaseStamina();
-            }
-
-            if (!completed)
-                return false;
-            if (click == 0 && shutdown.Token.WaitHandle.WaitOne(timing.RefillKeyInterval))
-                return false;
+            completed = !shutdown.Token.WaitHandle.WaitOne(timing.RefillKeyDuration);
+        }
+        finally
+        {
+            input.ReleaseStamina();
         }
 
-        return true;
+        return completed && !shutdown.Token.WaitHandle.WaitOne(timing.RefillPostKeyDelay);
     }
 
     private void ReportError(Exception error)

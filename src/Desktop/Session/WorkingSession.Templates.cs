@@ -29,7 +29,7 @@ internal sealed partial class WorkingSession
     private const int PreviousDefaultWhiteLineRadiusGrowth = 182;
     /// <summary>月卡搜索区域的旧默认值，仅用于把配置与内置模板迁到整幅宽度。</summary>
     private static readonly WindowRegion PreviousDefaultMonthCardRegion = new(1100, 580, 130, 120);
-    internal const int BuiltinPresetVersion = 20;
+    internal const int BuiltinPresetVersion = 21;
     private const string ReelOnlyTemplateName = "仅识别拉线（后台）";
     private const string DefaultFishingTemplateName = ReelOnlyTemplateName;
 
@@ -56,6 +56,7 @@ internal sealed partial class WorkingSession
             templates = MigrateBuiltinWhiteLineSector(templates);
             templates = MigrateBuiltinWhiteLineRing(templates);
             templates = MigrateBuiltinCenterRange(templates);
+            templates = MigrateBuiltinWhiteLineTurn(templates);
             migrateTemplates = true;
         }
         var builtins = CreateBuiltinPresets(version);
@@ -93,7 +94,7 @@ internal sealed partial class WorkingSession
             MouseScaleX = 3.2,
             Find = new(TurnSpeed: 1500) { GeneralRegion = new(0, 108, 1920, 972) },
             StaminaVision = new() { Region = BuiltinStaminaRegion },
-            LineTurn = 120,
+            LineTurn = 150,
             WhiteLine = new(InnerRadius: 150, OuterRadius: 531, RadiusGrowth: 50, FeetGap: 58, MinimumPoints: 86,
                 MaximumHalfWidth: 35, TopComponents: 2, Arc: 110, ArcStart: 105, ResumeFrom: 133, ResumeTo: 165,
                 InnerRing: true),
@@ -359,6 +360,30 @@ internal sealed partial class WorkingSession
                     Options = preset.Options with { LeftEnd = 40, RightStart = 60 }
                 }
             };
+        }).ToArray();
+
+    private static FishingTemplateEntry[] MigrateBuiltinWhiteLineTurn(
+        IReadOnlyList<FishingTemplateEntry> entries) =>
+        entries.Select(item =>
+        {
+            // 内置条目仍是旧默认（每帧转动量 120 / 转向衰减 60%）时改成新默认 150 / 4%；用户自建模板不动。
+            if (item.Name is not ("海钓" or "湖钓" or ReelOnlyTemplateName) ||
+                item.Preset is not { } preset)
+                return item;
+
+            var options = preset.Options;
+            var changed = false;
+            if (options.LineTurn == 120)
+            {
+                options = options with { LineTurn = 150 };
+                changed = true;
+            }
+            if (options.WhiteLine.TurnDecayPercent == 60)
+            {
+                options = options with { WhiteLine = options.WhiteLine with { TurnDecayPercent = 4 } };
+                changed = true;
+            }
+            return changed ? item with { Preset = preset with { Options = options } } : item;
         }).ToArray();
 
     private static FishingTemplateEntry[] MigrateBuiltinWhiteLineRing(

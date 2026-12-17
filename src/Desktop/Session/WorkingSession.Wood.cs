@@ -22,6 +22,7 @@ internal sealed partial class WorkingSession
     private static readonly TimeSpan WoodPickupPollInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan WoodStaminaPollInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan WoodStaminaKeyDuration = TimeSpan.FromMilliseconds(80);
+    private static readonly TimeSpan WoodStaminaPostKeyDelay = TimeSpan.FromMilliseconds(500);
     private const int WoodStaminaDetectionHitThreshold = 2;
 
     private enum WoodStaminaScanState
@@ -63,7 +64,7 @@ internal sealed partial class WorkingSession
     private async Task RunWoodAsync(CancellationToken cancellationToken, WoodRunSummaryState woodSummary)
     {
         var options = woodSummary.Options;
-        var progress = "等待坑位直线调平";
+        var progress = "等待砖位直线调平";
         var controls = new WoodInput(TargetIdentity, () => WoodPaused, ToggleWoodPause,
             () => SetModuleRunning(ModuleId.Wood, false),
             hint => SetPhase(ModuleId.Wood, hint ?? progress));
@@ -81,7 +82,7 @@ internal sealed partial class WorkingSession
             await controls.MoveMouseImmediatelyAsync(0, -options.InitialMouseLift, cancellationToken);
             await controls.DelayAsync(33, cancellationToken);
             SetPitCorrectionPaused(false);
-            SetPhase(ModuleId.Wood, "等待坑位直线调平");
+            SetPhase(ModuleId.Wood, "等待砖位直线调平");
             await WaitForWoodLineAlignmentAsync(
                 controls, PitVision, PitCalibrationOptions.AngleTolerance, cancellationToken);
             var result = await WoodRoute.RunAsync(options, controls, PitVision, viewport, (row, tree) =>
@@ -147,16 +148,26 @@ internal sealed partial class WorkingSession
             return;
 
         SetPhase(ModuleId.Wood, "体力耗尽，正在补充");
-        var sent = staminaInput.PressStamina(depletedFrame, SafeMode || CalibrationRunning);
-        try
+        async Task<bool> PressStaminaAsync(CapturedFrame frame)
         {
+            var sent = staminaInput.PressStamina(frame, SafeMode || CalibrationRunning);
+            try
+            {
+                if (sent)
+                    await Task.Delay(WoodStaminaKeyDuration, cancellationToken);
+            }
+            finally
+            {
+                staminaInput.ReleaseStamina();
+            }
+
             if (sent)
-                await Task.Delay(WoodStaminaKeyDuration, cancellationToken);
+                await Task.Delay(WoodStaminaPostKeyDelay, cancellationToken);
+
+            return sent;
         }
-        finally
-        {
-            staminaInput.ReleaseStamina();
-        }
+
+        var sent = await PressStaminaAsync(depletedFrame);
 
         Log(LogLevel.Normal, "体力", sent
             ? "砍树后检测到体力耗尽，已发送 Z，等待体力恢复"
@@ -173,6 +184,9 @@ internal sealed partial class WorkingSession
                 Log(LogLevel.Normal, "体力", "检测到体力恢复，继续砍树流程");
                 return;
             }
+
+            if (scan.State == WoodStaminaScanState.Depleted && scan.Frame is { } stillDepletedFrame)
+                await PressStaminaAsync(stillDepletedFrame);
         }
     }
 
@@ -257,7 +271,7 @@ internal sealed partial class WorkingSession
                 return;
         }
 
-        throw new TimeoutException("等待坑位直线调平超时，尚未开始砍树。请检查辅助校准与坑位识别。");
+        throw new TimeoutException("等待砖位直线调平超时，尚未开始砍树。请检查辅助校准与砖位识别。");
     }
 
     private async Task<bool> WaitForWoodPickupAsync(WoodInput input, PickupVision vision,

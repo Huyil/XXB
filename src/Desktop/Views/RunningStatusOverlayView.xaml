@@ -14,6 +14,29 @@
             <Setter Property="Background" Value="#1A4A3F35" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        <Style x:Key="OverlayTransferButton" TargetType="{x:Type Button}"
+               BasedOn="{StaticResource RegionIconButton}">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="#144A3F35" />
+            <Setter Property="BorderBrush" Value="#3A4A3F35" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#FF6B5D4E" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#3D5FBF7A" />
+                    <Setter Property="BorderBrush" Value="#FF5FBF7A" />
+                    <Setter Property="Foreground" Value="#FF305A3E" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#685FBF7A" />
+                    <Setter Property="BorderBrush" Value="#FF4A9A60" />
+                    <Setter Property="Foreground" Value="#FF24462F" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <Grid x:Name="OverlayRoot" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="18">
@@ -81,21 +104,21 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Margin="0,0,10,0">
-                                            <TextBlock Text="家装传送" Foreground="#FF756656"
+                                            <TextBlock Text="传送点" Foreground="#FF756656"
                                                        FontSize="11" Margin="0,0,0,5" />
                                             <ItemsControl ItemsSource="{Binding IdleOverlayHouseFamilyEntries, Mode=OneWay}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Grid Margin="0,3">
+                                                        <Grid Margin="0,1">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="Auto" />
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
-                                                            <Button Width="28" Height="28" Margin="0,0,5,0"
-                                                                    Style="{StaticResource RegionIconButton}"
+                                                            <Button Width="24" Height="24" Margin="0,0,5,0"
+                                                                    Style="{StaticResource OverlayTransferButton}"
                                                                     Content="&#xE707;" FontFamily="Segoe MDL2 Assets"
-                                                                    FontSize="14" ToolTip="传送到此项目"
+                                                                    FontSize="13" ToolTip="传送到此项目"
                                                                     AutomationProperties.Name="{Binding TransferLabel, Mode=OneWay}"
                                                                     AutomationProperties.AutomationId="TransferHouseFamilyEntry"
                                                                     Command="{Binding HouseFamilyTransferCommand, RelativeSource={RelativeSource AncestorType={x:Type local:RunningStatusOverlayView}}}"
@@ -153,6 +176,25 @@
                                         <TextBlock Grid.Column="1" Text="{Binding FishingEnabledSteps, Mode=OneWay}"
                                                    Foreground="#FF4A3F35" FontSize="12" TextWrapping="Wrap" />
                                     </Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
+                                                Visibility="{Binding RecognitionEnabled, Converter={StaticResource BooleanToVisibility}}">
+                                        <TextBlock Text="本次运行" Foreground="#FF756656" FontSize="11" />
+                                        <TextBlock Text="{Binding RecognitionRunRuntime, Mode=OneWay}"
+                                                   Foreground="#FF4A3F35" FontSize="12" Margin="5,0,0,0" />
+                                        <TextBlock Text="本次计数" Foreground="#FF756656"
+                                                   FontSize="11" Margin="14,0,0,0" />
+                                        <TextBlock Text="{Binding RecognitionRunTotalCount, Mode=OneWay, StringFormat={}{0} 条}"
+                                                   Foreground="#FF4A3F35" FontSize="12" Margin="5,0,0,0" />
+                                        <TextBlock Text="效率" Foreground="#FF756656" FontSize="11" />
+                                        <TextBlock Text="{Binding RecognitionRunEfficiency, Mode=OneWay}"
+                                                   Foreground="#FF4A3F35" FontSize="12" Margin="14,0,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
+                                                Visibility="{Binding ShowRecognitionRunShimmerCount, Converter={StaticResource BooleanToVisibility}}">
+                                        <TextBlock Text="焕彩" Foreground="#FF756656" FontSize="11" />
+                                        <TextBlock Text="{Binding RecognitionRunShimmerCount, Mode=OneWay, StringFormat={}{0} 次}"
+                                                   Foreground="#FF4A3F35" FontSize="12" Margin="5,0,0,0" />
+                                    </StackPanel>
                                 </StackPanel>
 
                                 <StackPanel Visibility="{Binding ShowWoodOverlayDetails, Converter={StaticResource BooleanToVisibility}}">
