@@ -273,11 +273,11 @@ internal static partial class Program
         var options = JsonSerializer.Deserialize<FishingOptions>(
             """{"CastMotion":{"InitialDownMin":100,"InitialDownMax":200,"LostFishMilliseconds":0,"LostFloatMilliseconds":0},"StaminaVision":{"HueMin":110,"HoleMax":0,"Region":{"X":1,"Y":2,"Width":30,"Height":40}}}""")!;
         Check(options.StaminaVision.Region == new WindowRegion(1, 2, 30, 40) &&
-            options.StaminaVision.MonitoringSeconds == 5 &&
+            options.StaminaVision.MonitoringSeconds == 3 &&
             JsonSerializer.SerializeToElement(options.StaminaVision).EnumerateObject()
                 .Select(property => property.Name)
                 .SequenceEqual(["Region", "MonitoringSeconds"]),
-            "legacy stamina thresholds are ignored while the region and current monitoring interval load");
+            "legacy stamina thresholds are ignored while the region and current 3-second interval load");
         Check(new FishingOptions().Sprint &&
             JsonSerializer.Deserialize<FishingOptions>("""{"Sprint":true}""")!.Sprint &&
             JsonSerializer.Deserialize<FishingOptions>("""{"AutoPatrol":false}""")!.Sprint,
@@ -301,10 +301,10 @@ internal static partial class Program
         var fish = new FishingPoint(960, 400, 0);
         var frame = new FishingFrame(fish, null, false, false, false);
         FishingAction[] At(double time, FishingFrame input) => cycle.Tick(input, TimeSpan.FromSeconds(time));
-        // 确认跨度 200ms：t=0 首帧、t=0.2 凑满跨度，确认与初始下移同一拍发生。
+        // 确认跨度 200ms：t=0 首帧、t=0.2 凑满跨度；确认鱼只切到对齐阶段。
         At(0, frame);
-        Check(At(.2, frame).Single() == new FishingAction(ActionKind.Move, 0, 750),
-            "initial movement uses the fixed value despite legacy options");
+        Check(At(.2, frame).Length == 0,
+            "confirming a fish changes stage without an extra view movement");
         Check(cycle.LastTransition?.Reason == FishingTransitionReason.FishLocated, "record why alignment began");
         Check(cycle.Stage == FishingStage.Align && At(0.3, frame).Single().Kind == ActionKind.Forward, "align and step forward");
         Check(cycle.LastTransition is null, "a tick in the same stage does not repeat the transition");
@@ -469,17 +469,18 @@ internal static partial class Program
         Check(At(0, frame with { Fish = new(900, 400, 0) }).Length == 0 &&
             !cycle.IsFishConfirmed(TimeSpan.Zero),
             "a single hit does not confirm the target");
-        Check(At(.33, frame with { Fish = new(900, 400, 0) }).Single() ==
-            new FishingAction(ActionKind.Move, 0, 750) &&
-            cycle.IsFishConfirmed(TimeSpan.FromSeconds(.33)),
-            "two hits confirm the target once the 200ms confirmation span is reached");
+        Check(At(.33, frame with { Fish = new(900, 400, 0) }).Length == 0 &&
+            cycle.IsFishConfirmed(TimeSpan.FromSeconds(.33)) &&
+            cycle.Stage == FishingStage.Align,
+            "two hits confirm the target and enter alignment without extra view movement");
 
         cycle = new FishingCycle(options with { RangeDwell = 0 });
         At(0, frame with { Fish = new(200, 400, 0) });
-        At(.2, frame with { Fish = new(1500, 400, 0) });
-        Check(At(.4, frame with { Fish = new(200, 400, 0) }).Single().Kind == ActionKind.Move &&
+        Check(At(.2, frame with { Fish = new(1500, 400, 0) }).Length == 0 &&
             cycle.Stage == FishingStage.Align,
-            "jumping hits still confirm once the rate and span bars are met");
+            "jumping hits confirm once the rate and span bars are met without extra view movement");
+        Check(At(.4, frame with { Fish = new(200, 400, 0) }).Single().Kind == ActionKind.Move,
+            "alignment movement starts on the tick after confirmation");
         Check(cycle.SearchHitSpread > 150, "diagnostics expose the hit spread");
 
         cycle = new FishingCycle(options with { RangeDwell = 0 });
