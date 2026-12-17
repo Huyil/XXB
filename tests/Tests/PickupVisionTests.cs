@@ -9,7 +9,7 @@ using XXB.Windows.Inference;
 public sealed class PickupVisionTests
 {
     [Test]
-    public void Pickup_template_matches_only_in_the_right_half_of_the_window()
+    public void Pickup_template_matches_only_in_the_configured_window_region()
     {
         var templatePath = Path.Combine(
             TestContext.CurrentContext.TestDirectory, "assets", "templates", "pickup.png");
@@ -19,18 +19,18 @@ public sealed class PickupVisionTests
         Assert.That(template.Empty(), Is.False);
         using var vision = new PickupVision(templatePath);
 
-        var rightFrame = CreateFrame(template, x: 1400, sequence: 1);
-        Assert.That(vision.Find(rightFrame), Is.True, "the pickup image should match in the right half");
+        var insideFrame = CreateFrame(template, x: 1400, y: 650, sequence: 1);
+        Assert.That(vision.Find(insideFrame), Is.True, "the pickup image should match inside the search region");
 
-        var leftFrame = CreateFrame(template, x: 300, sequence: 2);
-        Assert.That(vision.Find(leftFrame), Is.False, "the pickup image should not match in the left half");
+        var outsideFrame = CreateFrame(template, x: 300, y: 650, sequence: 2);
+        Assert.That(vision.Find(outsideFrame), Is.False, "the pickup image should not match outside the search region");
     }
 
-    private static CapturedFrame CreateFrame(Mat template, int x, long sequence)
+    private static CapturedFrame CreateFrame(Mat template, int x, int y, long sequence)
     {
         using var frame = new Mat(WindowRegion.ReferenceHeight, WindowRegion.ReferenceWidth,
             MatType.CV_8UC4, new Scalar(17, 31, 49, 255));
-        using var target = new Mat(frame, new Rect(x, 420, template.Width, template.Height));
+        using var target = new Mat(frame, new Rect(x, y, template.Width, template.Height));
         using var bgra = new Mat();
         Cv2.CvtColor(template, bgra, ColorConversionCodes.BGR2BGRA);
         bgra.CopyTo(target);

@@ -976,7 +976,10 @@ internal sealed class ChildRecognitionSnapshot : INotifyPropertyChanged
             var brush = WorkbenchViewModel.QualityBrush(item.Quality);
             return new RecognitionFishCard(item.Name, CurrentCount(item), item.Habitats, item.Quality,
                 brush, WorkbenchViewModel.QualityTintBrush(item.Quality),
-                item.Quality == "白色" ? WorkbenchViewModel.WhiteQualityOutlineBrush : brush,
+                WorkbenchViewModel.QualityOutlineBrush(item.Quality),
+                WorkbenchViewModel.QualityTitleBrush(item.Quality),
+                WorkbenchViewModel.QualityTagBackgroundBrush(item.Quality),
+                WorkbenchViewModel.QualityTagTextBrush(item.Quality),
                 CurrentShimmerScreenshotPath(item) is not null, CurrentShimmerScreenshotPath(item));
         }).ToArray();
 

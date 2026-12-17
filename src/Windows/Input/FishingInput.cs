@@ -6,6 +6,8 @@ namespace XXB.Windows.Input;
 
 public sealed class FishingInput
 {
+    private const uint MouseWheelFlag = 0x0800;
+    private const int MouseWheelDelta = 120;
     private const ushort LeftShiftScanCode = 0x2A;
     private const ushort DScanCode = 0x20;
     private const int LeftShiftVirtualKey = 0xA0;
@@ -145,9 +147,14 @@ public sealed class FishingInput
         finally { SendMouse(4); }
     }
 
-    public bool DragReferencePoint(CapturedFrame frame, double referenceX, double referenceY,
-        int deltaX, int deltaY, bool safeMode)
+    public bool ScrollWheelDownReferencePoint(
+        CapturedFrame frame,
+        double referenceX,
+        double referenceY,
+        int notchCount,
+        bool safeMode)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(notchCount);
         if (safeMode || !IsTarget(frame.Window, frame.ProcessId) || !IsForeground(frame) ||
             !CaptureCoordinateMapper.TryMapReferencePointToClient(
                 frame, referenceX, referenceY, out var clientX, out var clientY))
@@ -159,17 +166,10 @@ public sealed class FishingInput
             Y = (int)Math.Round(clientY)
         };
         if (!ClientToScreen(frame.Window, ref point) || !SetCursorPos(point.X, point.Y) ||
-            !IsForeground(frame) || !SendMouse(2))
+            !IsForeground(frame))
             return false;
 
-        try
-        {
-            return SetCursorPos(point.X + deltaX, point.Y + deltaY);
-        }
-        finally
-        {
-            SendMouse(4);
-        }
+        return SendMouseWheel(-MouseWheelDelta * notchCount);
     }
 
     internal static (int X, int Y) RegionCenterClientPoint(WindowRegion region, int clientWidth, int clientHeight)
@@ -316,6 +316,19 @@ public sealed class FishingInput
 
     internal static bool SendMouse(uint flags, int x = 0, int y = 0) =>
         Send(new NativeInput { Payload = new InputUnion { Mouse = new MouseInput { X = x, Y = y, Flags = flags } } });
+
+    private static bool SendMouseWheel(int delta) =>
+        Send(new NativeInput
+        {
+            Payload = new InputUnion
+            {
+                Mouse = new MouseInput
+                {
+                    Data = unchecked((uint)delta),
+                    Flags = MouseWheelFlag
+                }
+            }
+        });
 
     public static int MoveRelativeMouse(int deltaX, int deltaY)
     {

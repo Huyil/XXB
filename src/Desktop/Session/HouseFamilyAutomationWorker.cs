@@ -39,15 +39,24 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
     private const ushort ScanEscape = 0x01;
     private const ushort ScanS = 0x1F;
     private const ushort ScanF = 0x21;
+    private const int PierExitMaximumMisses = 5;
+    private const int PierScrollNotchCount = 5;
+    private const double PierScrollReferenceX = 450;
+    private const double PierScrollReferenceY = 680;
     private static readonly TimeSpan FramePollInterval = TimeSpan.FromMilliseconds(20);
     private static readonly TimeSpan SearchTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan PierExitSearchTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan EscapeRetryInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan TapDuration = TimeSpan.FromMilliseconds(35);
     private static readonly TimeSpan FamilySelectionDelay = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan PierExitConfirmDelay = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan PierAfterExitClickDelay = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan PierDialogRetryInterval = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan BetweenCoordinateClicksDelay = TimeSpan.FromMilliseconds(600);
     private static readonly WindowRegion HouseDecorationRegion = WindowRegion.FromEdges(187, 261, 726, 869);
     private static readonly WindowRegion FamilyRegion = WindowRegion.FromEdges(0, 0, 223, 1077);
     private static readonly WindowRegion FRegion = WindowRegion.FromEdges(1222, 566, 1349, 750);
+    private static readonly WindowRegion PierDialogRegion = WindowRegion.FromEdges(1300, 500, 1500, 600);
 
     private readonly Func<CapturedFrame?> latestFrame;
     private readonly Func<bool> isSafeMode;
@@ -100,14 +109,17 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
                 using var exitSearch = new FishingImageSearch(
                     File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("脱离.png")),
                     new ImageSearchOptions());
+                using var rescueSearch = new FishingImageSearch(
+                    File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("救援.png")),
+                    new ImageSearchOptions());
                 using var entranceSearch = new FishingImageSearch(
                     File.ReadAllBytes(HouseFamilyAutomationCatalog.AssetPath("入口.png")),
                     new ImageSearchOptions());
 
-                await RunPierAutomationAsync(
-                    houseSearch, exitSearch, entranceSearch, afterSequence, cancellationToken)
-                    .ConfigureAwait(false);
-                Report("已完成");
+                if (await RunPierAutomationAsync(
+                        houseSearch, exitSearch, rescueSearch, entranceSearch, afterSequence, cancellationToken)
+                    .ConfigureAwait(false))
+                    Report("已完成");
                 return;
             }
 
@@ -167,21 +179,38 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
         }
     }
 
-    private async Task RunPierAutomationAsync(
+    private async Task<bool> RunPierAutomationAsync(
         FishingImageSearch houseSearch,
         FishingImageSearch exitSearch,
+        FishingImageSearch rescueSearch,
         FishingImageSearch entranceSearch,
         long afterSequence,
         CancellationToken cancellationToken)
     {
+        var exitMissCount = 0;
+
+        bool RegisterExitMiss()
+        {
+            exitMissCount++;
+            if (exitMissCount >= PierExitMaximumMisses)
+            {
+                Report("脱离连续 5 次未找到，已结束本次传送");
+                return false;
+            }
+
+            Report($"第 {exitMissCount} 次未找到脱离，返回家装步骤");
+            return true;
+        }
+
         while (true)
         {
             Report("正在搜索家装");
-            var (houseFrame, houseHit) = await FindMatchAsync(
+            var (houseFrame, _) = await FindMatchAsync(
                 houseSearch, HouseDecorationRegion, "正在搜索家装", afterSequence,
                 sendEscapeOnMiss: true, holdS: false, cancellationToken).ConfigureAwait(false);
-            var draggedHouse = await DragMatchUpAsync(
-                houseFrame, houseHit, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+            var scrolledHouse = await ScrollDownAtReferencePointAsync(
+                houseFrame, PierScrollReferenceX, PierScrollReferenceY,
+                "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
 
             CapturedFrame exitFrame;
             ImageSearchHit exitHit;
@@ -189,37 +218,70 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
             {
                 Report("正在搜索脱离");
                 (exitFrame, exitHit) = await FindMatchAsync(
-                    exitSearch, WindowRegion.Full, "正在搜索脱离", draggedHouse.Sequence,
-                    sendEscapeOnMiss: false, holdS: false, cancellationToken).ConfigureAwait(false);
+                    exitSearch, WindowRegion.Full, "正在搜索脱离", scrolledHouse.Sequence,
+                    sendEscapeOnMiss: false, holdS: false, cancellationToken,
+                    timeout: PierExitSearchTimeout).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
-                Report("未找到脱离，重新搜索家装");
-                afterSequence = latestFrame()?.Sequence ?? draggedHouse.Sequence;
+                if (!RegisterExitMiss())
+                    return false;
+                afterSequence = latestFrame()?.Sequence ?? scrolledHouse.Sequence;
                 continue;
             }
 
-            await Task.Delay(FamilySelectionDelay, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(PierExitConfirmDelay, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                Report("正在重新确认脱离");
+                (exitFrame, exitHit) = await FindMatchAsync(
+                    exitSearch, WindowRegion.Full, "正在重新确认脱离", exitFrame.Sequence,
+                    sendEscapeOnMiss: false, holdS: false, cancellationToken,
+                    timeout: PierExitSearchTimeout).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                if (!RegisterExitMiss())
+                    return false;
+                afterSequence = latestFrame()?.Sequence ?? exitFrame.Sequence;
+                continue;
+            }
+
             var clickedExit = await ClickMatchAsync(
                 exitFrame, exitHit, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
 
-            Report("正在点击第一个坐标");
-            var clickedFirstPoint = await ClickPointAsync(
-                clickedExit, 1376, 564, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+            await Task.Delay(PierAfterExitClickDelay, cancellationToken).ConfigureAwait(false);
 
-            Report("正在点击第二个坐标");
-            await Task.Delay(BetweenCoordinateClicksDelay, cancellationToken).ConfigureAwait(false);
-            var clickedSecondPoint = await ClickPointAsync(
-                clickedFirstPoint, 1376, 564, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+            Report("正在搜索救援");
+            var (rescueFrame, rescueHit) = await FindMatchAsync(
+                rescueSearch, PierDialogRegion, "正在搜索救援", clickedExit.Sequence,
+                sendEscapeOnMiss: false, holdS: false, cancellationToken,
+                onMissAsync: async (frame, searchToken) =>
+                {
+                    await ClickPointAsync(
+                        frame, 1376, 564, "等待目标窗口前台", searchToken).ConfigureAwait(false);
+                    await Task.Delay(PierDialogRetryInterval, searchToken).ConfigureAwait(false);
+                }).ConfigureAwait(false);
 
+            if (!CaptureCoordinateMapper.TryMapFramePointToReference(
+                    rescueFrame, rescueHit.X + rescueHit.Width / 2d,
+                    rescueHit.Y + rescueHit.Height / 2d, out var rescueX, out var rescueY))
+                throw new InvalidOperationException("无法将救援匹配位置映射到目标窗口坐标。");
+
+            var firstRescueClick = await ClickPointAsync(
+                rescueFrame, rescueX, rescueY, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+            var secondRescueClick = await ClickPointAsync(
+                firstRescueClick, rescueX, rescueY, "等待目标窗口前台", cancellationToken).ConfigureAwait(false);
+
+            Report("正在搜索入口");
             var (entranceFrame, entranceHit) = await FindMatchAsync(
-                entranceSearch, WindowRegion.Full, "正在搜索入口", clickedSecondPoint.Sequence,
+                entranceSearch, PierDialogRegion, "正在搜索入口", secondRescueClick.Sequence,
                 sendEscapeOnMiss: false, holdS: false, cancellationToken,
                 onMissAsync: async (frame, searchToken) =>
                 {
                     await ClickPointAsync(
                         frame, 380, 750, "等待目标窗口前台", searchToken).ConfigureAwait(false);
-                    await Task.Delay(BetweenCoordinateClicksDelay, searchToken).ConfigureAwait(false);
+                    await Task.Delay(PierDialogRetryInterval, searchToken).ConfigureAwait(false);
                 }).ConfigureAwait(false);
 
             if (!CaptureCoordinateMapper.TryMapFramePointToReference(
@@ -233,7 +295,7 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
             await ClickPointAsync(
                 clickedEntrance, entranceX, entranceY, "等待目标窗口前台", cancellationToken)
                 .ConfigureAwait(false);
-            return;
+            return true;
         }
     }
 
@@ -245,17 +307,19 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
         bool sendEscapeOnMiss,
         bool holdS,
         CancellationToken cancellationToken,
-        Func<CapturedFrame, CancellationToken, Task>? onMissAsync = null)
+        Func<CapturedFrame, CancellationToken, Task>? onMissAsync = null,
+        TimeSpan? timeout = null)
     {
-        using var searchTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        searchTimeout.CancelAfter(SearchTimeout);
-        var searchToken = searchTimeout.Token;
+        var searchDuration = timeout ?? SearchTimeout;
+        using var searchTimeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        searchTimeoutSource.CancelAfter(searchDuration);
+        var searchToken = searchTimeoutSource.Token;
         var startedAt = Stopwatch.GetTimestamp();
 
         void ThrowIfSearchTimedOut()
         {
-            if (Stopwatch.GetElapsedTime(startedAt) >= SearchTimeout)
-                searchTimeout.Cancel();
+            if (Stopwatch.GetElapsedTime(startedAt) >= searchDuration)
+                searchTimeoutSource.Cancel();
             searchToken.ThrowIfCancellationRequested();
         }
 
@@ -300,29 +364,27 @@ internal sealed class HouseFamilyAutomationWorker : IDisposable
             }
         }
         catch (OperationCanceledException) when (
-            searchTimeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            searchTimeoutSource.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException($"{stage}超过 5 秒，已结束本次自动化。");
+            throw new TimeoutException(
+                $"{stage}超过 {searchDuration.TotalSeconds:0.###} 秒，已结束本次自动化。");
         }
     }
 
-    private async Task<CapturedFrame> DragMatchUpAsync(
+    private async Task<CapturedFrame> ScrollDownAtReferencePointAsync(
         CapturedFrame frame,
-        ImageSearchHit hit,
+        double referenceX,
+        double referenceY,
         string waitingStatus,
         CancellationToken cancellationToken)
     {
-        if (!CaptureCoordinateMapper.TryMapFramePointToReference(
-                frame, hit.X + hit.Width / 2d, hit.Y + hit.Height / 2d,
-                out var referenceX, out var referenceY))
-            throw new InvalidOperationException("无法将家装匹配位置映射到目标窗口坐标。");
-
         var input = new FishingInput();
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             EnsureNotInSafeMode(cancellationToken);
-            if (input.DragReferencePoint(frame, referenceX, referenceY, 0, -550, safeMode: false))
+            if (input.ScrollWheelDownReferencePoint(
+                    frame, referenceX, referenceY, PierScrollNotchCount, safeMode: false))
                 return frame;
 
             Report(waitingStatus);

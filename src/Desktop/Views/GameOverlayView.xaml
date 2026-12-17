@@ -248,7 +248,25 @@
                             </controls:FishingColumns.Right>
                         </controls:FishingColumns>
                     </TabItem>
-                    <TabItem Header="传送点">
+                    <TabItem>
+                        <TabItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="传送点" VerticalAlignment="Center" />
+                                <Button Content="?"
+                                        Command="{Binding DataContext.OpenTransferPointHelp, RelativeSource={RelativeSource AncestorType={x:Type controls:SlidingTabControl}}}"
+                                        AutomationProperties.Name="传送点使用说明"
+                                        ToolTip="打开传送点使用说明"
+                                        Width="24" Height="24" MinHeight="24" FontSize="13"
+                                        Margin="6,0,0,0" VerticalAlignment="Center">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </StackPanel>
+                        </TabItem.Header>
                         <controls:FishingColumns LeftWidth="2*">
                             <controls:FishingColumns.Left>
                                 <StackPanel>

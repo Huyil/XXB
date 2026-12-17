@@ -13,17 +13,32 @@ internal sealed partial class WorkbenchViewModel
     internal const string AllFishFilterKey = "all";
     internal const double HabitatBarMaximumWidth = 36;
     internal static readonly string[] KnownQualities = ["金色", "紫色", "蓝色", "白色"];
-    private static readonly Brush GoldQualityBrush = CreateFrozenBrush(245, 179, 1);
-    private static readonly Brush PurpleQualityBrush = CreateFrozenBrush(155, 89, 182);
-    private static readonly Brush BlueQualityBrush = CreateFrozenBrush(52, 152, 219);
-    private static readonly Brush WhiteQualityBrush = CreateFrozenBrush(189, 195, 199);
+    private static readonly Brush GoldQualityBrush = CreateFrozenBrush(217, 154, 30);
+    private static readonly Brush PurpleQualityBrush = CreateFrozenBrush(139, 92, 246);
+    private static readonly Brush BlueQualityBrush = CreateFrozenBrush(59, 130, 246);
+    private static readonly Brush WhiteQualityBrush = CreateFrozenBrush(154, 163, 178);
     internal static readonly Brush UnknownQualityBrush = CreateFrozenBrush(145, 150, 160);
-    private static readonly Brush GoldQualityTintBrush = CreateFrozenTintBrush(245, 179, 1);
-    private static readonly Brush PurpleQualityTintBrush = CreateFrozenTintBrush(155, 89, 182);
-    private static readonly Brush BlueQualityTintBrush = CreateFrozenTintBrush(52, 152, 219);
-    private static readonly Brush WhiteQualityTintBrush = CreateFrozenTintBrush(145, 150, 160);
-    private static readonly Brush UnknownQualityTintBrush = CreateFrozenTintBrush(145, 150, 160);
-    internal static readonly Brush WhiteQualityOutlineBrush = CreateFrozenBrush(115, 121, 132);
+    private static readonly Brush GoldQualityTintBrush = CreateFrozenBrush(255, 249, 232);
+    private static readonly Brush PurpleQualityTintBrush = CreateFrozenBrush(247, 243, 255);
+    private static readonly Brush BlueQualityTintBrush = CreateFrozenBrush(241, 247, 255);
+    private static readonly Brush WhiteQualityTintBrush = CreateFrozenBrush(248, 249, 251);
+    private static readonly Brush UnknownQualityTintBrush = CreateFrozenBrush(247, 248, 250);
+    private static readonly Brush GoldQualityOutlineBrush = CreateFrozenBrush(231, 197, 106);
+    private static readonly Brush PurpleQualityOutlineBrush = CreateFrozenBrush(196, 176, 238);
+    private static readonly Brush BlueQualityOutlineBrush = CreateFrozenBrush(169, 201, 245);
+    internal static readonly Brush WhiteQualityOutlineBrush = CreateFrozenBrush(216, 221, 230);
+    private static readonly Brush GoldQualityTagBackgroundBrush = CreateFrozenBrush(253, 240, 204);
+    private static readonly Brush PurpleQualityTagBackgroundBrush = CreateFrozenBrush(237, 229, 255);
+    private static readonly Brush BlueQualityTagBackgroundBrush = CreateFrozenBrush(225, 237, 255);
+    private static readonly Brush WhiteQualityTagBackgroundBrush = CreateFrozenBrush(238, 241, 245);
+    private static readonly Brush GoldQualityTagTextBrush = CreateFrozenBrush(154, 107, 0);
+    private static readonly Brush PurpleQualityTagTextBrush = CreateFrozenBrush(109, 79, 196);
+    private static readonly Brush BlueQualityTagTextBrush = CreateFrozenBrush(47, 103, 199);
+    private static readonly Brush WhiteQualityTagTextBrush = CreateFrozenBrush(92, 102, 117);
+    private static readonly Brush GoldQualityTitleBrush = CreateFrozenBrush(59, 46, 18);
+    private static readonly Brush PurpleQualityTitleBrush = CreateFrozenBrush(46, 36, 64);
+    private static readonly Brush BlueQualityTitleBrush = CreateFrozenBrush(30, 45, 69);
+    private static readonly Brush WhiteQualityTitleBrush = CreateFrozenBrush(43, 48, 56);
     private bool recognitionCumulativeScope;
     private string recognitionCardFilterKey = AllFishFilterKey;
     private bool hasLoadedRecognitionCardData;
@@ -247,7 +262,8 @@ internal sealed partial class WorkbenchViewModel
                 var brush = QualityBrush(item.Quality);
                 return new RecognitionFishCard(item.Name, CurrentCount(item), item.Habitats,
                     item.Quality, brush, QualityTintBrush(item.Quality),
-                    item.Quality == "白色" ? WhiteQualityOutlineBrush : brush,
+                    QualityOutlineBrush(item.Quality), QualityTitleBrush(item.Quality),
+                    QualityTagBackgroundBrush(item.Quality), QualityTagTextBrush(item.Quality),
                     CurrentShimmerScreenshotPath(item) is not null, CurrentShimmerScreenshotPath(item));
             })
             .ToArray();
@@ -314,16 +330,45 @@ internal sealed partial class WorkbenchViewModel
         _ => UnknownQualityTintBrush
     };
 
+    internal static Brush QualityOutlineBrush(string quality) => quality switch
+    {
+        "金色" => GoldQualityOutlineBrush,
+        "紫色" => PurpleQualityOutlineBrush,
+        "蓝色" => BlueQualityOutlineBrush,
+        "白色" => WhiteQualityOutlineBrush,
+        _ => UnknownQualityBrush
+    };
+
+    internal static Brush QualityTagBackgroundBrush(string quality) => quality switch
+    {
+        "金色" => GoldQualityTagBackgroundBrush,
+        "紫色" => PurpleQualityTagBackgroundBrush,
+        "蓝色" => BlueQualityTagBackgroundBrush,
+        "白色" => WhiteQualityTagBackgroundBrush,
+        _ => UnknownQualityTintBrush
+    };
+
+    internal static Brush QualityTagTextBrush(string quality) => quality switch
+    {
+        "金色" => GoldQualityTagTextBrush,
+        "紫色" => PurpleQualityTagTextBrush,
+        "蓝色" => BlueQualityTagTextBrush,
+        "白色" => WhiteQualityTagTextBrush,
+        _ => UnknownQualityBrush
+    };
+
+    internal static Brush QualityTitleBrush(string quality) => quality switch
+    {
+        "金色" => GoldQualityTitleBrush,
+        "紫色" => PurpleQualityTitleBrush,
+        "蓝色" => BlueQualityTitleBrush,
+        "白色" => WhiteQualityTitleBrush,
+        _ => UnknownQualityBrush
+    };
+
     private static Brush CreateFrozenBrush(byte red, byte green, byte blue)
     {
         var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
-        brush.Freeze();
-        return brush;
-    }
-
-    private static Brush CreateFrozenTintBrush(byte red, byte green, byte blue)
-    {
-        var brush = new SolidColorBrush(Color.FromArgb(28, red, green, blue));
         brush.Freeze();
         return brush;
     }
@@ -361,6 +406,9 @@ internal sealed record RecognitionFishCard(
     Brush QualityBrush,
     Brush QualityTintBrush,
     Brush QualityOutlineBrush,
+    Brush QualityTitleBrush,
+    Brush HabitatTagBackgroundBrush,
+    Brush HabitatTagTextBrush,
     bool HasShimmer,
     string? ShimmerScreenshotPath)
 {

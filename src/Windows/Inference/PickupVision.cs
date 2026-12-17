@@ -4,12 +4,11 @@ using XXB.Core.Fishing;
 
 namespace XXB.Windows.Inference;
 
-/// <summary>砍树“拾取”提示的图片模板检测，仅搜索游戏窗口右半屏。</summary>
+/// <summary>砍树“拾取”提示的图片模板检测。</summary>
 public sealed class PickupVision : IDisposable
 {
     public static readonly WindowRegion SearchRegion =
-        WindowRegion.FromEdges(WindowRegion.ReferenceWidth / 2, 0,
-            WindowRegion.ReferenceWidth, WindowRegion.ReferenceHeight);
+        WindowRegion.FromEdges(1300, 620, 1622, 716);
 
     private readonly FishingImageSearch search;
 

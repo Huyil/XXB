@@ -328,7 +328,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Ink}" TextWrapping="NoWrap"
+                                   Foreground="{Binding QualityTitleBrush}" TextWrapping="NoWrap"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
                                    VerticalAlignment="Center" Margin="0,0,6,0" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right"
@@ -370,11 +370,11 @@
                         <TextBlock Text="{Binding Count, StringFormat={}{0} 条}"
                                    Style="{StaticResource Supporting}" FontSize="11"
                                    VerticalAlignment="Center" Margin="0,0,4,0" />
-                        <Border Grid.Column="1" Background="{DynamicResource Rail}" CornerRadius="5"
+                        <Border Grid.Column="1" Background="{Binding HabitatTagBackgroundBrush}" CornerRadius="5"
                                 Padding="4,1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                 ToolTip="{Binding HabitatSummary}">
                             <TextBlock Text="{Binding HabitatSummary}" FontSize="10"
-                                       Foreground="{DynamicResource Muted}"
+                                       Foreground="{Binding HabitatTagTextBrush}"
                                        TextTrimming="CharacterEllipsis" TextAlignment="Right" />
                         </Border>
                     </Grid>

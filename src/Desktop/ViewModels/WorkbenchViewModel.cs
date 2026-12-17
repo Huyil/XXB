@@ -106,6 +106,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         OpenFishingTutorial = new UiCommand(_ => ShowFishingTutorial());
         OpenWoodHelp = new UiCommand(_ => ShowWoodHelp());
         OpenDesktopTwinHelp = new UiCommand(_ => ShowDesktopTwinHelp());
+        OpenTransferPointHelp = new UiCommand(_ => ShowTransferPointHelp());
         OpenGitHubRepository = new UiCommand(_ => OpenGitHubRepositoryPage());
         SelectChildSessionGame = new UiCommand(SelectChildSessionGamePath, () => !this.isChildSession);
         ConnectChildSession = new UiCommand(_ => ChildSessionConnectRequested?.Invoke(this, EventArgs.Empty),
@@ -284,6 +285,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     public UiCommand OpenFishingTutorial { get; }
     public UiCommand OpenWoodHelp { get; }
     public UiCommand OpenDesktopTwinHelp { get; }
+    public UiCommand OpenTransferPointHelp { get; }
     public UiCommand OpenGitHubRepository { get; }
     public UiCommand SelectChildSessionGame { get; }
     public UiCommand ConnectChildSession { get; }
@@ -791,6 +793,15 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     private static void ShowDesktopTwinHelp()
     {
         var dialog = new Views.DesktopTwinHelpDialog
+        {
+            Owner = Application.Current?.MainWindow
+        };
+        dialog.ShowDialog();
+    }
+
+    private static void ShowTransferPointHelp()
+    {
+        var dialog = new Views.TransferPointHelpDialog
         {
             Owner = Application.Current?.MainWindow
         };
