@@ -26,7 +26,7 @@ internal sealed partial class WorkingSession
     /// <summary>进入寻路阶段后先等画面稳定，再开始右下角 Tab 采样，避免起步瞬间误判缺失。</summary>
     private static readonly TimeSpan NavigationTabWarmup = TimeSpan.FromSeconds(1);
     /// <summary>检测到体力耗尽后，暂停右下角 Tab 采样的时长：这段游戏提示会顶掉 Tab。</summary>
-    private static readonly TimeSpan StaminaTabQuietPeriod = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan StaminaTabQuietPeriod = TimeSpan.FromSeconds(2);
     private readonly FishingInput input = new();
     private MouseMotionController? mouseMotion;
     private KeyboardPulseController? keyboard;
@@ -220,7 +220,7 @@ internal sealed partial class WorkingSession
                 var navigationTabRecovery = navigationTabMissingSince.HasValue;
                 var patrolWarm = patrolStartedAt is { } patrolStarted &&
                     clock.Elapsed - patrolStarted >= NavigationTabWarmup;
-                // 体力刚耗尽时游戏提示会顶掉右下角 Tab，5 秒内不采样，避免误判缺失后暂停巡路。
+                // 体力刚耗尽时游戏提示会顶掉右下角 Tab，静默期内不采样，避免误判缺失后暂停巡路。
                 var staminaAt = Volatile.Read(ref staminaEmptyAt);
                 var staminaTabQuiet = staminaAt != 0 &&
                     Stopwatch.GetElapsedTime(staminaAt) < StaminaTabQuietPeriod;
@@ -494,7 +494,8 @@ internal sealed partial class WorkingSession
                         : FishSchoolGrouping.CollapseToTargets(candidates,
                             options.FishSchoolMinimumCount, options.FishSchoolCenterDistancePixels);
                     var selected = castTarget.Select(targets, now, allowSwitch,
-                        candidate => cycle.IsAtDragArrival(candidate, floatPosition));
+                        candidate => cycle.IsAtDragArrival(candidate, floatPosition),
+                        new FishingPoint(lineOptions.FeetX, lineOptions.FeetY, 0));
                     detections = detections with
                     {
                         Fish = selected,
@@ -714,7 +715,8 @@ internal sealed partial class WorkingSession
                 {
                     var targets = FishSchoolGrouping.CollapseToTargets(detections.FishCandidates ?? [],
                         options.FishSchoolMinimumCount, options.FishSchoolCenterDistancePixels);
-                    castTarget.Select(targets, now, allowSwitch: false);
+                    castTarget.Select(targets, now, allowSwitch: false,
+                        preferredOrigin: new FishingPoint(lineOptions.FeetX, lineOptions.FeetY, 0));
                     castWindow = (frame.Window, frame.ProcessId);
                 }
                 if (stage is (FishingStage.Cast or FishingStage.Drag) &&

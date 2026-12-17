@@ -30,14 +30,18 @@ public sealed class FishingTargetTracker
     public bool IsSchoolTarget => targetIsSchool;
 
     public FishingPoint? Select(IReadOnlyList<FishCandidate> candidates, TimeSpan now,
-        bool allowSwitch = true, Func<FishCandidate, bool>? isArriving = null)
+        bool allowSwitch = true, Func<FishCandidate, bool>? isArriving = null,
+        FishingPoint? preferredOrigin = null)
     {
         LastSwitch = null;
         if (target is not { } previous)
         {
             if (candidates.Count == 0)
                 return null;
-            target = candidates.MaxBy(candidate => candidate.Score);
+            target = preferredOrigin is { } origin
+                ? candidates.OrderBy(candidate => DistanceSquared(candidate.Point, origin))
+                    .ThenByDescending(candidate => candidate.Score).First()
+                : candidates.MaxBy(candidate => candidate.Score);
             targetIsSchool = target.Value.IsSchoolRepresentative;
             targetSeen = now;
             return target.Value.Point;
@@ -194,5 +198,12 @@ public sealed class FishingTargetTracker
         var dx = a.Point.X - b.Point.X;
         var dy = a.Point.Y - b.Point.Y;
         return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    private static double DistanceSquared(FishingPoint a, FishingPoint b)
+    {
+        var dx = a.X - b.X;
+        var dy = a.Y - b.Y;
+        return dx * dx + dy * dy;
     }
 }

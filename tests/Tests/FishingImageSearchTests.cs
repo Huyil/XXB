@@ -149,12 +149,12 @@ internal static partial class Program
         Marshal.Copy(image.Data, pixels, 0, pixels.Length);
         var warningFrame = new CapturedFrame(1, image.Width, image.Height, pixels);
         using var ocr = new HsvOcr(_ => "0");
-        var recognized = ocr.Recognize(warningFrame, options.Region, StaminaDepletionRules.HsvOptions);
+        var recognized = ocr.Recognize(warningFrame, options.Region, StaminaDepletionRules.FishingHsvOptions);
         Check(recognized.Any(result => result.Text == "0"),
             "HSVOCR recognizes the HSV-selected stamina digit in the configured region");
 
         var emptyFrame = new CapturedFrame(2, image.Width, image.Height, new byte[pixels.Length]);
-        Check(ocr.Recognize(emptyFrame, options.Region, StaminaDepletionRules.HsvOptions).Count == 0,
+        Check(ocr.Recognize(emptyFrame, options.Region, StaminaDepletionRules.FishingHsvOptions).Count == 0,
             "HSVOCR ignores a blank stamina region");
     }
 

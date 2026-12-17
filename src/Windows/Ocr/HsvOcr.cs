@@ -6,7 +6,7 @@ namespace XXB.Windows.Ocr;
 
 /// <summary>
 /// Thresholds an image by HSV color, groups nearby glyph fragments, then recognizes
-/// each original-color crop with Paddle's recognition model only.
+/// each candidate with Paddle's recognition model only.
 /// </summary>
 public sealed record HsvOcrOptions(
     int HueMinimum,
@@ -21,6 +21,8 @@ public sealed record HsvOcrOptions(
     public int MinimumComponentHeight { get; init; } = 2;
     public int CandidatePadding { get; init; } = 2;
     public int MergeGap { get; init; } = 2;
+    public double? MaximumMaskCoverageRatio { get; init; }
+    public bool UseMaskOnlyForRecognition { get; init; }
 
     internal void Validate()
     {
@@ -29,7 +31,10 @@ public sealed record HsvOcrOptions(
             ValueMinimum is < 0 or > 255 || ValueMaximum is < 0 or > 255 ||
             SaturationMinimum > SaturationMaximum || ValueMinimum > ValueMaximum ||
             MinimumComponentArea < 1 || MinimumComponentWidth < 1 || MinimumComponentHeight < 1 ||
-            CandidatePadding is < 0 or > 1024 || MergeGap is < 0 or > 32)
+            CandidatePadding is < 0 or > 1024 || MergeGap is < 0 or > 32 ||
+            MaximumMaskCoverageRatio is { } maximumMaskCoverageRatio &&
+            (!double.IsFinite(maximumMaskCoverageRatio) ||
+             maximumMaskCoverageRatio is < 0 or > 1))
             throw new ArgumentOutOfRangeException(nameof(HsvOcrOptions), "HSV OCR 参数超出有效范围。");
     }
 }
@@ -81,6 +86,10 @@ public sealed class HsvOcr : IDisposable
         using var hsv = new Mat();
         Cv2.CvtColor(bgr, hsv, ColorConversionCodes.BGR2HSV);
         using var mask = CreateMask(hsv, options);
+        if (options.MaximumMaskCoverageRatio is { } maximumCoverage &&
+            Cv2.CountNonZero(mask) / (double)mask.Total() >= maximumCoverage)
+            return [];
+
         using var groupedMask = GroupNearbyPixels(mask, options.MergeGap);
 
         using var labels = new Mat();
@@ -107,8 +116,15 @@ public sealed class HsvOcr : IDisposable
             if (crop.Width <= 0 || crop.Height <= 0)
                 continue;
 
-            using var originalColorCrop = new Mat(bgr, crop);
-            var text = recognizeLine(originalColorCrop).Trim();
+            using var candidateCrop = new Mat(
+                options.UseMaskOnlyForRecognition ? mask : bgr, crop);
+            using var recognitionInput = new Mat();
+            if (options.UseMaskOnlyForRecognition)
+                Cv2.CvtColor(candidateCrop, recognitionInput, ColorConversionCodes.GRAY2BGR);
+            else
+                candidateCrop.CopyTo(recognitionInput);
+
+            var text = recognizeLine(recognitionInput).Trim();
             results.Add(new(text, new Rect(
                 frameBounds.X + candidate.X,
                 frameBounds.Y + candidate.Y,

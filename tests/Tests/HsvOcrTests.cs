@@ -38,6 +38,76 @@ public sealed class HsvOcrTests
     }
 
     [Test]
+    public void HsvOcrRejectsMaskAtMaximumCoverage()
+    {
+        using var image = new Mat(32, 40, MatType.CV_8UC4, new Scalar(0, 0, 0, 255));
+        Cv2.Rectangle(image, new Rect(0, 0, 20, 32), new Scalar(0, 128, 255, 255), Cv2.FILLED);
+        var recognitionCalls = 0;
+        using var ocr = new HsvOcr(_ =>
+        {
+            recognitionCalls++;
+            return "9";
+        });
+        var options = new HsvOcrOptions(8, 18, 110, 255, 130, 255)
+        {
+            MaximumMaskCoverageRatio = 0.5
+        };
+
+        var results = ocr.Recognize(CreateFrame(image), WindowRegion.Full, options);
+
+        Assert.That(results, Is.Empty);
+        Assert.That(recognitionCalls, Is.Zero);
+    }
+
+    [Test]
+    public void HsvOcrCanSendOnlyBinaryHsvMaskToRecognizer()
+    {
+        using var image = new Mat(32, 40, MatType.CV_8UC4, new Scalar(0, 0, 0, 255));
+        var orange = new Scalar(0, 128, 255, 255);
+        Cv2.Rectangle(image, new Rect(4, 8, 3, 12), orange, Cv2.FILLED);
+        Cv2.Rectangle(image, new Rect(9, 8, 3, 12), orange, Cv2.FILLED);
+        var receivedBinaryMask = false;
+        using var ocr = new HsvOcr(crop =>
+        {
+            var hasSelectedPixel = false;
+            var hasExcludedPixel = false;
+            var isBinaryMask = crop.Channels() == 3;
+            var cropHeight = crop.Height;
+            var cropWidth = crop.Width;
+            for (var y = 0; y < cropHeight; y++)
+            for (var x = 0; x < cropWidth; x++)
+            {
+                var pixel = crop.At<Vec3b>(y, x);
+                isBinaryMask &= pixel.Item0 == pixel.Item1 && pixel.Item1 == pixel.Item2 &&
+                    (pixel.Item0 == 0 || pixel.Item0 == 255);
+                hasSelectedPixel |= pixel.Item0 == 255;
+                hasExcludedPixel |= pixel.Item0 == 0;
+            }
+
+            receivedBinaryMask = isBinaryMask && hasSelectedPixel && hasExcludedPixel;
+            return "0";
+        });
+        var options = new HsvOcrOptions(8, 18, 110, 255, 130, 255)
+        {
+            UseMaskOnlyForRecognition = true
+        };
+
+        var results = ocr.Recognize(CreateFrame(image), WindowRegion.Full, options);
+
+        Assert.That(results.Select(result => result.Text), Is.EqualTo(new[] { "0" }));
+        Assert.That(receivedBinaryMask, Is.True);
+    }
+
+    [Test]
+    public void FishingUsesMaskFilterWhileWoodKeepsGenericHsvOptions()
+    {
+        Assert.That(StaminaDepletionRules.FishingHsvOptions.MaximumMaskCoverageRatio, Is.EqualTo(0.5));
+        Assert.That(StaminaDepletionRules.FishingHsvOptions.UseMaskOnlyForRecognition, Is.True);
+        Assert.That(StaminaDepletionRules.HsvOptions.MaximumMaskCoverageRatio, Is.Null);
+        Assert.That(StaminaDepletionRules.HsvOptions.UseMaskOnlyForRecognition, Is.False);
+    }
+
+    [Test]
     public void StaminaRulesUseSeparateFishingAndWoodDigitSets()
     {
         foreach (var digit in new[] { "0", "1", "2", "3", "4", "5", "10", "" })

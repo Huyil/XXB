@@ -69,12 +69,12 @@ public sealed class FishingBehaviorTests
 
         using var ocr = new HsvOcr(_ => "0");
         var results = ocr.Recognize(
-            CreateFrame(image, 1), options.Region, StaminaDepletionRules.HsvOptions);
+            CreateFrame(image, 1), options.Region, StaminaDepletionRules.FishingHsvOptions);
         Assert.That(results.Select(result => result.Text), Is.EqualTo(new[] { "0" }));
 
         using var blank = new Mat(height, width, MatType.CV_8UC4, new Scalar(0, 0, 0, 255));
         Assert.That(ocr.Recognize(
-            CreateFrame(blank, 2), options.Region, StaminaDepletionRules.HsvOptions), Is.Empty);
+            CreateFrame(blank, 2), options.Region, StaminaDepletionRules.FishingHsvOptions), Is.Empty);
     }
 
     [Test]

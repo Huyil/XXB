@@ -176,19 +176,27 @@
                                         <TextBlock Grid.Column="1" Text="{Binding FishingEnabledSteps, Mode=OneWay}"
                                                    Foreground="#FF4A3F35" FontSize="12" TextWrapping="Wrap" />
                                     </Grid>
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
-                                                Visibility="{Binding RecognitionEnabled, Converter={StaticResource BooleanToVisibility}}">
+                                    <Grid Margin="0,8,0,0"
+                                          Visibility="{Binding RecognitionEnabled, Converter={StaticResource BooleanToVisibility}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
                                         <TextBlock Text="本次运行" Foreground="#FF756656" FontSize="11" />
-                                        <TextBlock Text="{Binding RecognitionRunRuntime, Mode=OneWay}"
+                                        <TextBlock Grid.Column="1" Text="{Binding RecognitionRunRuntime, Mode=OneWay}"
                                                    Foreground="#FF4A3F35" FontSize="12" Margin="5,0,0,0" />
-                                        <TextBlock Text="本次计数" Foreground="#FF756656"
+                                        <TextBlock Grid.Column="2" Text="本次计数" Foreground="#FF756656"
                                                    FontSize="11" Margin="14,0,0,0" />
-                                        <TextBlock Text="{Binding RecognitionRunTotalCount, Mode=OneWay, StringFormat={}{0} 条}"
+                                        <TextBlock Grid.Column="3" Text="{Binding RecognitionRunTotalCount, Mode=OneWay, StringFormat={}{0} 条}"
                                                    Foreground="#FF4A3F35" FontSize="12" Margin="5,0,0,0" />
-                                        <TextBlock Text="效率" Foreground="#FF756656" FontSize="11" />
-                                        <TextBlock Text="{Binding RecognitionRunEfficiency, Mode=OneWay}"
-                                                   Foreground="#FF4A3F35" FontSize="12" Margin="14,0,0,0" />
-                                    </StackPanel>
+                                        <TextBlock Grid.Column="5" Text="{Binding RecognitionRunEfficiency, Mode=OneWay}"
+                                                   Foreground="#FF4A3F35" FontSize="12"
+                                                   Margin="8,0,0,0" HorizontalAlignment="Right" />
+                                    </Grid>
                                     <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
                                                 Visibility="{Binding ShowRecognitionRunShimmerCount, Converter={StaticResource BooleanToVisibility}}">
                                         <TextBlock Text="焕彩" Foreground="#FF756656" FontSize="11" />

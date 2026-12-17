@@ -27,7 +27,7 @@ internal sealed record StaminaScanTiming(
 internal sealed class StaminaScanWorker : IDisposable
 {
     private const int DetectionHitThreshold = 2;
-    private const int DetectionHitPercent = 20;
+    private const int DetectionHitPercent = 50;
     private static readonly TimeSpan RecoveryFrameInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan CancelEatingSearchInterval = TimeSpan.FromSeconds(10);
     private static readonly WindowRegion CancelEatingSearchRegion = new(1360, 535, 90, 70);
@@ -179,7 +179,7 @@ internal sealed class StaminaScanWorker : IDisposable
     private bool DetectStamina(CapturedFrame frame, StaminaVisionOptions options)
     {
         staminaOcr ??= new HsvOcr(Path.Combine(AppContext.BaseDirectory, "assets", "ocr"));
-        var results = staminaOcr.Recognize(frame, options.Region, StaminaDepletionRules.HsvOptions);
+        var results = staminaOcr.Recognize(frame, options.Region, StaminaDepletionRules.FishingHsvOptions);
         return StaminaDepletionRules.IsFishingDepleted(results);
     }
 

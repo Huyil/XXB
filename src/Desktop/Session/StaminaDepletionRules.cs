@@ -12,6 +12,12 @@ internal static class StaminaDepletionRules
         ValueMinimum: 130,
         ValueMaximum: 255);
 
+    internal static HsvOcrOptions FishingHsvOptions { get; } = HsvOptions with
+    {
+        MaximumMaskCoverageRatio = 0.5,
+        UseMaskOnlyForRecognition = true
+    };
+
     internal static bool IsFishingDepleted(IEnumerable<HsvOcrResult> results) =>
         HasDigit(results, "0");
 
