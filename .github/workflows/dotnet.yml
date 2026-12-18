@@ -25,6 +25,11 @@ on:
         description: Publish staged assets from a previous Actions run to GitHub only
         required: false
         type: string
+      replace_existing_assets:
+        description: Replace mismatched assets on an existing release
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   # A tag pushed for the same commit supersedes the preceding main push run.
@@ -246,11 +251,17 @@ jobs:
           GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
           RELEASE_VERSION: ${{ needs.build.outputs.release_version }}
           RELEASE_REPOSITORY: ${{ env.GITCODE_REPOSITORY }}
+          ALLOW_ASSET_REPLACEMENT: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || inputs.replace_existing_assets }}
         run: |
-          ./scripts/Publish-PortableRelease.ps1 `
-            -Version $env:RELEASE_VERSION `
-            -Repository $env:RELEASE_REPOSITORY `
-            -ReleaseBodyPath './CHANGELOG.md'
+          $publishArguments = @{
+            Version = $env:RELEASE_VERSION
+            Repository = $env:RELEASE_REPOSITORY
+            ReleaseBodyPath = './CHANGELOG.md'
+          }
+          if ($env:ALLOW_ASSET_REPLACEMENT -eq 'true') {
+            $publishArguments.ReplaceExistingAssets = $true
+          }
+          ./scripts/Publish-PortableRelease.ps1 @publishArguments
 
   publish-github-release:
     if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && inputs.github_assets_run_id == '')

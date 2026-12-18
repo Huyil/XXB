@@ -8,7 +8,8 @@ param(
     [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')]
     [string] $Repository,
     [Parameter(Mandatory)]
-    [string] $ReleaseBodyPath
+    [string] $ReleaseBodyPath,
+    [switch] $ReplaceExistingAssets
 )
 
 $ErrorActionPreference = 'Stop'
@@ -99,7 +100,7 @@ if ($null -eq $release) {
     }
 }
 
-if ($release.release_status -eq 'latest') {
+if ($release.release_status -eq 'latest' -and !$ReplaceExistingAssets) {
     throw "GitCode Release $tag is already public; refusing to add assets to a live release."
 }
 if ($release.release_status -and $release.release_status -ne 'pre') {
@@ -107,6 +108,7 @@ if ($release.release_status -and $release.release_status -ne 'pre') {
 }
 
 $existingAssets = @($release.assets)
+$assetsToReplace = [System.Collections.Generic.List[object]]::new()
 foreach ($assetPath in $assetPaths) {
     $assetName = [IO.Path]::GetFileName($assetPath)
     $existing = @($existingAssets | Where-Object name -EQ $assetName)
@@ -120,12 +122,73 @@ foreach ($assetPath in $assetPaths) {
         $localDigest = (Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash
         if ($existing[0].size -ne $localFile.Length -or
             !$remoteDigest.Equals($localDigest, [StringComparison]::OrdinalIgnoreCase)) {
-            throw "GitCode Release $tag already contains a different or unverifiable asset named $assetName."
+            if (!$ReplaceExistingAssets) {
+                throw "GitCode Release $tag already contains a different or unverifiable asset named $assetName."
+            }
+            if ([string]::IsNullOrWhiteSpace([string]$existing[0].id)) {
+                throw "GitCode Release $tag cannot replace $assetName because its attachment ID is missing."
+            }
+            $assetsToReplace.Add($existing[0])
+            continue
         }
+        Write-Host "已验证已存在的资产：$assetName"
+    }
+}
+
+if ($assetsToReplace.Count -gt 0) {
+    $replacementOrder = @(
+        $assetsToReplace |
+            Sort-Object -Property @{
+                Expression = { if ($_.name -eq 'XXB-update.json') { 0 } else { 1 } }
+            }
+    )
+    foreach ($asset in $replacementOrder) {
+        $assetName = [string]$asset.name
+        $attachmentId = [Uri]::EscapeDataString([string]$asset.id)
+        $deleteUri = "$apiRoot/releases/$encodedTag/attach_files/$attachmentId?access_token=$apiToken"
+        try {
+            $deleteResponse = Invoke-WebRequest -Uri $deleteUri -Method Delete -Headers $headers `
+                -SkipHttpErrorCheck
+        }
+        catch {
+            throw "GitCode Release $tag could not delete the old attachment $assetName."
+        }
+        $deleteStatus = [int]$deleteResponse.StatusCode
+        if ($deleteStatus -notin @(200, 202, 204)) {
+            throw "GitCode Release $tag could not delete the old attachment $assetName (HTTP $deleteStatus)."
+        }
+
+        $removed = $false
+        for ($attempt = 1; $attempt -le 6; $attempt++) {
+            try {
+                $release = Invoke-RestMethod -Uri "${releaseByTagUri}?access_token=$apiToken" -Headers $headers
+            }
+            catch {
+                throw "GitCode Release $tag could not verify deletion of $assetName."
+            }
+            if (@($release.assets | Where-Object { [string]$_.id -eq [string]$asset.id }).Count -eq 0) {
+                $removed = $true
+                break
+            }
+            if ($attempt -lt 6) {
+                Start-Sleep -Seconds 1
+            }
+        }
+        if (!$removed) {
+            throw "GitCode Release $tag still lists the old attachment $assetName after deletion."
+        }
+        Write-Host "已移除待替换的旧附件：$assetName"
+    }
+    $existingAssets = @($release.assets)
+}
+
+foreach ($assetPath in $assetPaths) {
+    $assetName = [IO.Path]::GetFileName($assetPath)
+    $existing = @($existingAssets | Where-Object name -EQ $assetName)
+    if ($existing.Count -eq 1) {
         Write-Host "已验证已存在的资产：$assetName"
         continue
     }
-
     $encodedName = [Uri]::EscapeDataString($assetName)
     $uploadUrlUri = "${releaseUploadUri}?access_token=$apiToken&file_name=$encodedName"
     $upload = $null
