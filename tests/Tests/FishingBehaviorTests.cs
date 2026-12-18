@@ -155,6 +155,40 @@ public sealed class FishingBehaviorTests
     }
 
     [Test]
+    public async Task StaminaWorkerWaitsForMonitoringIntervalAfterRefill()
+    {
+        var sequence = 0L;
+        var refillFinishedAt = 0L;
+        var monitoringInterval = TimeSpan.FromMilliseconds(250);
+        var nextDetection = new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var worker = new StaminaScanWorker(
+            () => CreateWorkerFrame(Interlocked.Increment(ref sequence)),
+            () => new StaminaVisionOptions(),
+            () => false,
+            (_, _) =>
+            {
+                Interlocked.Exchange(ref refillFinishedAt, Stopwatch.GetTimestamp());
+                return true;
+            },
+            (_, _) =>
+            {
+                var finishedAt = Interlocked.Read(ref refillFinishedAt);
+                if (finishedAt != 0)
+                    nextDetection.TrySetResult(Stopwatch.GetElapsedTime(finishedAt));
+                return true;
+            },
+            timing: new StaminaScanTiming(
+                monitoringInterval,
+                TimeSpan.FromMilliseconds(80),
+                TimeSpan.FromMilliseconds(10),
+                TimeSpan.FromMilliseconds(1)));
+
+        var elapsed = await nextDetection.Task.WaitAsync(TimeSpan.FromSeconds(3));
+
+        Assert.That(elapsed, Is.GreaterThanOrEqualTo(monitoringInterval));
+    }
+
+    [Test]
     public async Task StaminaWorkerRequiresTwoHitsFromTheSameTargetWindow()
     {
         var sequence = 0L;

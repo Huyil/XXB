@@ -194,13 +194,6 @@ internal sealed class StaminaScanWorker : IDisposable
                 if (Scan(getOptions()) is { } hit && !shutdown.IsCancellationRequested &&
                     RefillFor(hit))
                 {
-                    while (!shutdown.IsCancellationRequested)
-                    {
-                        CheckCancelEatingPrompt();
-                        if (Scan(getOptions()) is not { } stillDepleted || !RefillFor(stillDepleted))
-                            break;
-                    }
-
                     cycleStarted = Stopwatch.GetTimestamp();
                 }
             }

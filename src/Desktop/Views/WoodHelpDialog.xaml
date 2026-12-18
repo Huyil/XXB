@@ -15,7 +15,7 @@
             <TextBlock Text="每行按“树、砖”交替摆放，相邻行之间至少空 5 格。"
                        TextWrapping="Wrap" Margin="0,0,0,12" />
             <Image Source="/XXB;component/Assets/WoodExample.png"
-                   Width="600" Height="551" Stretch="Uniform"
+                   Width="600" Height="594" Stretch="Uniform"
                    HorizontalAlignment="Center"
                    AutomationProperties.Name="树场摆放示意图" />
         </StackPanel>
