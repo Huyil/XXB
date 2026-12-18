@@ -136,6 +136,29 @@ foreach ($assetPath in $assetPaths) {
 }
 
 if ($assetsToReplace.Count -gt 0) {
+    if ($release.release_status -eq 'latest') {
+        $editablePayload = @{
+            name = "XXB $tag"
+            body = $releaseNotes
+            release_status = 'pre'
+        } | ConvertTo-Json -Depth 4
+        try {
+            $release = Invoke-RestMethod -Uri "${releaseUpdateUri}?access_token=$apiToken" -Method Patch `
+                -Headers $headers -ContentType 'application/json' -Body $editablePayload
+        }
+        catch {
+            $statusCode = 0
+            if ($_.Exception.Response) {
+                $statusCode = [int]$_.Exception.Response.StatusCode
+            }
+            throw "GitCode Release $tag could not be prepared for attachment replacement (HTTP $statusCode)."
+        }
+        if ($release.release_status -ne 'pre') {
+            throw "GitCode Release $tag did not enter the editable pre-release state."
+        }
+        Write-Host "GitCode Release $tag 暂时设为预发布以替换附件。"
+    }
+
     $replacementOrder = @(
         $assetsToReplace |
             Sort-Object -Property @{
@@ -155,7 +178,15 @@ if ($assetsToReplace.Count -gt 0) {
         }
         $deleteStatus = [int]$deleteResponse.StatusCode
         if ($deleteStatus -notin @(200, 202, 204)) {
-            throw "GitCode Release $tag could not delete the old attachment $assetName (HTTP $deleteStatus)."
+            $failureDetail = ([string]$deleteResponse.Content).Trim()
+            $failureDetail = $failureDetail.Replace($env:GITCODE_TOKEN, '[redacted]')
+            $failureDetail = $failureDetail.Replace($apiToken, '[redacted]')
+            $failureDetail = $failureDetail -replace '(?i)(access_token=)[^&\s"]+', '$1[redacted]'
+            if ($failureDetail.Length -gt 500) {
+                $failureDetail = $failureDetail.Substring(0, 500)
+            }
+            $detail = if ([string]::IsNullOrWhiteSpace($failureDetail)) { '' } else { ": $failureDetail" }
+            throw "GitCode Release $tag could not delete the old attachment $assetName (HTTP $deleteStatus)$detail."
         }
 
         $removed = $false
