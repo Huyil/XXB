@@ -103,7 +103,7 @@ if ($null -eq $release) {
 if ($release.release_status -eq 'latest' -and !$ReplaceExistingAssets) {
     throw "GitCode Release $tag is already public; refusing to add assets to a live release."
 }
-if ($release.release_status -and $release.release_status -ne 'pre') {
+if ($release.release_status -and $release.release_status -ne 'pre' -and $release.release_status -ne 'latest') {
     throw "GitCode Release $tag has unsupported status '$($release.release_status)'."
 }
 
