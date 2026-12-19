@@ -116,7 +116,7 @@ internal sealed partial class WorkingSession
                 progress = $"第 {row}/{options.Rows} 行 · 第 {tree}/{options.Columns} 棵";
                 SetPhase(ModuleId.Wood, progress);
             }, cancellationToken, options.PickupEnabled
-                ? token => PerformWoodPickupAsync(controls, token)
+                ? token => PerformWoodPickupAsync(controls, options.PickupHoldMilliseconds, token)
                 : null,
                 waitForStaminaRecovery: async token =>
                 {
@@ -326,7 +326,7 @@ internal sealed partial class WorkingSession
     private async Task<bool> WaitForWoodPickupAsync(WoodInput input, PickupVision vision,
         CancellationToken cancellationToken)
     {
-        SetPhase(ModuleId.Wood, "等待识别“拾取”图片");
+        SetPhase(ModuleId.Wood, "正在拾取");
         var startedAt = Stopwatch.GetTimestamp();
         long lastSequence = -1;
         while (Stopwatch.GetElapsedTime(startedAt) < WoodPickupDetectionTimeout)
@@ -358,7 +358,7 @@ internal sealed partial class WorkingSession
                     break;
                 if (matched)
                 {
-                    SetPhase(ModuleId.Wood, "识别到拾取，等待体力流程结束");
+                    SetPhase(ModuleId.Wood, "正在拾取");
                     Log(LogLevel.Normal, "砍树", "识别到拾取提示，等待体力流程结束后按 F");
                     return true;
                 }
@@ -377,11 +377,12 @@ internal sealed partial class WorkingSession
         return false;
     }
 
-    private async Task PerformWoodPickupAsync(WoodInput input, CancellationToken cancellationToken)
+    private async Task PerformWoodPickupAsync(
+        WoodInput input, int holdMilliseconds, CancellationToken cancellationToken)
     {
-        SetPhase(ModuleId.Wood, "识别到拾取，按住 F");
-        Log(LogLevel.Normal, "砍树", "识别到拾取提示，按住 F 1 秒");
-        await input.HoldPickupAsync(1000, cancellationToken);
+        SetPhase(ModuleId.Wood, "正在拾取");
+        Log(LogLevel.Normal, "砍树", $"识别到拾取提示，按住 F {holdMilliseconds}ms");
+        await input.HoldPickupAsync(holdMilliseconds, cancellationToken);
         SetPhase(ModuleId.Wood, "拾取完成，继续砍树");
         Log(LogLevel.Normal, "砍树", "拾取按键完成，继续砍树路线");
     }
@@ -445,7 +446,9 @@ internal sealed partial class WorkingSession
                     StaminaMonitorWindowMilliseconds = Read(
                         "StaminaMonitorWindowMilliseconds", defaults.StaminaMonitorWindowMilliseconds),
                     StaminaPostKeyDelayMilliseconds = Read(
-                        "StaminaPostKeyDelayMilliseconds", defaults.StaminaPostKeyDelayMilliseconds)
+                        "StaminaPostKeyDelayMilliseconds", defaults.StaminaPostKeyDelayMilliseconds),
+                    PickupHoldMilliseconds = Read(
+                        "PickupHoldMilliseconds", defaults.PickupHoldMilliseconds)
                 };
                 if (options.IsValid)
                     settings = settings with { Wood = options };

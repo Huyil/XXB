@@ -60,11 +60,15 @@ internal sealed partial class WorkbenchViewModel
             Field("按z后停止检测时间", 0, "ms",
                 o => o.StaminaPostKeyDelayMilliseconds,
                 (o, v) => o with { StaminaPostKeyDelayMilliseconds = v },
-                maximum: WoodOptions.MaximumStaminaPostKeyDelay)
+                maximum: WoodOptions.MaximumStaminaPostKeyDelay),
+            Field("拾取 F 按住时长", WoodOptions.MinimumPickupHold, "ms",
+                o => o.PickupHoldMilliseconds,
+                (o, v) => o with { PickupHoldMilliseconds = v },
+                maximum: WoodOptions.MaximumPickupHold)
         ];
     }
 
-    /// <summary>拾取开关：本版只保留开关与参数，按 F 拾取的动作逻辑尚未接入。</summary>
+    /// <summary>拾取开关：识别到拾取提示后按参数时长按住 F。</summary>
     public bool WoodPickupEnabled
     {
         get => session.WoodOptions.PickupEnabled;

@@ -116,9 +116,29 @@ public sealed class IntegerBox : TextBox
 
     private void ReadText()
     {
-        if (!ValidateText(out var value) || IsReadOnly)
+        if (!int.TryParse(Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var value))
+        {
+            ValidateText(out _);
             return;
+        }
 
+        if (IsReadOnly)
+        {
+            ValidateText(out _);
+            return;
+        }
+
+        if (Minimum <= Maximum && (value < Minimum || value > Maximum))
+        {
+            value = Math.Clamp(value, Minimum, Maximum);
+            readingText = true;
+            SetCurrentValue(ValueProperty, value);
+            readingText = false;
+            WriteValue();
+            return;
+        }
+
+        ValidateText(out _);
         readingText = true;
         SetCurrentValue(ValueProperty, value);
         readingText = false;

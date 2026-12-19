@@ -79,7 +79,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         Wood = new ModuleRow(this, session, ModuleId.Wood, "砍树", "\uE8B8");
         Cooking = new ModuleRow(this, session, ModuleId.Cooking, "批量烹饪", "\uE7B8");
         Modules = [Fishing, Recognition, Wood, Cooking];
-        VisibleModules = [Fishing, Wood, Cooking];
+        VisibleModules = [Fishing, Recognition, Wood, Cooking];
         InitializeWoodControls();
         SelectedModule = Fishing;
         runtimeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -133,15 +133,8 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         OpenLogDirectory = new UiCommand(_ => session.OpenLogDirectory());
         SaveAsFishingTemplate = new UiCommand(_ => SaveFishingTemplateAs(), () => CanEditPatrolMethod);
         RenameFishingTemplate = new UiCommand(_ => RenameSelectedFishingTemplate(), HasEditableTemplate);
-        SaveFishingTemplate = new UiCommand(_ => ConfirmTemplateSave(), HasEditableTemplate);
+        SaveFishingTemplate = new UiCommand(_ => SaveSelectedFishingTemplate(), HasEditableTemplate);
         DeleteFishingTemplate = new UiCommand(_ => DeleteSelectedFishingTemplate(), HasEditableTemplate);
-        CancelTemplateChange = new UiCommand(_ => ClearTemplateConfirmation());
-        CommitTemplateChange = new UiCommand(_ =>
-        {
-            var name = SelectedFishingTemplate!;
-            ClearTemplateConfirmation();
-            TemplateAction(() => session.SaveFishingTemplate(name, true));
-        }, () => HasEditableTemplate() && saveTemplateConfirmationPending);
         EditCatalog = new UiCommand(_ =>
         {
             catalogError = null;
@@ -488,7 +481,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     public ModuleRow Recognition { get; }
     public ModuleRow Cooking { get; }
     public IReadOnlyList<ModuleRow> Modules { get; }
-    /// <summary>运行页左侧显示的模块；获取统计改为通用 OCR 开关，不再占一行。</summary>
+    /// <summary>运行页左侧显示的模块。</summary>
     public IReadOnlyList<ModuleRow> VisibleModules { get; }
     public ModuleRow? SelectedModule
     {
@@ -1077,7 +1070,8 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         this.id = id;
         Name = name;
         Glyph = glyph;
-        toggle = new UiCommand(_ => session.SetModuleRunning(id, !IsRunning), () => !IsStartBlocked);
+        toggle = new UiCommand(_ => session.SetModuleRunning(id, !IsRunning),
+            () => !IsStartBlocked && !IsFishingRecognitionOwnedByFishing);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -1087,6 +1081,8 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public bool IsRunning => session.GetModule(id).IsRunning;
     public bool IsFishing => id == ModuleId.Fishing;
     public bool IsRecognition => id == ModuleId.Recognition;
+    public bool IsFishingRecognitionOwnedByFishing =>
+        IsRecognition && IsRunning && owner.Fishing.IsRunning && owner.Fishing.RecognitionEnabled;
     public bool IsWood => id == ModuleId.Wood;
     public bool IsCooking => id == ModuleId.Cooking;
     public string OverlayModuleName => id switch
@@ -1108,6 +1104,7 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         _ => Name
     };
     public string OverlayHotkeyLabel => Hotkey is { } hotkey ? $"  {hotkey}" : string.Empty;
+    public string FishingOverlaySummary => owner.FishingOverlaySummary;
     public bool ShowFishingOverlayDetails => IsFishing;
     public bool ShowRecognitionOverlayDetails => IsRecognition;
     public bool ShowWoodOverlayDetails => IsWood;
@@ -1184,10 +1181,17 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         $"达到设定次数自动停止；兜底：右上角 Esc 连续 {CookingNoMatchTimeoutSeconds} 秒没搜到跳过图也会直接停止。";
     /// <summary>烹饪次数为 0 只是不能启动，字段仍要可编辑，否则用户改不回来。</summary>
     public bool IsCookingCountMissing => IsCooking && session.CookingOptions.CookingCount == 0;
+    private string? StartBlockReason => !IsRunning && IsFishing &&
+            owner.Recognition.IsRunning && RecognitionEnabled
+        ? "获取统计正在运行，请先停止它或关闭钓鱼识别统计"
+        : !IsRunning && IsRecognition && owner.Fishing.IsRunning && owner.Fishing.RecognitionEnabled
+            ? "钓鱼已启用识别统计，当前由钓鱼占用"
+            : null;
     public bool IsStartBlocked => !IsRunning &&
         (IsBlocked || IsCookingCountMissing || session.HouseFamilyAutomationRunning);
     public bool IsBlocked => !IsRunning &&
-        (IsFishing && (session.CalibrationRunning || owner.Wood.IsRunning || owner.Cooking.IsRunning) ||
+        (StartBlockReason is not null ||
+         IsFishing && (session.CalibrationRunning || owner.Wood.IsRunning || owner.Cooking.IsRunning) ||
          IsWood && (session.SafeMode || session.CalibrationRunning ||
                     owner.Fishing.IsRunning || owner.Cooking.IsRunning) ||
          IsCooking && (session.SafeMode || session.CalibrationRunning ||
@@ -1222,7 +1226,7 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         get => owner.FootprintClaimEnabled;
         set => owner.FootprintClaimEnabled = value;
     }
-    /// <summary>识别统计的偏好开关：与体力一致，开关只决定要不要，实际启停跟随钓鱼模块。</summary>
+    /// <summary>钓鱼的识别统计偏好开关；关闭时仍可单独启动获取统计模块。</summary>
     public bool RecognitionEnabled
     {
         get => owner.RecognitionStatistics;
@@ -1275,13 +1279,17 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public UiCommand ExportRecognition => owner.ExportRecognition;
     public string RecognitionExportStatus => owner.RecognitionExportStatus;
     public bool ShowPhase => Phase != "待启动" || IsStartBlocked;
-    public string Phase => !IsRunning && IsCookingCountMissing
-        ? "请先填写烹饪次数"
-        : session.GetModule(id).Phase;
+    public string Phase => IsFishingRecognitionOwnedByFishing
+        ? "随钓鱼启动"
+        : !IsRunning && StartBlockReason is { } reason
+            ? reason
+            : !IsRunning && IsCookingCountMissing
+                ? "请先填写烹饪次数"
+                : session.GetModule(id).Phase;
     public string Status => IsRunning ? "运行中" : IsStartBlocked ? "不可启动" : "待启动";
-    public string ToggleLabel => IsRunning ? "停止" : "启动";
+    public string ToggleLabel => IsFishingRecognitionOwnedByFishing ? "随钓鱼" : IsRunning ? "停止" : "启动";
     public string ToggleAutomationName => ToggleLabel + Name;
-    public string ToggleGlyph => IsRunning ? "\uE71A" : "\uE768";
+    public string ToggleGlyph => IsFishingRecognitionOwnedByFishing ? "" : IsRunning ? "\uE71A" : "\uE768";
     public ModuleHotkey? Hotkey => session.GetModuleHotkey(id);
     public string HotkeyLabel => Hotkey?.ToString() ?? "未设置";
     public string ListLabel => Hotkey is { } hotkey ? $"{Name}（{hotkey}）" : Name;
@@ -1292,7 +1300,8 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     {
         if (IsRunning)
         {
-            session.SetModuleRunning(id, false);
+            if (!IsFishingRecognitionOwnedByFishing)
+                session.SetModuleRunning(id, false);
             return;
         }
 
@@ -1328,6 +1337,7 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FishingTemplates)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedFishingTemplate)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FishingEnabledSteps)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FishingOverlaySummary)));
     }
 }
 

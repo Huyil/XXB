@@ -2576,8 +2576,10 @@ internal static partial class Program
                 Check(session.FishingOptions.Find.WaitSeconds == 12 && session.GetInference(InferenceTask.Detection).Threshold == 68 &&
                     vm.TemplateDifferences.Count == 0, "selecting a legacy template applies it and clears differences");
                 vm.DetectionThreshold = 75;
-                Check(vm.TemplateDifferences.Contains(new FishingTemplateDifference("鱼（id0）", "75 %", "68 %")),
-                    "manual edits are compared with the selected template");
+                Check(vm.TemplateDifferences.Any(item =>
+                        item.Page == "找鱼" && item.Name == "鱼（id0）" &&
+                        item.Current == "75 %" && item.Template == "68 %"),
+                    "manual edits are compared with the selected template and show their page");
                 vm.DetectionThreshold = 68;
                 string? promptInitial = null;
                 vm.TemplateNamePrompt = initial =>
@@ -2591,9 +2593,8 @@ internal static partial class Program
                 session.SetInference(InferenceTask.LineSegmentation, new(Backend.DirectML, 73, "baixian_n_960.onnx"));
                 Check(vm.TemplateDifferences.Any(item => item.Name == "寻路 · 推理设备"), "line route is compared independently");
                 vm.SaveFishingTemplate.Execute(null);
-                Check(vm.HasTemplateConfirmation && vm.TemplateConfirmation.Contains("保存当前参数"),
-                    "saving current settings to the selected template requires confirmation");
-                vm.CommitTemplateChange.Execute(null);
+                Check(vm.TemplateSaveStatus == "模板已保存" && vm.TemplateDifferences.Count == 0,
+                    "saving current settings directly updates the selected template and shows a success status");
                 vm.TemplateNamePrompt = initial =>
                 {
                     promptInitial = initial;

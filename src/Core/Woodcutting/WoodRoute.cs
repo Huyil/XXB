@@ -19,6 +19,8 @@ public sealed record WoodOptions(
     public const int MinimumStaminaMonitorWindow = 100;
     public const int MaximumStaminaMonitorWindow = 10000;
     public const int MaximumStaminaPostKeyDelay = 3000;
+    public const int MinimumPickupHold = 100;
+    public const int MaximumPickupHold = 3000;
     public const int MaximumPitCenterTolerance = 1000;
 
     public int RowShift { get; init; } = 600;
@@ -29,6 +31,7 @@ public sealed record WoodOptions(
     public int InitialMouseLift { get; init; } = 300;
     public int StaminaMonitorWindowMilliseconds { get; init; } = 550;
     public int StaminaPostKeyDelayMilliseconds { get; init; } = 1000;
+    public int PickupHoldMilliseconds { get; init; } = 800;
     public int PitCenterNegativeTolerance { get; init; } = -30;
     public int PitCenterPositiveTolerance { get; init; } = 40;
     public int EffectiveRowAdvance => Math.Clamp(RowAdvance, MinimumRowAdvance, MaximumRowAdvance);
@@ -41,6 +44,7 @@ public sealed record WoodOptions(
         PitCenterPositiveTolerance is >= 0 and <= MaximumPitCenterTolerance &&
         StaminaMonitorWindowMilliseconds is >= MinimumStaminaMonitorWindow and <= MaximumStaminaMonitorWindow &&
         StaminaPostKeyDelayMilliseconds is >= 0 and <= MaximumStaminaPostKeyDelay &&
+        PickupHoldMilliseconds is >= MinimumPickupHold and <= MaximumPickupHold &&
         BaselineDistance >= 0 && ChopHold > 0;
 }
 

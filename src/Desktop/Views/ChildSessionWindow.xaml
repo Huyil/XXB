@@ -4,12 +4,18 @@
         xmlns:controls="clr-namespace:XXB.Desktop.Controls"
         xmlns:wfi="clr-namespace:System.Windows.Forms.Integration;assembly=WindowsFormsIntegration"
         Title="桌面分身画面" Icon="../Assets/XXB.ico"
-        Width="1280" Height="759" MinWidth="600" MinHeight="380"
+        Width="1280" Height="759" MinWidth="300" MinHeight="190"
         CaptionHeight="38"
         ResizeContentAspectRatio="1.7777777777777777"
         WindowStartupLocation="CenterScreen" ShowMaximizeButton="True"
         KeepWindowOnScreenWhileMoving="True"
         Style="{StaticResource RdpWorkbenchWindowStyle}">
+    <controls:WorkbenchWindow.CaptionActions>
+        <Button Content="&#xE718;" Style="{StaticResource CaptionButton}"
+                Width="34" Height="34" FontSize="14" Padding="0"
+                ToolTip="置顶分身窗口" AutomationProperties.Name="置顶分身窗口"
+                Click="OnPinButtonClick" />
+    </controls:WorkbenchWindow.CaptionActions>
     <Grid x:Name="RemoteDesktopViewport" Background="#101114"
           SizeChanged="OnRemoteDesktopViewportSizeChanged">
         <wfi:WindowsFormsHost x:Name="RemoteDesktopSurface"

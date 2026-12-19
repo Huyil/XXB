@@ -15,7 +15,8 @@ namespace XXB.Desktop.ViewModels;
 internal sealed partial class WorkbenchViewModel
 {
     private string? templateError;
-    private bool saveTemplateConfirmationPending;
+    private string templateSaveStatus = "";
+    private readonly DispatcherTimer templateSaveStatusTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private int fishingTab;
     private readonly Dictionary<YoloModelKind, string[]> modelChoices = [];
     private readonly Dictionary<(YoloModelKind Kind, string Model, Backend Backend), string> benchmarkResults = [];
@@ -36,16 +37,13 @@ internal sealed partial class WorkbenchViewModel
     public UiCommand RenameFishingTemplate { get; }
     public UiCommand SaveFishingTemplate { get; }
     public UiCommand DeleteFishingTemplate { get; }
-    public UiCommand CommitTemplateChange { get; }
-    public ICommand CancelTemplateChange { get; }
     public UiCommand BenchmarkFishModel { get; }
     public UiCommand BenchmarkPatrolModel { get; }
     public UiCommand OpenYoloModelFolder { get; }
     public string? FishBenchmarkResult => GetBenchmarkResult(YoloModelKind.Fish);
     public string? PatrolBenchmarkResult => GetBenchmarkResult(PatrolModelKind);
     public string? TemplateError => templateError;
-    public bool HasTemplateConfirmation => saveTemplateConfirmationPending;
-    public string TemplateConfirmation => $"确认保存当前参数到「{SelectedFishingTemplate}」？";
+    public string TemplateSaveStatus => templateSaveStatus;
     public string TemplateComparisonTitle => SelectedFishingTemplate is { } name
         ? $"参数差异（与{name}模板对比）"
         : "参数差异（未选择模板）";
@@ -60,7 +58,6 @@ internal sealed partial class WorkbenchViewModel
             if (value is null || value == SelectedFishingTemplate || !CanEditPatrolMethod || !FishingTemplates.Contains(value))
                 return;
 
-            saveTemplateConfirmationPending = false;
             TemplateAction(() =>
             {
                 session.ApplyFishingTemplate(value);
@@ -91,6 +88,23 @@ internal sealed partial class WorkbenchViewModel
         }
     }
 
+    public string FishingOverlaySummary
+    {
+        get
+        {
+            var parts = new List<string>
+            {
+                SelectedFishingTemplate ?? "未选择模板"
+            };
+            var options = session.FishingOptions;
+            if (options.MonthlyCard)
+                parts.Add("月/季卡跳过");
+            if (options.FootprintClaimEnabled)
+                parts.Add("足迹领取");
+            return string.Join(" · ", parts);
+        }
+    }
+
     public string TemplateComparisonEmpty => SelectedFishingTemplate is null ? "未选择模板" : "当前参数与模板一致";
     public IReadOnlyList<FishingTemplateDifference> TemplateDifferences
     {
@@ -100,12 +114,12 @@ internal sealed partial class WorkbenchViewModel
                 return [];
             var now = session.CurrentFishingPreset;
             var differences = new List<FishingTemplateDifference>();
-            void Compare(string name, object? current, object? value, string unit = "")
+            void Compare(string page, string name, object? current, object? value, string unit = "")
             {
                 if (!Equals(current, value))
                 {
                     var suffix = unit.Length == 0 ? "" : $" {unit}";
-                    differences.Add(new(name, Format(current) + suffix, Format(value) + suffix));
+                    differences.Add(new(name, Format(current) + suffix, Format(value) + suffix, page));
                 }
             }
             static string Format(object? value) => value switch
@@ -117,30 +131,30 @@ internal sealed partial class WorkbenchViewModel
                 WindowRegion roi => $"{roi.X}, {roi.Y}, {roi.Width} × {roi.Height}",
                 _ => value.ToString() ?? ""
             };
-            Compare("寻路方法", now.Options.PatrolMethod, saved.Options.PatrolMethod);
-            Compare("找鱼 · YOLO 模型", now.Detection.Model, saved.Detection.Model);
-            Compare("找鱼 · 推理设备", now.Detection.Backend, saved.Detection.Backend);
-            Compare(FishConfidence.Name, now.Detection.Threshold, saved.Detection.Threshold, FishConfidence.Unit);
-            Compare("白线绕行 · YOLO 模型", now.Line.Model, saved.Line.Model);
-            Compare(LineConfidence.Name, now.Line.Threshold, saved.Line.Threshold, LineConfidence.Unit);
-            Compare("寻路 · 推理设备", now.Line.Backend, saved.Line.Backend);
-            Compare("海岸环行 · YOLO 模型", now.Options.Coastline.Model, saved.Options.Coastline.Model);
-            Compare("寻路功能开关", now.Options.AutoPatrol, saved.Options.AutoPatrol);
-            Compare("奔跑功能开关", now.Options.Sprint, saved.Options.Sprint);
-            Compare("找鱼功能开关", now.Options.AutoFind, saved.Options.AutoFind);
-            Compare("抛竿功能开关", now.Options.Cast, saved.Options.Cast);
-            Compare("拉线功能开关", now.Options.Reel, saved.Options.Reel);
-            Compare("补充体力功能开关", now.Options.Stamina, saved.Options.Stamina);
-            Compare("月/季卡跳过", now.Options.MonthlyCard, saved.Options.MonthlyCard);
-            Compare("足迹领取", now.Options.FootprintClaimEnabled, saved.Options.FootprintClaimEnabled);
-            Compare("足迹领取时间", now.Options.FootprintClaimTime.ToString("HH:mm"),
+            Compare("寻路", "寻路方法", now.Options.PatrolMethod, saved.Options.PatrolMethod);
+            Compare("找鱼", "找鱼 · YOLO 模型", now.Detection.Model, saved.Detection.Model);
+            Compare("找鱼", "找鱼 · 推理设备", now.Detection.Backend, saved.Detection.Backend);
+            Compare("找鱼", FishConfidence.Name, now.Detection.Threshold, saved.Detection.Threshold, FishConfidence.Unit);
+            Compare("寻路", "白线绕行 · YOLO 模型", now.Line.Model, saved.Line.Model);
+            Compare("寻路", LineConfidence.Name, now.Line.Threshold, saved.Line.Threshold, LineConfidence.Unit);
+            Compare("寻路", "寻路 · 推理设备", now.Line.Backend, saved.Line.Backend);
+            Compare("寻路", "海岸环行 · YOLO 模型", now.Options.Coastline.Model, saved.Options.Coastline.Model);
+            Compare("模板", "寻路功能开关", now.Options.AutoPatrol, saved.Options.AutoPatrol);
+            Compare("模板", "奔跑功能开关", now.Options.Sprint, saved.Options.Sprint);
+            Compare("模板", "找鱼功能开关", now.Options.AutoFind, saved.Options.AutoFind);
+            Compare("模板", "抛竿功能开关", now.Options.Cast, saved.Options.Cast);
+            Compare("模板", "拉线功能开关", now.Options.Reel, saved.Options.Reel);
+            Compare("模板", "补充体力功能开关", now.Options.Stamina, saved.Options.Stamina);
+            Compare("模板", "月/季卡跳过", now.Options.MonthlyCard, saved.Options.MonthlyCard);
+            Compare("模板", "足迹领取", now.Options.FootprintClaimEnabled, saved.Options.FootprintClaimEnabled);
+            Compare("足迹领取", "足迹领取时间", now.Options.FootprintClaimTime.ToString("HH:mm"),
                 saved.Options.FootprintClaimTime.ToString("HH:mm"));
-            Compare("后台左键", now.BackgroundReel, saved.BackgroundReel);
-            Compare("拖漂闭合验证", now.Options.CastMotion.ClosedLoop, saved.Options.CastMotion.ClosedLoop);
+            Compare("拉线", "后台左键", now.BackgroundReel, saved.BackgroundReel);
+            Compare("抛竿", "拖漂闭合验证", now.Options.CastMotion.ClosedLoop, saved.Options.CastMotion.ClosedLoop);
             if (saved.Recognition is not null)
-                Compare("生物 OCR 范围", now.Recognition, saved.Recognition);
-            foreach (var parameter in AllFishingFields)
-                Compare(parameter.AccessibleName, parameter.Read(now.Options), parameter.Read(saved.Options), parameter.Unit);
+                Compare("获取统计", "生物 OCR 范围", now.Recognition, saved.Recognition);
+            foreach (var (page, parameter) in FishingFieldsByPage)
+                Compare(page, parameter.AccessibleName, parameter.Read(now.Options), parameter.Read(saved.Options), parameter.Unit);
 
             return differences;
         }
@@ -370,6 +384,7 @@ internal sealed partial class WorkbenchViewModel
 
     private void InitializeFishingLayout()
     {
+        templateSaveStatusTimer.Tick += OnTemplateSaveStatusTimerTick;
         LineConfidence = new("白线分割阈值", 5, 95, _ => LineThreshold, () => LineThreshold, value => LineThreshold = value, "%")
             { SliderId = "LineThreshold", InputId = "LineValue" };
         FishConfidence = new("鱼（id0）", 5, 95, _ => DetectionThreshold, () => DetectionThreshold, value => DetectionThreshold = value, "%")
@@ -413,10 +428,20 @@ internal sealed partial class WorkbenchViewModel
             region.Cancel();
     }
 
-    private IEnumerable<FishingField> AllFishingFields =>
-        CommonFields.Concat(WhiteLineFields).Concat(CoastlineFields).Concat(DetectionFields).Concat(FindFields)
-            .Concat(FishSchoolFields).Concat(AlignFields).Concat(CastFields).Concat(BiteFields).Concat(ReelFields)
-            .Concat(StaminaFields);
+    private IEnumerable<(string Page, FishingField Field)> FishingFieldsByPage =>
+        CommonFields.Select(item => ("寻路", item))
+            .Concat(WhiteLineFields.Select(item => ("寻路", item)))
+            .Concat(CoastlineFields.Select(item => ("寻路", item)))
+            .Concat(DetectionFields.Select(item => ("找鱼", item)))
+            .Concat(FindFields.Select(item => ("找鱼", item)))
+            .Concat(FishSchoolFields.Select(item => ("找鱼", item)))
+            .Concat(AlignFields.Select(item => ("找鱼", item)))
+            .Concat(CastFields.Select(item => ("抛竿", item)))
+            .Concat(BiteFields.Select(item => ("拉线", item)))
+            .Concat(ReelFields.Select(item => ("拉线", item)))
+            .Concat(StaminaFields.Select(item => ("体力", item)));
+
+    private IEnumerable<FishingField> AllFishingFields => FishingFieldsByPage.Select(item => item.Field);
 
     private void InitializeVisionFields()
     {
@@ -540,11 +565,15 @@ internal sealed partial class WorkbenchViewModel
         NotifyTemplateProperties();
     }
 
-    private void ConfirmTemplateSave()
+    private void SaveSelectedFishingTemplate()
     {
-        templateError = null;
-        saveTemplateConfirmationPending = true;
-        NotifyTemplateProperties();
+        if (SelectedFishingTemplate is not { } name)
+            return;
+
+        SetTemplateSaveStatus("");
+        TemplateAction(() => session.SaveFishingTemplate(name, true));
+        if (templateError is null)
+            SetTemplateSaveStatus("模板已保存");
     }
 
     private void DeleteSelectedFishingTemplate()
@@ -554,7 +583,6 @@ internal sealed partial class WorkbenchViewModel
             return;
 
         templateError = null;
-        ClearTemplateConfirmation();
         if (!TemplateDeleteConfirmationPrompt(name))
             return;
 
@@ -567,7 +595,6 @@ internal sealed partial class WorkbenchViewModel
         if (string.IsNullOrWhiteSpace(name))
             return;
 
-        saveTemplateConfirmationPending = false;
         TemplateAction(() => session.SaveFishingTemplate(name, false));
     }
 
@@ -578,7 +605,6 @@ internal sealed partial class WorkbenchViewModel
         if (string.IsNullOrWhiteSpace(name))
             return;
 
-        saveTemplateConfirmationPending = false;
         TemplateAction(() =>
         {
             session.RenameFishingTemplate(oldName, name);
@@ -603,27 +629,40 @@ internal sealed partial class WorkbenchViewModel
         return dialog.ShowDialog() == true;
     }
 
-    private void ClearTemplateConfirmation()
+    private void OnTemplateSaveStatusTimerTick(object? sender, EventArgs e)
     {
-        saveTemplateConfirmationPending = false;
-        NotifyTemplateProperties();
+        templateSaveStatusTimer.Stop();
+        SetTemplateSaveStatus("");
+    }
+
+    private void SetTemplateSaveStatus(string value)
+    {
+        templateSaveStatus = value;
+        if (value.Length == 0)
+            templateSaveStatusTimer.Stop();
+        else
+        {
+            templateSaveStatusTimer.Stop();
+            templateSaveStatusTimer.Start();
+        }
+
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TemplateSaveStatus)));
     }
 
     private void NotifyTemplateProperties()
     {
         foreach (var property in new[] { nameof(TemplateError), nameof(FishingTemplates), nameof(SelectedFishingTemplate), nameof(TemplateComparisonTitle),
-            nameof(HasTemplateConfirmation), nameof(TemplateConfirmation), nameof(TemplateComparisonEmpty), nameof(TemplateDifferences) })
+            nameof(TemplateSaveStatus), nameof(TemplateComparisonEmpty), nameof(TemplateDifferences), nameof(FishingOverlaySummary) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
         SaveAsFishingTemplate.Requery();
         RenameFishingTemplate.Requery();
         SaveFishingTemplate.Requery();
         DeleteFishingTemplate.Requery();
-        CommitTemplateChange.Requery();
         Fishing.RefreshTemplateProperties();
     }
 }
 
-internal sealed record FishingTemplateDifference(string Name, string Current, string Template);
+internal sealed record FishingTemplateDifference(string Name, string Current, string Template, string Page = "");
 
 internal sealed class RecognitionRegionEditor : INotifyPropertyChanged
 {

@@ -33,7 +33,7 @@ internal sealed class PreviewSession : IWorkbenchSession
     private RunningOverlayOptions runningOverlayAppearance = RunningOverlayOptions.Default;
     private bool houseFamilyAutomationRunning;
     private readonly List<HouseFamilyTransferEntry> houseFamilyEntries =
-        [new(HouseFamilyTransferEntry.LegacyDefaultId, HouseFamilyAutomationCatalog.DefaultFamily, string.Empty)];
+        [new(HouseFamilyTransferEntry.LegacyDefaultId, HouseFamilyAutomationCatalog.PierDestination, string.Empty)];
     private Guid selectedHouseFamilyEntryId = HouseFamilyTransferEntry.LegacyDefaultId;
     private bool houseFamilyOverlayEnabled;
     private string houseFamilyAutomationStatus = "预览模式，不会发送输入";
@@ -220,10 +220,27 @@ internal sealed class PreviewSession : IWorkbenchSession
     {
         if (value && houseFamilyAutomationRunning)
             return;
+        if (value && module == ModuleId.Fishing && FishingOptions.Recognition &&
+            running[ModuleId.Recognition])
+        {
+            Notify("钓鱼", "获取统计正在运行，请先停止它或关闭钓鱼识别统计");
+            return;
+        }
+        if (value && module == ModuleId.Recognition && running[ModuleId.Fishing] &&
+            FishingOptions.Recognition)
+        {
+            Notify("获取统计", "钓鱼已启用识别统计，当前由钓鱼占用");
+            return;
+        }
+        if (!value && module == ModuleId.Recognition && running[ModuleId.Fishing] &&
+            FishingOptions.Recognition)
+            return;
         if (running[module] == value)
             return;
 
         running[module] = value;
+        if (module == ModuleId.Fishing && FishingOptions.Recognition)
+            running[ModuleId.Recognition] = value;
         if (module == ModuleId.Wood)
             WoodPaused = false;
         var name = module switch

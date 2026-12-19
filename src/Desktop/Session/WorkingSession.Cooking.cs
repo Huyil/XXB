@@ -158,8 +158,7 @@ internal sealed partial class WorkingSession
                 if (input.ClickReferencePoint(frame, options.FallbackClickX, options.FallbackClickY,
                         SafeMode))
                 {
-                    SetPhase(ModuleId.Cooking,
-                        $"点击固定位置 ({options.FallbackClickX},{options.FallbackClickY})");
+                    SetPhase(ModuleId.Cooking, "点击开始烹饪");
                     nextActionAt = clock.Elapsed + TimeSpan.FromMilliseconds(
                         options.FallbackClickIntervalMilliseconds);
                 }

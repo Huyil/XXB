@@ -7,7 +7,7 @@ public readonly record struct KengDetections(IReadOnlyList<DetectionBox>? Boxes)
 
 public sealed record PitCalibrationOptions(
     int Threshold = 50,
-    int AngleTolerance = 5,
+    int AngleTolerance = 3,
     int TurnSpeed = 900,
     int MouseStepMilliseconds = 8,
     int MinimumTurnSpeed = 300,

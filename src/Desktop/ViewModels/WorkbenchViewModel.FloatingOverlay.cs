@@ -338,6 +338,7 @@ internal sealed partial class WorkbenchViewModel
         public string OverlayTitle => "无运行模块";
         public string OverlayHotkeyLabel => string.Empty;
         public string FishingEnabledSteps => string.Empty;
+        public string FishingOverlaySummary => string.Empty;
         public bool ShowFishingOverlayDetails => false;
         public bool ShowRecognitionOverlayDetails => false;
         public bool RecognitionEnabled => false;

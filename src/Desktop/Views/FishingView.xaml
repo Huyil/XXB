@@ -355,14 +355,16 @@
         <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,6">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="0.85*" />
+                    <ColumnDefinition Width="1.45*" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="1" Text="{Binding Current}" Foreground="{DynamicResource Accent}"
+                <TextBlock Text="{Binding Page}" TextWrapping="Wrap" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="Wrap" Margin="5,0,0,0" />
+                <TextBlock Grid.Column="2" Text="{Binding Current}" Foreground="{DynamicResource Accent}"
                            TextAlignment="Right" TextWrapping="Wrap" Margin="5,0,0,0" />
-                <TextBlock Grid.Column="2" Text="{Binding Template}" TextAlignment="Right" TextWrapping="Wrap" Margin="5,0,0,0" />
+                <TextBlock Grid.Column="3" Text="{Binding Template}" TextAlignment="Right" TextWrapping="Wrap" Margin="5,0,0,0" />
             </Grid>
         </Border>
     </DataTemplate>
@@ -463,13 +465,18 @@
                                               SelectedItem="{Binding SelectedFishingTemplate, Mode=TwoWay}"
                                               IsEnabled="{Binding CanEditPatrolMethod}" />
                                 </DockPanel>
-                                <StackPanel Visibility="{Binding HasTemplateConfirmation, Converter={StaticResource VisibleWhen}}" Margin="0,4,0,3">
-                                    <TextBlock Text="{Binding TemplateConfirmation}" TextWrapping="Wrap" Margin="0,0,0,5" />
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Content="确认" Command="{Binding CommitTemplateChange}" Margin="0,0,6,0" />
-                                        <Button Content="取消" Command="{Binding CancelTemplateChange}" />
-                                    </StackPanel>
-                                </StackPanel>
+                                <TextBlock Text="{Binding TemplateSaveStatus}" Foreground="{DynamicResource Accent}" Margin="0,4,0,3">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding TemplateSaveStatus}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <TextBlock Text="{Binding TemplateError}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource InputErrorText}">
@@ -485,13 +492,15 @@
                                 <TextBlock Text="{Binding TemplateComparisonTitle}" Style="{StaticResource FishingHeading}" TextWrapping="Wrap" />
                                 <Grid Visibility="{Binding HasItems, ElementName=Differences, Converter={StaticResource VisibleWhen}}" Margin="0,0,0,5">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="0.85*" />
+                                        <ColumnDefinition Width="1.45*" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="参数" Style="{StaticResource Supporting}" />
-                                    <TextBlock Grid.Column="1" Text="当前值" Style="{StaticResource Supporting}" TextAlignment="Right" />
-                                    <TextBlock Grid.Column="2" Text="模板值" Style="{StaticResource Supporting}" TextAlignment="Right" />
+                                    <TextBlock Text="分页" Style="{StaticResource Supporting}" />
+                                    <TextBlock Grid.Column="1" Text="参数" Style="{StaticResource Supporting}" />
+                                    <TextBlock Grid.Column="2" Text="当前值" Style="{StaticResource Supporting}" TextAlignment="Right" />
+                                    <TextBlock Grid.Column="3" Text="模板值" Style="{StaticResource Supporting}" TextAlignment="Right" />
                                 </Grid>
                                 <ItemsControl x:Name="Differences" ItemsSource="{Binding TemplateDifferences}" ItemTemplate="{StaticResource FishingDifference}" />
                                 <TextBlock Text="{Binding TemplateComparisonEmpty}">

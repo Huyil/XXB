@@ -178,8 +178,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 };
                 migrateSettings = true;
             }
-            var normalizedHouseFamily = HouseFamilyAutomationCatalog.NormalizeTarget(settings.SelectedHouseFamily);
-            migrateSettings |= settings.SelectedHouseFamily != normalizedHouseFamily;
             var houseFamilyEntries = new List<HouseFamilyTransferEntry>();
             var houseFamilyEntryIds = new HashSet<Guid>();
             if (settings.HouseFamilyEntries is { Count: > 0 } savedHouseFamilyEntries)
@@ -218,7 +216,9 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             if (houseFamilyEntries.Count == 0)
                 houseFamilyEntries.Add(new(
                     HouseFamilyTransferEntry.LegacyDefaultId,
-                    normalizedHouseFamily,
+                    settings.SelectedHouseFamily is null && settings.HouseFamilyHotkey is null
+                        ? HouseFamilyAutomationCatalog.PierDestination
+                        : HouseFamilyAutomationCatalog.NormalizeTarget(settings.SelectedHouseFamily),
                     string.Empty));
 
             var selectedHouseFamilyEntryId = houseFamilyEntries.Any(entry =>
@@ -702,14 +702,21 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         settings = candidate;
     }
 
-    public void SetModuleRunning(ModuleId module, bool enabled)
+    public void SetModuleRunning(ModuleId module, bool enabled) =>
+        SetModuleRunning(module, enabled, fishingLifecycle: false);
+
+    private void SetModuleRunning(ModuleId module, bool enabled, bool fishingLifecycle)
     {
-        // 识别统计不是独立模块：跟随钓鱼启停，不单独开关。
-        if (module == ModuleId.Fishing && !enabled)
-            SetModuleRunning(ModuleId.Recognition, false);
+        if (module == ModuleId.Fishing && !enabled &&
+            running.ContainsKey(ModuleId.Fishing) && FishingOptions.Recognition)
+            SetModuleRunning(ModuleId.Recognition, false, fishingLifecycle: true);
 
         if (!enabled)
         {
+            if (module == ModuleId.Recognition && !fishingLifecycle &&
+                running.ContainsKey(ModuleId.Fishing) && FishingOptions.Recognition)
+                return;
+
             if (module == ModuleId.Wood)
                 SetPitCalibration(false);
             if (running.TryGetValue(module, out var current))
@@ -735,6 +742,12 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             SetPhase(module, "请先停止家庭自动化");
             return;
         }
+        if (module == ModuleId.Fishing && FishingOptions.Recognition &&
+            running.ContainsKey(ModuleId.Recognition))
+        {
+            SetPhase(module, "获取统计正在运行，请先停止它或关闭钓鱼识别统计");
+            return;
+        }
         if (module == ModuleId.Fishing &&
             (CalibrationRunning || running.ContainsKey(ModuleId.Wood) || running.ContainsKey(ModuleId.Cooking)))
             return;
@@ -750,10 +763,12 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             SetPhase(module, "请先填写烹饪次数");
             return;
         }
-        // 识别统计只能跟着钓鱼跑，且开关要打开；不接受单独启动。
-        if (module == ModuleId.Recognition &&
-            (!running.ContainsKey(ModuleId.Fishing) || !FishingOptions.Recognition))
+        if (module == ModuleId.Recognition && !fishingLifecycle &&
+            running.ContainsKey(ModuleId.Fishing) && FishingOptions.Recognition)
+        {
+            SetPhase(module, "钓鱼已启用识别统计，当前由钓鱼占用");
             return;
+        }
         if (module == ModuleId.Wood)
         {
             if (WoodStartError() is { } error)
@@ -796,9 +811,10 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         Log(LogLevel.Normal, ModuleName(module), fishingLog is null ? "已启动" : FishingStartMessage());
         Notify();
         _ = RunModuleAsync(module, run, fishingLog);
-        // 识别统计跟随钓鱼启停；钓鱼若已同步失败退出（run 已移除），不再补启动。
-        if (module == ModuleId.Fishing && running.ContainsKey(ModuleId.Fishing))
-            SetModuleRunning(ModuleId.Recognition, true);
+        // Preserve the existing automatic statistics path when Fishing enables OCR.
+        if (module == ModuleId.Fishing && running.ContainsKey(ModuleId.Fishing) &&
+            FishingOptions.Recognition)
+            SetModuleRunning(ModuleId.Recognition, true, fishingLifecycle: true);
     }
 
     private async Task RunModuleAsync(ModuleId module, SessionRun run, FishingRunLog? fishingLog)
@@ -844,8 +860,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 SyncStaminaWorker();
             if (module == ModuleId.Fishing)
             {
-                // 钓鱼自行结束时（异常/自然结束/被取消）也要收掉识别统计，避免残留。
-                SetModuleRunning(ModuleId.Recognition, false);
+                if (FishingOptions.Recognition)
+                    SetModuleRunning(ModuleId.Recognition, false, fishingLifecycle: true);
             }
             if (module == ModuleId.Wood)
             {

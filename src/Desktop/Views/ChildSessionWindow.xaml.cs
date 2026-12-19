@@ -130,6 +130,13 @@ public partial class ChildSessionWindow : WorkbenchWindow
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RefreshMouseCursorCapture));
     }
 
+    private void OnPinButtonClick(object sender, RoutedEventArgs e)
+    {
+        Topmost = !Topmost;
+        if (sender is FrameworkElement button)
+            button.ToolTip = Topmost ? "取消置顶分身窗口" : "置顶分身窗口";
+    }
+
     private void UpdateMouseInteraction()
     {
         UpdateMouseInput();

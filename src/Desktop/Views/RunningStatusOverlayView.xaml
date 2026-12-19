@@ -206,8 +206,8 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="启动步骤" Foreground="#FF756656" FontSize="11" Margin="0,0,10,0" />
-                                        <TextBlock Grid.Column="1" Text="{Binding FishingEnabledSteps, Mode=OneWay}"
+                                        <TextBlock Text="钓鱼模板" Foreground="#FF756656" FontSize="11" Margin="0,0,10,0" />
+                                        <TextBlock Grid.Column="1" Text="{Binding FishingOverlaySummary, Mode=OneWay}"
                                                    Foreground="#FF4A3F35" FontSize="12" TextWrapping="Wrap" />
                                     </Grid>
                                     <Grid Margin="0,8,0,0"
