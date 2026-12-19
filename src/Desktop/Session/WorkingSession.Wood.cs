@@ -22,7 +22,6 @@ internal sealed partial class WorkingSession
     private static readonly TimeSpan WoodPickupPollInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan WoodStaminaPollInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan WoodStaminaKeyDuration = TimeSpan.FromMilliseconds(80);
-    private static readonly TimeSpan WoodStaminaPostKeyDelay = TimeSpan.FromMilliseconds(500);
     private const int WoodStaminaDetectionHitThreshold = 2;
 
     private enum WoodStaminaScanState
@@ -99,7 +98,8 @@ internal sealed partial class WorkingSession
                 waitForStaminaRecovery: async token =>
                 {
                     await WaitForWoodStaminaRecoveryAsync(controls, staminaInput,
-                        options.StaminaMonitorWindowMilliseconds, (frame, staminaOptions) =>
+                        options.StaminaMonitorWindowMilliseconds, options.StaminaPostKeyDelayMilliseconds,
+                        (frame, staminaOptions) =>
                         {
                             var recognizer = staminaOcr ??= new HsvOcr(
                                 Path.Combine(AppContext.BaseDirectory, "assets", "ocr"));
@@ -135,7 +135,8 @@ internal sealed partial class WorkingSession
     }
 
     private async Task WaitForWoodStaminaRecoveryAsync(WoodInput input, FishingInput staminaInput,
-        int monitorWindowMilliseconds, Func<CapturedFrame, StaminaVisionOptions, bool> detectStamina,
+        int monitorWindowMilliseconds, int postKeyDelayMilliseconds,
+        Func<CapturedFrame, StaminaVisionOptions, bool> detectStamina,
         CancellationToken cancellationToken)
     {
         SetPhase(ModuleId.Wood, "监测体力");
@@ -162,7 +163,7 @@ internal sealed partial class WorkingSession
             }
 
             if (sent)
-                await Task.Delay(WoodStaminaPostKeyDelay, cancellationToken);
+                await Task.Delay(postKeyDelayMilliseconds, cancellationToken);
 
             return sent;
         }
@@ -394,7 +395,9 @@ internal sealed partial class WorkingSession
                     InitialMouseDown = Read("InitialMouseDown", defaults.InitialMouseDown),
                     InitialMouseLift = Read("InitialMouseLift", defaults.InitialMouseLift),
                     StaminaMonitorWindowMilliseconds = Read(
-                        "StaminaMonitorWindowMilliseconds", defaults.StaminaMonitorWindowMilliseconds)
+                        "StaminaMonitorWindowMilliseconds", defaults.StaminaMonitorWindowMilliseconds),
+                    StaminaPostKeyDelayMilliseconds = Read(
+                        "StaminaPostKeyDelayMilliseconds", defaults.StaminaPostKeyDelayMilliseconds)
                 };
                 if (options.IsValid)
                     settings = settings with { Wood = options };

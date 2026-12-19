@@ -56,7 +56,11 @@ internal sealed partial class WorkbenchViewModel
             Field("小循环正向阈值", 0, "px",
                 o => o.PitCenterPositiveTolerance,
                 (o, v) => o with { PitCenterPositiveTolerance = v },
-                maximum: WoodOptions.MaximumPitCenterTolerance)
+                maximum: WoodOptions.MaximumPitCenterTolerance),
+            Field("按z后停止检测时间", 0, "ms",
+                o => o.StaminaPostKeyDelayMilliseconds,
+                (o, v) => o with { StaminaPostKeyDelayMilliseconds = v },
+                maximum: WoodOptions.MaximumStaminaPostKeyDelay)
         ];
     }
 

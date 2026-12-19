@@ -114,9 +114,9 @@ internal sealed class NvidiaOnnxSession : IDisposable
 
     internal static ProcessStartInfo CreateWorkerStartInfo()
     {
-        var application = Path.Combine(AppContext.BaseDirectory, "XXB.exe");
-        if (!File.Exists(application))
-            throw new FileNotFoundException("未找到 XXB.exe。");
+        var application = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(application) || !File.Exists(application))
+            throw new FileNotFoundException("无法确定当前应用程序路径。");
         var start = new ProcessStartInfo(application)
         {
             UseShellExecute = false,
