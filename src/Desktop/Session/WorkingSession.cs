@@ -1205,7 +1205,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 timing: StaminaScanTiming.Default with
                 {
                     MonitoringInterval = TimeSpan.FromSeconds(intervalSeconds)
-                });
+                },
+                inputGate: fishingInputGate);
         }
     }
 

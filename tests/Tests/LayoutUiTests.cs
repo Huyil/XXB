@@ -17,6 +17,106 @@ using XXB.Windows.Storage;
 
 internal static partial class Program
 {
+    private static void TestFishingRunSwitches()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, $"fishing-run-switches-{Guid.NewGuid():N}");
+        var app = new App();
+        app.InitializeComponent();
+        var store = new PortableStore(root);
+        using var session = new WorkingSession(store);
+        var viewModel = new WorkbenchViewModel(session);
+        var window = new MainWindow { DataContext = viewModel, Width = 730, Height = 505 };
+        app.MainWindow = window;
+        try
+        {
+            viewModel.SelectedModule = viewModel.Fishing;
+            window.Show();
+            window.UpdateLayout();
+            var pageScroll = (ScrollViewer)window.FindName("PageScroll");
+            var switches = FindVisual<Grid>(window,
+                grid => AutomationProperties.GetAutomationId(grid) == "CommonFishingSwitches")
+                ?? throw new InvalidOperationException("The fishing switches were not rendered.");
+            var toggles = switches.Children.OfType<ToggleSwitch>().ToArray();
+            Check(toggles.Length == 4 &&
+                toggles.Select(toggle => toggle.Content).SequenceEqual(
+                    new[] { "体力", "识别统计", "月/季卡跳过", "足迹领取" }),
+                "Run detail exposes the four fishing switches with the updated card label");
+            foreach (var width in new[] { 730d, 1060d })
+            {
+                window.Width = width;
+                window.UpdateLayout();
+                var positions = toggles.Select(toggle => toggle.TranslatePoint(new Point(), switches)).ToArray();
+                Check(positions[0].X < positions[1].X && positions[2].X < positions[3].X &&
+                    Math.Abs(positions[0].Y - positions[1].Y) <= 1 &&
+                    Math.Abs(positions[2].Y - positions[3].Y) <= 1 &&
+                    positions[0].Y < positions[2].Y,
+                    $"the four switches use two aligned rows and columns at window width {width}");
+                var switchOrigin = switches.TranslatePoint(new Point(), pageScroll);
+                Check(switchOrigin.X >= 0 &&
+                    switchOrigin.X + switches.ActualWidth <= pageScroll.ViewportWidth + 1,
+                    $"the switch grid fits the viewport at width {width} " +
+                    $"(left={switchOrigin.X}, width={switches.ActualWidth}, viewport={pageScroll.ViewportWidth})");
+                foreach (var toggle in toggles)
+                {
+                    var label = FindVisual<TextBlock>(toggle, text => text.Text == toggle.Content?.ToString())
+                        ?? throw new InvalidOperationException("A switch label was not rendered.");
+                    var labelOrigin = label.TranslatePoint(new Point(), toggle);
+                    Check(labelOrigin.X + label.ActualWidth <= toggle.ActualWidth + 1,
+                        $"the {toggle.Content} label fits its switch at window width {width}");
+                }
+            }
+
+            var footprint = toggles.Single(toggle => Equals(toggle.Content, "足迹领取"));
+            footprint.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+            footprint.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            window.UpdateLayout();
+            Check(session.FishingOptions.FootprintClaimEnabled &&
+                viewModel.Fishing.FootprintClaimEnabled,
+                "the Run detail footprint switch writes through to fishing settings");
+            session.SaveFishingTemplate("运行页足迹开关测试", false);
+            Check(viewModel.Fishing.FishingEnabledSteps.Contains("足迹领取"),
+                "the selected template summary includes the saved footprint setting");
+            session.SetFishingOptions(session.FishingOptions with { FootprintClaimEnabled = false });
+            window.UpdateLayout();
+            Check(footprint.IsChecked == false,
+                "external fishing settings refresh the Run detail footprint switch");
+            footprint.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+
+            viewModel.Navigate.Execute("Fishing");
+            window.UpdateLayout();
+            var tabs = FindVisual<TabControl>(window, control =>
+                control.Items.OfType<TabItem>().Any(item => Equals(item.Header, "足迹领取")))
+                ?? throw new InvalidOperationException("The fishing tabs were not rendered.");
+            tabs.SetCurrentValue(Selector.SelectedItemProperty,
+                tabs.Items.OfType<TabItem>().Single(item => Equals(item.Header, "足迹领取")));
+            window.UpdateLayout();
+            Check(FindVisual<ToggleSwitch>(tabs, toggle => toggle.IsVisible) is null,
+                "the Footprint Claim tab has no duplicate enable switch");
+            var hour = FindVisual<IntegerBox>(tabs,
+                control => AutomationProperties.GetAutomationId(control) == "FootprintClaimHour")
+                ?? throw new InvalidOperationException("The footprint hour field was not rendered.");
+            var minute = FindVisual<IntegerBox>(tabs,
+                control => AutomationProperties.GetAutomationId(control) == "FootprintClaimMinute")
+                ?? throw new InvalidOperationException("The footprint minute field was not rendered.");
+            hour.SetCurrentValue(IntegerBox.ValueProperty, 5);
+            minute.SetCurrentValue(IntegerBox.ValueProperty, 58);
+            Check(session.FishingOptions.FootprintClaimTime == new TimeOnly(5, 58),
+                "the Footprint Claim tab still configures the daily claim time");
+            using var restored = new WorkingSession(store);
+            Check(restored.FishingOptions.FootprintClaimEnabled &&
+                restored.FishingOptions.FootprintClaimTime == new TimeOnly(5, 58),
+                "the relocated footprint switch and time persist across sessions");
+        }
+        finally
+        {
+            window.Close();
+            app.Shutdown();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+        Console.WriteLine("PASS fishing Run detail switch layout, bindings and footprint time persistence");
+    }
+
     private static void TestLayoutUi()
     {
         var root = Path.Combine(AppContext.BaseDirectory, $"layout-ui-test-{Guid.NewGuid():N}");
@@ -379,7 +479,9 @@ internal static partial class Program
                 AutoFind = true,
                 Cast = false,
                 Reel = true,
-                Stamina = true
+                Stamina = true,
+                MonthlyCard = true,
+                FootprintClaimEnabled = true
             });
             session.SaveFishingTemplate("运行页步骤测试", false);
             window.UpdateLayout();
@@ -387,20 +489,48 @@ internal static partial class Program
                 control => AutomationProperties.GetAutomationId(control) == "CommonStaminaSwitch");
             var commonOcr = FindVisual<ToggleSwitch>(moduleDetail,
                 control => AutomationProperties.GetAutomationId(control) == "CommonOcrSwitch");
+            var commonMonthlyCard = FindVisual<ToggleSwitch>(moduleDetail,
+                control => AutomationProperties.GetAutomationId(control) == "CommonMonthlyCardSwitch");
+            var commonFootprintClaim = FindVisual<ToggleSwitch>(moduleDetail,
+                control => AutomationProperties.GetAutomationId(control) == "CommonFootprintClaimSwitch");
+            var commonFishingSwitches = FindVisual<Grid>(moduleDetail,
+                grid => AutomationProperties.GetAutomationId(grid) == "CommonFishingSwitches");
             Check(Equals(runTemplateSelector?.SelectedItem, "运行页步骤测试") &&
-                enabledSteps.Text == "白线巡线 - 找鱼 - 收线 - 体力检测" &&
-                commonStamina is not null && commonOcr is not null && fishingStepsLabel is not null &&
+                enabledSteps.Text == "白线巡线 - 找鱼 - 收线 - 体力检测 - 月/季卡跳过 - 足迹领取" &&
+                commonStamina is not null && commonOcr is not null &&
+                commonMonthlyCard is not null && commonMonthlyCard.Content?.ToString() == "月/季卡跳过" &&
+                commonMonthlyCard.IsChecked == true &&
+                commonFootprintClaim is not null && commonFootprintClaim.Content?.ToString() == "足迹领取" &&
+                commonFootprintClaim.IsChecked == true &&
+                AutomationProperties.GetAutomationId(commonFootprintClaim) == "CommonFootprintClaimSwitch" &&
+                commonFishingSwitches?.Children.OfType<ToggleSwitch>().Count() == 4 &&
+                fishingStepsLabel is not null &&
                 commonStamina.TranslatePoint(new Point(), moduleDetail).Y <
                 fishingStepsLabel.TranslatePoint(new Point(), moduleDetail).Y &&
                 FindVisual<ToggleSwitch>(moduleDetail, control => Equals(control.Content, "寻路")) is null,
-                "the Run detail shows common stamina/OCR switches above the enabled steps, without fishing step switches");
+                "the Run detail shows all four common fishing switches above the enabled steps");
+            if (commonStamina is not null && commonOcr is not null &&
+                commonMonthlyCard is not null && commonFootprintClaim is not null)
+            {
+                var staminaPosition = commonStamina.TranslatePoint(new Point(), moduleDetail);
+                var ocrPosition = commonOcr.TranslatePoint(new Point(), moduleDetail);
+                var monthlyCardPosition = commonMonthlyCard.TranslatePoint(new Point(), moduleDetail);
+                var footprintPosition = commonFootprintClaim.TranslatePoint(new Point(), moduleDetail);
+                Check(staminaPosition.X < ocrPosition.X &&
+                    monthlyCardPosition.X < footprintPosition.X &&
+                    staminaPosition.Y < monthlyCardPosition.Y &&
+                    ocrPosition.Y < footprintPosition.Y,
+                    "the four Run detail switches render in two columns");
+            }
             session.SetFishingOptions(session.FishingOptions with
             {
                 AutoPatrol = false,
                 AutoFind = false,
                 Cast = false,
                 Reel = false,
-                Stamina = false
+                Stamina = false,
+                MonthlyCard = false,
+                FootprintClaimEnabled = false
             });
             session.SaveFishingTemplate("运行页全部关闭", false);
             window.UpdateLayout();
@@ -408,8 +538,22 @@ internal static partial class Program
                 "the Run detail reports no enabled steps for a template with every step disabled");
             viewModel.Navigate.Execute("Fishing");
             window.UpdateLayout();
-            var fishingTabs = FindVisual<TabControl>(window, tabs => tabs.Items.Count == 6)
+            var fishingTabs = FindVisual<TabControl>(window, tabs => tabs.Items.Count == 7)
                 ?? throw new InvalidOperationException("Fishing tabs were not rendered.");
+            var footprintIndex = fishingTabs.Items
+                .Cast<TabItem>()
+                .Select((item, index) => (item.Header, index))
+                .Single(item => Equals(item.Header, "足迹领取"))
+                .index;
+            fishingTabs.SetCurrentValue(Selector.SelectedIndexProperty, footprintIndex);
+            window.UpdateLayout();
+            Check(FindVisual<ToggleSwitch>(fishingTabs,
+                    control => AutomationProperties.GetAutomationId(control) == "FootprintClaimEnabled") is null &&
+                FindVisual<IntegerBox>(fishingTabs,
+                    control => AutomationProperties.GetAutomationId(control) == "FootprintClaimHour") is not null &&
+                FindVisual<IntegerBox>(fishingTabs,
+                    control => AutomationProperties.GetAutomationId(control) == "FootprintClaimMinute") is not null,
+                "the Footprint Claim page keeps daily time controls without its enable switch");
             var seekIndex = fishingTabs.Items
                 .Cast<TabItem>()
                 .Select((item, index) => (item.Header, index))

@@ -60,12 +60,15 @@ internal sealed partial class WorkingSession
     private async Task RunFishingAsync(CancellationToken cancellationToken, FishingRunLog? runLog = null)
     {
         var options = settings.Fishing ?? new();
+        var nextFootprintClaimAt = options.FootprintClaimEnabled
+            ? FootprintClaimSchedule.NextOccurrence(DateTime.Now, options.FootprintClaimTime)
+            : DateTime.MaxValue;
         using var fish = options.AutoFind ? new YoloRoute(this, YoloModelKind.Fish, cancellationToken) : null;
         using var vision = options.Reel || options.Stamina || options.AutoFind || options.AutoPatrol ||
-            options.MonthlyCard
+            options.MonthlyCard || options.FootprintClaimEnabled
             ? new FishingVision(Path.Combine(AppContext.BaseDirectory, "assets", "templates"),
                 options.ReelVision, options.Reel, store.DataDirectory,
-                toolDetectionEnabled: options.AutoPatrol,
+                toolDetectionEnabled: options.AutoPatrol || options.FootprintClaimEnabled,
                 monthCardDetectionEnabled: options.MonthlyCard)
             : null;
         // 月卡搜索独立线程：随钓鱼模块启停，搜索期间不影响钓鱼动作。
@@ -76,7 +79,8 @@ internal sealed partial class WorkingSession
                 () => SafeMode,
                 message => Log(LogLevel.Normal, "钓鱼", message),
                 Path.Combine(AppContext.BaseDirectory, "assets", "ocr"),
-                cancellationToken)
+                cancellationToken,
+                fishingInputGate)
             : null;
         var useCoast = options.PatrolMethod == PatrolMethod.Coastline;
         var coastOptions = options.Coastline ?? new();
@@ -88,8 +92,8 @@ internal sealed partial class WorkingSession
         var findOptions = options.Find ?? new();
         using var detector = new FishingDetectionLoop(capture, fish, line, vision,
             lineOptions, coastOptions, useCoast, cancellationToken);
-        using var mouseMotion = new MouseMotionController(coastOptions.MouseStepMilliseconds);
-        using var keyboard = new KeyboardPulseController();
+        using var mouseMotion = new MouseMotionController(coastOptions.MouseStepMilliseconds, fishingInputGate);
+        using var keyboard = new KeyboardPulseController(fishingInputGate);
         this.mouseMotion = mouseMotion;
         this.keyboard = keyboard;
         string? lastModelError = null;
@@ -224,13 +228,18 @@ internal sealed partial class WorkingSession
                 var staminaAt = Volatile.Read(ref staminaEmptyAt);
                 var staminaTabQuiet = staminaAt != 0 &&
                     Stopwatch.GetElapsedTime(staminaAt) < StaminaTabQuietPeriod;
+                var footprintClaimDue = options.FootprintClaimEnabled &&
+                    DateTime.Now >= nextFootprintClaimAt;
                 // 拉线阶段也采样 Tab（只刷新可见性，用于收杆结束回到找鱼时立刻拿到新鲜结果）；
                 // 等咬钩阶段采样命中后会点击并重新抛竿；找鱼阶段照旧按 needPatrol/恢复态决定。
-                var checkNavigationTab = !SafeMode && options.AutoPatrol && !staminaTabQuiet &&
-                    (frameStage == FishingStage.Search &&
-                        ((needPatrol && patrolWarm) || navigationTabRecovery) ||
-                     frameStage is FishingStage.Reel or FishingStage.Bite);
-                var checkFriendshipPrompt = checkNavigationTab && frameStage != FishingStage.Bite;
+                var checkNavigationTab = !SafeMode && !staminaTabQuiet &&
+                    (options.AutoPatrol &&
+                        (frameStage == FishingStage.Search &&
+                            ((needPatrol && patrolWarm) || navigationTabRecovery) ||
+                         frameStage is FishingStage.Reel or FishingStage.Bite) ||
+                     footprintClaimDue && frameStage == FishingStage.Search);
+                var checkFriendshipPrompt = options.AutoPatrol &&
+                    checkNavigationTab && frameStage != FishingStage.Bite;
 
                 var live = capture.Latest;
                 if (live.Frame is not { } liveFrame)
@@ -342,6 +351,59 @@ internal sealed partial class WorkingSession
                         $"{region.X},{region.Y} {region.Width}x{region.Height}");
                 }
                 var now = clock.Elapsed;
+                // A due appointment waits for a new, visible Tab sample in Search; consume it before
+                // patrol, fish-cycle or Tab-recovery logic can issue another action from this frame.
+                if (frameStage == FishingStage.Search && footprintClaimDue &&
+                    checkNavigationTab &&
+                    snapshot.NavigationTabStage == FishingStage.Search &&
+                    snapshot.NavigationTabVisible == true &&
+                    snapshot.NavigationTabCheckedAt > lastNavigationTabCheckedAt)
+                {
+                    lastNavigationTabCheckedAt = snapshot.NavigationTabCheckedAt;
+                    if (capture.Latest.Frame is not { } claimFrame ||
+                        claimFrame.Window != frame.Window || claimFrame.ProcessId != frame.ProcessId ||
+                        !FishingInput.IsForeground(claimFrame))
+                    {
+                        ReleaseFishingInput();
+                        ResetCycle();
+                        continue;
+                    }
+
+                    Log(LogLevel.Normal, "钓鱼", "足迹领取时间已到且检测到新的寻路 Tab，暂停钓鱼输入");
+                    fishingInputGate.Pause(ReleaseFishingInput);
+                    SetPhase(ModuleId.Fishing, "足迹领取");
+                    try
+                    {
+                        await RunScheduledFootprintClaimAsync(claimFrame, cancellationToken);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception error)
+                    {
+                        Log(LogLevel.Error, "钓鱼", $"足迹领取失败，钓鱼保持暂停：{error.GetBaseException().Message}");
+                        SetPhase(ModuleId.Fishing, "足迹领取失败，已暂停");
+                        await Task.Delay(Timeout.Infinite, cancellationToken);
+                        throw;
+                    }
+
+                    nextFootprintClaimAt = FootprintClaimSchedule.NextOccurrence(
+                        DateTime.Now, options.FootprintClaimTime);
+                    ResetCycle();
+                    ResetNavigationTabGuard();
+                    patrol = null;
+                    PauseCoastPatrol();
+                    ReleasePatrolMovement();
+                    mouseMotion?.StopImmediate();
+                    keyboard?.StopAll();
+                    nextBiteScan = clock.Elapsed + TimeSpan.FromSeconds(2);
+                    isReeling = false;
+                    fishingInputGate.Resume();
+                    Log(LogLevel.Normal, "钓鱼", "足迹领取完成，从找鱼阶段重新开始");
+                    continue;
+                }
+
                 // 白线巡逻：每 1 秒点按一次 D，按住时长由参数页「寻路 D 按住」决定。
                 // 只有 A、S 都按住时才补 D；任一个松开就停发并释放。
                 var dPulseWindow = options.PatrolMethod == PatrolMethod.WhiteLine && needPatrol && !SafeMode &&
@@ -413,7 +475,7 @@ internal sealed partial class WorkingSession
                 }
 
                 // 只有找鱼阶段处理「缺失 → 暂停/点击恢复」；收线阶段的采样只刷新可见性。
-                if (frameStage == FishingStage.Search && checkNavigationTab &&
+                if (frameStage == FishingStage.Search && options.AutoPatrol && checkNavigationTab &&
                     snapshot.NavigationTabVisible is { } tabVisible &&
                     snapshot.NavigationTabCheckedAt > lastNavigationTabCheckedAt)
                 {
@@ -592,7 +654,7 @@ internal sealed partial class WorkingSession
                     }
                     if (monthCard?.SkipActive == true)
                     {
-                        // 月卡跳过中（按 Esc 前后）：只停 WASD，其他动作照常。
+                        // 月/季卡跳过中（按 Esc 前后）：只停 WASD，其他动作照常。
                         keyboard?.StopAll();
                     }
                     else
@@ -746,6 +808,7 @@ internal sealed partial class WorkingSession
                 isReeling = cycle.Stage is FishingStage.Bite or FishingStage.Reel;
                 var phase = cycle.Stage switch
                 {
+                    FishingStage.Search when footprintClaimDue => "等待寻路 Tab",
                     FishingStage.Search when navigationTabPaused => "等待 Tab 恢复",
                     FishingStage.Search when patrol is not null || coastPatrolActive => phases.GetValueOrDefault(ModuleId.Fishing, "寻路"),
                     FishingStage.Search when options.AutoFind => "找鱼",
@@ -944,13 +1007,14 @@ internal sealed partial class WorkingSession
             capture.SetFrameDelay(DefaultFishingFrameDelay);
             FishingPreview = null;
             ReleaseFishingInput();
+            fishingInputGate.Resume();
         }
     }
 
     private string FishingStartMessage()
     {
         var options = FishingOptions;
-        var steps = new List<string>(6);
+        var steps = new List<string>(8);
         if (options.AutoPatrol)
             steps.Add(options.PatrolMethod == PatrolMethod.Coastline ? "海岸环行" : "白线巡线");
         if (options.AutoPatrol && options.Sprint) steps.Add("奔跑");
@@ -958,7 +1022,8 @@ internal sealed partial class WorkingSession
         if (options.Cast) steps.Add("抛竿");
         if (options.Reel) steps.Add("收线");
         if (options.Stamina) steps.Add("体力检测");
-        if (options.MonthlyCard) steps.Add("月卡跳过");
+        if (options.MonthlyCard) steps.Add("月/季卡跳过");
+        if (options.FootprintClaimEnabled) steps.Add("足迹领取");
         return $"已启动｜模板：{SelectedFishingTemplate ?? "未选择"}｜安全模式：{(SafeMode ? "开启" : "关闭")}" +
             $"｜启用项：{(steps.Count == 0 ? "无" : string.Join(" - ", steps))}";
     }

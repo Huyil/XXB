@@ -6,7 +6,7 @@ using XXB.Windows.Ocr;
 namespace XXB.Desktop.Session;
 
 /// <summary>
-/// 月卡跳过：独立线程，随钓鱼模块启停。
+/// 月/季卡跳过：独立线程，随钓鱼模块启停。
 /// 05:59:50 开始每 100ms 搜月卡、季卡或奖励跳过提示，并全屏 OCR；命中或超时后按两次 Esc。
 /// 搜索期间不打断钓鱼的其他动作。
 /// </summary>
@@ -23,6 +23,7 @@ internal sealed class MonthCardWorker : IDisposable
     private readonly Func<CapturedFrame?> frameProvider;
     private readonly Func<FishingVision?> visionProvider;
     private readonly Func<bool> safeMode;
+    private readonly InputActionGate? inputGate;
     private readonly Action<string> log;
     private readonly string ocrModelDirectory;
     private readonly CancellationToken cancellationToken;
@@ -31,11 +32,13 @@ internal sealed class MonthCardWorker : IDisposable
     private bool disposed;
 
     public MonthCardWorker(Func<CapturedFrame?> frameProvider, Func<FishingVision?> visionProvider,
-        Func<bool> safeMode, Action<string> log, string ocrModelDirectory, CancellationToken cancellationToken)
+        Func<bool> safeMode, Action<string> log, string ocrModelDirectory, CancellationToken cancellationToken,
+        InputActionGate? inputGate = null)
     {
         this.frameProvider = frameProvider;
         this.visionProvider = visionProvider;
         this.safeMode = safeMode;
+        this.inputGate = inputGate;
         this.log = log;
         this.ocrModelDirectory = ocrModelDirectory;
         this.cancellationToken = cancellationToken;
@@ -65,6 +68,12 @@ internal sealed class MonthCardWorker : IDisposable
             {
                 try
                 {
+                    if (inputGate?.IsPaused == true)
+                    {
+                        Wait(100);
+                        continue;
+                    }
+
                     var now = DateTime.Now;
                     if (!searching)
                     {
@@ -74,7 +83,7 @@ internal sealed class MonthCardWorker : IDisposable
                             searching = true;
                             timeoutAt = nextAt + SearchTimeout;
                             ocrScanner = new OcrScanner(frameProvider, safeMode, ocrModelDirectory, log);
-                            log($"月卡跳过：{now:HH:mm:ss} 开始搜索");
+                            log($"月/季卡跳过：{now:HH:mm:ss} 开始搜索");
                         }
                         else
                         {
@@ -91,7 +100,7 @@ internal sealed class MonthCardWorker : IDisposable
 
                     if (now >= timeoutAt)
                     {
-                        log($"月卡跳过：{now:HH:mm:ss} 搜索超时，执行跳过");
+                        log($"月/季卡跳过：{now:HH:mm:ss} 搜索超时，执行跳过");
                         ResetOcr();
                         ExecuteSkip();
                         searching = false;
@@ -103,7 +112,7 @@ internal sealed class MonthCardWorker : IDisposable
                     {
                         if (visionProvider() is { } vision && vision.DetectMonthCard(frame))
                         {
-                            log($"月卡跳过：{now:HH:mm:ss} 检测到卡片或奖励提示，执行跳过");
+                            log($"月/季卡跳过：{now:HH:mm:ss} 检测到卡片或奖励提示，执行跳过");
                             ResetOcr();
                             ExecuteSkip();
                             searching = false;
@@ -115,7 +124,7 @@ internal sealed class MonthCardWorker : IDisposable
                     var matchedCharacter = ocrScanner?.TakeMatch() ?? default;
                     if (matchedCharacter != default)
                     {
-                        log($"月卡跳过：{now:HH:mm:ss} 全屏 OCR 识别到“{matchedCharacter}”，执行跳过");
+                        log($"月/季卡跳过：{now:HH:mm:ss} 全屏 OCR 识别到“{matchedCharacter}”，执行跳过");
                         ResetOcr();
                         ExecuteSkip();
                         searching = false;
@@ -127,7 +136,7 @@ internal sealed class MonthCardWorker : IDisposable
                 }
                 catch (Exception error)
                 {
-                    log($"月卡跳过失败：{error.GetBaseException().Message}");
+                    log($"月/季卡跳过失败：{error.GetBaseException().Message}");
                     Wait(1000);
                 }
             }
@@ -190,7 +199,7 @@ internal sealed class MonthCardWorker : IDisposable
             }
             catch (Exception error)
             {
-                log($"月卡跳过：全屏 OCR 失败，本轮继续使用图片搜索：{error.GetBaseException().Message}");
+                log($"月/季卡跳过：全屏 OCR 失败，本轮继续使用图片搜索：{error.GetBaseException().Message}");
             }
             finally
             {
@@ -217,7 +226,7 @@ internal sealed class MonthCardWorker : IDisposable
                 if (!warned && frameProvider() is not null)
                 {
                     warned = true;
-                    log("月卡已出现，等待游戏回到前台");
+                    log("月/季卡已出现，等待游戏回到前台");
                 }
                 Wait(500);
             }
@@ -225,7 +234,8 @@ internal sealed class MonthCardWorker : IDisposable
             if (cancellationToken.IsCancellationRequested)
                 return;
 
-            SendEscape();
+            if (!SendEscape())
+                return;
             Wait(1500);
             if (!cancellationToken.IsCancellationRequested)
                 SendEscape();
@@ -236,11 +246,26 @@ internal sealed class MonthCardWorker : IDisposable
         }
     }
 
-    private void SendEscape()
+    private bool SendEscape()
     {
-        FishingInput.SendKey(EscapeScanCode, up: false);
-        try { Wait(80); }
-        finally { FishingInput.SendKey(EscapeScanCode, up: true); }
+        bool Send()
+        {
+            if (!FishingInput.SendKey(EscapeScanCode, up: false))
+                return false;
+            try
+            {
+                Wait(80);
+                return !cancellationToken.IsCancellationRequested;
+            }
+            finally
+            {
+                FishingInput.SendKey(EscapeScanCode, up: true);
+            }
+        }
+
+        if (inputGate is null)
+            return Send();
+        return inputGate.TryRun(Send, out var sent) && sent;
     }
 
     private void Wait(int milliseconds) => cancellationToken.WaitHandle.WaitOne(milliseconds);
@@ -257,7 +282,10 @@ internal sealed class MonthCardWorker : IDisposable
         if (!thread.Join(TimeSpan.FromSeconds(2)))
         {
             // 线程卡在 Esc 等待时也要尽量松键，避免残留。
-            FishingInput.SendKey(EscapeScanCode, up: true);
+            if (inputGate is null)
+                FishingInput.SendKey(EscapeScanCode, up: true);
+            else
+                inputGate.TryRun(() => FishingInput.SendKey(EscapeScanCode, up: true), allowWhenPaused: true);
         }
     }
 }

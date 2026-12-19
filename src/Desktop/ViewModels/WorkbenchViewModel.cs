@@ -1217,6 +1217,11 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     /// <summary>补充体力只对会消耗体力的模块有意义（钓鱼、砍树）。</summary>
     public bool SupportsStamina => IsFishing || IsWood;
     public bool MonthlyCard { get => owner.MonthlyCard; set => owner.MonthlyCard = value; }
+    public bool FootprintClaimEnabled
+    {
+        get => owner.FootprintClaimEnabled;
+        set => owner.FootprintClaimEnabled = value;
+    }
     /// <summary>识别统计的偏好开关：与体力一致，开关只决定要不要，实际启停跟随钓鱼模块。</summary>
     public bool RecognitionEnabled
     {

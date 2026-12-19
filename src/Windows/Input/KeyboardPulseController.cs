@@ -34,6 +34,7 @@ public sealed class KeyboardPulseController : IDisposable
     private readonly Thread worker;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly object gate = new();
+    private readonly InputActionGate? inputGate;
     private MovementIntent intent = new(MovementKeys.None, MovementKeys.None, VerticalPulseKind.None, 0, -1, false);
     private MovementKeys applied = MovementKeys.None;
     private PulseState state = PulseState.Idle;
@@ -45,7 +46,13 @@ public sealed class KeyboardPulseController : IDisposable
     private bool disposed;
 
     public KeyboardPulseController()
+        : this(null)
     {
+    }
+
+    internal KeyboardPulseController(InputActionGate? inputGate)
+    {
+        this.inputGate = inputGate;
         worker = new Thread(Run) { IsBackground = true, Name = "XXB keyboard pulse" };
         worker.Start();
     }
@@ -144,7 +151,7 @@ public sealed class KeyboardPulseController : IDisposable
             return;
         }
 
-        if (FishingInput.SendKey(ScanLeftShift, up: false))
+        if (SendKey(ScanLeftShift, up: false))
             sprintInjected = true;
     }
 
@@ -152,7 +159,7 @@ public sealed class KeyboardPulseController : IDisposable
     {
         if (!sprintInjected)
             return;
-        FishingInput.SendKey(ScanLeftShift, up: true);
+        SendKey(ScanLeftShift, up: true);
         sprintInjected = false;
     }
 
@@ -210,8 +217,18 @@ public sealed class KeyboardPulseController : IDisposable
     {
         var down = (target & key) != 0;
         if (down == ((applied & key) != 0)) return;
-        if (!FishingInput.SendKey(scan, up: !down)) return;
+        if (!SendKey(scan, up: !down)) return;
         applied = down ? applied | key : applied & ~key;
+    }
+
+    private bool SendKey(ushort scan, bool up)
+    {
+        if (inputGate is null)
+            return FishingInput.SendKey(scan, up);
+
+        var sent = false;
+        return inputGate.TryRun(() => sent = FishingInput.SendKey(scan, up),
+            allowWhenPaused: up) && sent;
     }
 
     public void Dispose()

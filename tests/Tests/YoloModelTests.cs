@@ -139,7 +139,7 @@ internal static partial class Program
 
                 viewModel.AutoPatrol = true;
                 viewModel.LineBackend = Backend.CPU;
-                var tabs = FindVisual<TabControl>(window, control => control.Items.Count == 6 &&
+                var tabs = FindVisual<TabControl>(window, control => control.Items.Count == 7 &&
                     control.Items[1] is TabItem { Header: "寻路" });
                 Check(tabs is not null, "the fishing tabs are reachable");
                 tabs!.SelectedIndex = 1;

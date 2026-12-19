@@ -1470,8 +1470,9 @@ internal static partial class Program
             ScrollViewer Pane(string suffix) =>
                 FindVisual<ScrollViewer>(tabs, item => AutomationProperties.GetAutomationId(item) == $"Fishing{suffix}Pane")
                 ?? throw new Exception($"Fishing {suffix} pane missing.");
-            Check(tabs.Items.Count == 6, "fishing has six stage tabs");
+            Check(tabs.Items.Count == 7, "fishing has seven stage tabs");
             Check(Equals(((TabItem)tabs.Items[5]).Header, "体力"), "stamina parameters have their own page");
+            Check(Equals(((TabItem)tabs.Items[6]).Header, "足迹领取"), "footprint claim has its own page");
             Check(FindVisual<Button>(tabs, button => AutomationProperties.GetName(button) is "启动钓鱼" or "停止钓鱼") is null,
                 "fishing parameters do not show a module start button");
             Check(FindVisual<ScrollViewer>(Pane("Combined"), item => AutomationProperties.GetAutomationId(item) == "FishingLeftPane") is null,
@@ -2776,7 +2777,7 @@ internal static partial class Program
             var stepSwitches = FindVisual<StackPanel>(window,
                 panel => AutomationProperties.GetAutomationId(panel) == "FishingTemplateSwitches")!;
             var switches = stepSwitches.Children.OfType<CheckBox>().ToArray();
-            Check(switches.Length == 5, "fishing template has five step switches");
+            Check(switches.Length == 4, "fishing template has four step switches");
             return switches;
         }
         void CheckSteady(CheckBox[] switches, string context)
@@ -2794,7 +2795,7 @@ internal static partial class Program
                 { RoutedEvent = Keyboard.KeyUpEvent });
         }
 
-        var stamina = viewModel.RefillStamina;
+        var autoFind = viewModel.AutoFind;
         viewModel.Navigate.Execute("Run");
         window.UpdateLayout();
         viewModel.FishingTab = 0;
@@ -2810,24 +2811,24 @@ internal static partial class Program
         switches = FindSwitches();
         CheckSteady(switches, "returning to the template tab shows existing step states without motion");
 
-        viewModel.RefillStamina = !stamina;
+        viewModel.AutoFind = !autoFind;
         CheckSteady(switches, "a bound step state change positions the switch without motion");
-        var staminaSwitch = switches.Single(toggle => Equals(toggle.Content, "体力"));
-        Activate(staminaSwitch);
-        Check(viewModel.RefillStamina == stamina, "keyboard activation updates only the selected switch's bound value");
+        var findSwitch = switches.Single(toggle => Equals(toggle.Content, "找鱼"));
+        Activate(findSwitch);
+        Check(viewModel.AutoFind == autoFind, "keyboard activation updates only the selected switch's bound value");
         if (SystemParameters.ClientAreaAnimation)
-            Check(PumpUntil(() => Knob(staminaSwitch).Scale > 1.03, 350),
+            Check(PumpUntil(() => Knob(findSwitch).Scale > 1.03, 350),
                 "direct keyboard activation still stretches the switch knob");
-        CheckSteady(switches.Where(toggle => toggle != staminaSwitch).ToArray(),
+        CheckSteady(switches.Where(toggle => toggle != findSwitch).ToArray(),
             "other switches do not react to a direct switch activation");
 
-        var toggleProvider = (IToggleProvider)new CheckBoxAutomationPeer(staminaSwitch).GetPattern(PatternInterface.Toggle);
+        var toggleProvider = (IToggleProvider)new CheckBoxAutomationPeer(findSwitch).GetPattern(PatternInterface.Toggle);
         toggleProvider.Toggle();
-        Check(viewModel.RefillStamina == !stamina, "accessible activation updates the switch");
+        Check(viewModel.AutoFind == !autoFind, "accessible activation updates the switch");
         if (SystemParameters.ClientAreaAnimation)
-            Check(PumpUntil(() => Knob(staminaSwitch).Scale > 1.03, 350),
+            Check(PumpUntil(() => Knob(findSwitch).Scale > 1.03, 350),
                 "accessible activation still stretches the switch knob");
-        viewModel.RefillStamina = stamina;
+        viewModel.AutoFind = autoFind;
         CheckSteady(switches, "a bound state change interrupts any in-progress switch motion");
         viewModel.Navigate.Execute("Run");
         window.UpdateLayout();
@@ -2967,30 +2968,30 @@ internal static partial class Program
         viewModel.FishingTab = 0;
         viewModel.Navigate.Execute("Fishing");
         var fishing = FindTabs();
-        Check(fishing.Items.Count == 6 && !((TabItem)fishing.Items[5]).IsEnabled,
-            "fishing retains all headers and disables stamina when turned off");
+        Check(fishing.Items.Count == 7 && !((TabItem)fishing.Items[5]).IsEnabled &&
+            Equals(((TabItem)fishing.Items[6]).Header, "足迹领取"),
+            "fishing retains all headers, disables stamina when turned off, and keeps footprint claim available");
         Press(fishing, Key.End);
-        CheckReady(fishing, 4);
-        CheckMotion(fishing, 0, 4);
-        CheckSettled(fishing, 4);
+        CheckReady(fishing, 6);
+        CheckMotion(fishing, 0, 6);
+        CheckSettled(fishing, 6);
         var fishingContent = Part<ContentPresenter>(fishing, "PART_SelectedContentHost");
-        var fieldName = viewModel.BiteDetectionFields[0].Name;
-        var fieldLabel = FindVisual<TextBlock>(fishingContent, text => text.Text == fieldName);
+        var fieldLabel = FindVisual<TextBlock>(fishingContent, text => text.Text == "每日时间");
         Check(fieldLabel is not null && ((SolidColorBrush)fieldLabel.Foreground).Color == ink.Color &&
             fieldLabel.FontWeight == FontWeights.Normal && fieldLabel.FontSize == window.FontSize &&
             Equals(fieldLabel.FontFamily, window.FontFamily),
             "selected tab header styling does not leak into fishing field labels");
-        Check(viewModel.FishingTab == 4, "keyboard skips disabled fishing tabs and updates the view model");
+        Check(viewModel.FishingTab == 6, "keyboard skips disabled stamina and reaches footprint claim");
         Press(fishing, Key.Home);
-        CheckMotion(fishing, 4, 0);
+        CheckMotion(fishing, 6, 0);
         Select(fishing, 2);
         Select(fishing, 0);
         CheckSettled(fishing, 0);
         window.Width = window.MinWidth;
         window.UpdateLayout();
         CheckSettled(fishing, 0);
-        Check(HeaderBounds(fishing, 5).Right <= Part<Grid>(fishing, "PART_Rail").ActualWidth + .1 &&
-            HeaderBounds(fishing, 5).Top == HeaderBounds(fishing, 0).Top, "fishing tabs fit on one row at minimum width");
+        Check(HeaderBounds(fishing, 6).Right <= Part<Grid>(fishing, "PART_Rail").ActualWidth + .1 &&
+            HeaderBounds(fishing, 6).Top == HeaderBounds(fishing, 0).Top, "fishing tabs fit on one row at minimum width");
         Select(fishing, 4);
         CheckSettled(fishing, 4);
         window.Width = width;

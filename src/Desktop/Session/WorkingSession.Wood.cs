@@ -22,6 +22,9 @@ internal sealed partial class WorkingSession
     private static readonly TimeSpan WoodPickupPollInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan WoodStaminaPollInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan WoodStaminaKeyDuration = TimeSpan.FromMilliseconds(80);
+    private static readonly WindowRegion WoodCancelEatingSearchRegion = new(1360, 535, 90, 70);
+    private const double WoodCancelEatingClickX = 1367;
+    private const double WoodCancelEatingClickY = 650;
     private const int WoodStaminaDetectionHitThreshold = 2;
 
     private enum WoodStaminaScanState
@@ -73,6 +76,26 @@ internal sealed partial class WorkingSession
         using var pickupVision = options.PickupEnabled
             ? new PickupVision(Path.Combine(AppContext.BaseDirectory, "assets", "templates", "pickup.png"))
             : null;
+        FishingImageSearch? cancelEatingSearch = null;
+        var cancelEatingTemplatePath = Path.Combine(AppContext.BaseDirectory,
+            "assets", "templates", "cancel_eating.png");
+        try
+        {
+            if (File.Exists(cancelEatingTemplatePath))
+            {
+                cancelEatingSearch = new FishingImageSearch(
+                    File.ReadAllBytes(cancelEatingTemplatePath), new ImageSearchOptions());
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            OpenCvSharp.OpenCvSharpException)
+        {
+            Log(LogLevel.Error, "体力", $"初始化误食取消提示识别失败：{error.Message}");
+        }
+
+        bool CancelEatingPrompt(CapturedFrame frame, CancellationToken token) =>
+            TryCancelWoodEatingPrompt(frame, staminaInput, cancelEatingSearch, token);
+
         SetPhase(ModuleId.Wood, "调整启动视角");
         try
         {
@@ -106,7 +129,7 @@ internal sealed partial class WorkingSession
                             var results = recognizer.Recognize(
                                 frame, staminaOptions.Region, StaminaDepletionRules.HsvOptions);
                             return StaminaDepletionRules.IsWoodDepleted(results);
-                        }, token);
+                        }, token, CancelEatingPrompt);
                     SetPhase(ModuleId.Wood, progress);
                 },
                 detectPickup: options.PickupEnabled
@@ -117,6 +140,7 @@ internal sealed partial class WorkingSession
         finally
         {
             staminaOcr?.Dispose();
+            cancelEatingSearch?.Dispose();
             staminaInput.ReleaseStamina();
             await controls.ReleaseAllAsync(CancellationToken.None);
         }
@@ -137,13 +161,14 @@ internal sealed partial class WorkingSession
     private async Task WaitForWoodStaminaRecoveryAsync(WoodInput input, FishingInput staminaInput,
         int monitorWindowMilliseconds, int postKeyDelayMilliseconds,
         Func<CapturedFrame, StaminaVisionOptions, bool> detectStamina,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CapturedFrame, CancellationToken, bool> cancelEatingPrompt)
     {
         SetPhase(ModuleId.Wood, "监测体力");
         var options = FishingOptions.StaminaVision;
         var lastSequence = capture.Latest.Frame?.Sequence ?? -1;
         var scan = await ScanWoodStaminaWindowAsync(input, options, monitorWindowMilliseconds,
-            lastSequence, detectStamina, cancellationToken);
+            lastSequence, detectStamina, cancellationToken, cancelEatingPrompt);
         lastSequence = scan.LastSequence;
         if (scan.State != WoodStaminaScanState.Depleted || scan.Frame is not { } depletedFrame)
             return;
@@ -178,7 +203,7 @@ internal sealed partial class WorkingSession
         {
             cancellationToken.ThrowIfCancellationRequested();
             scan = await ScanWoodStaminaWindowAsync(input, options, monitorWindowMilliseconds,
-                lastSequence, detectStamina, cancellationToken);
+                lastSequence, detectStamina, cancellationToken, cancelEatingPrompt);
             lastSequence = scan.LastSequence;
             if (scan.State == WoodStaminaScanState.Recovered)
             {
@@ -194,7 +219,8 @@ internal sealed partial class WorkingSession
     private async Task<WoodStaminaScan> ScanWoodStaminaWindowAsync(WoodInput input,
         StaminaVisionOptions options, int monitorWindowMilliseconds, long afterSequence,
         Func<CapturedFrame, StaminaVisionOptions, bool> detectStamina,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CapturedFrame, CancellationToken, bool>? cancelEatingPrompt = null)
     {
         var elapsedMilliseconds = 0;
         var lastSequence = afterSequence;
@@ -223,6 +249,13 @@ internal sealed partial class WorkingSession
                 recoveredFrames = 0;
             }
 
+            if (cancelEatingPrompt?.Invoke(frame, cancellationToken) == true)
+            {
+                depletedFrames = 0;
+                recoveredFrames = 0;
+                continue;
+            }
+
             if (detectStamina(frame, options))
             {
                 recoveredFrames = 0;
@@ -238,6 +271,21 @@ internal sealed partial class WorkingSession
         }
 
         return new(WoodStaminaScanState.Unknown, null, lastSequence);
+    }
+
+    private bool TryCancelWoodEatingPrompt(CapturedFrame frame, FishingInput input,
+        FishingImageSearch? search, CancellationToken cancellationToken)
+    {
+        if (search is null)
+            return false;
+
+        using var image = FishingVision.NativeImage(frame);
+        if (search.Find(image, WoodCancelEatingSearchRegion, frame, cancellationToken) is null)
+            return false;
+
+        fishingInputGate.TryRun(() => input.ClickReferencePoint(
+            frame, WoodCancelEatingClickX, WoodCancelEatingClickY, SafeMode || CalibrationRunning), out _);
+        return true;
     }
 
     private static async Task WaitForWoodLineAlignmentAsync(IWoodInput input, IWoodVision vision,

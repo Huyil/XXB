@@ -7,6 +7,7 @@ using XXB.Core.Abstractions;
 using XXB.Core.Fishing;
 using XXB.Desktop.Session;
 using XXB.Windows.Inference;
+using XXB.Windows.Input;
 using XXB.Windows.Ocr;
 
 [TestFixture]
@@ -21,6 +22,101 @@ public sealed class FishingBehaviorTests
         var saved = new PreviewPreferences(Markers: PreviewMarker.OcrRegion);
         session.SavePreviewPreferences(saved);
         Assert.That(session.PreviewPreferences, Is.EqualTo(saved));
+    }
+
+    [Test]
+    public void FootprintClaimScheduleDefersAnAppointmentMissedAtStartup()
+    {
+        var appointment = new TimeOnly(5, 30);
+        Assert.That(FootprintClaimSchedule.NextOccurrence(
+            new DateTime(2026, 12, 19, 5, 29, 59), appointment),
+            Is.EqualTo(new DateTime(2026, 12, 19, 5, 30, 0)));
+        Assert.That(FootprintClaimSchedule.NextOccurrence(
+            new DateTime(2026, 12, 19, 5, 30, 0), appointment),
+            Is.EqualTo(new DateTime(2026, 12, 19, 5, 30, 0)));
+        Assert.That(FootprintClaimSchedule.NextOccurrence(
+            new DateTime(2026, 12, 19, 5, 30, 1), appointment),
+            Is.EqualTo(new DateTime(2026, 12, 20, 5, 30, 0)));
+        Assert.That(new FishingOptions().FootprintClaimTime, Is.EqualTo(appointment));
+    }
+
+    [Test]
+    public async Task FootprintClaimSequenceRetriesDailySearchAndUsesTheConfiguredOrder()
+    {
+        var hits = new FootprintClaimPoint?[] { null, new(501, 62) };
+        var hitIndex = 0;
+        var events = new List<string>();
+
+        Task<FootprintClaimPoint?> FindDaily(CancellationToken _)
+        {
+            events.Add("find");
+            return Task.FromResult(hits[hitIndex++]);
+        }
+
+        Task<bool> TapL(CancellationToken _)
+        {
+            events.Add("L");
+            return Task.FromResult(true);
+        }
+
+        bool Click(double x, double y)
+        {
+            events.Add($"click:{x:0},{y:0}");
+            return true;
+        }
+
+        Task Delay(TimeSpan duration, CancellationToken _)
+        {
+            events.Add($"wait:{duration.TotalMilliseconds:0}");
+            return Task.CompletedTask;
+        }
+
+        await WorkingSession.ExecuteFootprintClaimSequenceAsync(
+            FindDaily, TapL, Click, Delay, CancellationToken.None);
+
+        Assert.That(events, Is.EqualTo(new[]
+        {
+            "find", "L", "wait:1000", "find", "click:501,62", "wait:5000",
+            "click:1630,780", "wait:100", "click:1630,780", "wait:1000", "L"
+        }));
+    }
+
+    [Test]
+    public async Task InputActionGateSerializesThePauseAndAllowsReleases()
+    {
+        var inputStarted = new ManualResetEventSlim();
+        var allowInputToFinish = new ManualResetEventSlim();
+        var events = new List<string>();
+        var gate = new InputActionGate();
+
+        var inFlight = Task.Run(() => gate.TryRun(() =>
+        {
+            events.Add("input-start");
+            inputStarted.Set();
+            allowInputToFinish.Wait();
+            events.Add("input-end");
+        }));
+        Assert.That(inputStarted.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+        var pauseStarted = new ManualResetEventSlim();
+        var pause = Task.Run(() =>
+        {
+            pauseStarted.Set();
+            gate.Pause(() => gate.TryRun(() => events.Add("released"), allowWhenPaused: true));
+        });
+        Assert.That(pauseStarted.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        allowInputToFinish.Set();
+        await Task.WhenAll(inFlight, pause);
+
+        Assert.That(gate.IsPaused, Is.True);
+        Assert.That(gate.TryRun(() => events.Add("blocked")), Is.False);
+        Assert.That(gate.TryRun(() => events.Add("keyup"), allowWhenPaused: true), Is.True);
+        gate.Resume();
+        Assert.That(gate.TryRun(() => events.Add("resumed")), Is.True);
+        Assert.That(events, Is.EqualTo(new[] { "input-start", "input-end", "released", "keyup", "resumed" }));
+        inputStarted.Dispose();
+        allowInputToFinish.Dispose();
+        pauseStarted.Dispose();
     }
 
     [Test]

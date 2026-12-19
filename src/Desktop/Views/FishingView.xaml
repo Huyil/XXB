@@ -826,6 +826,32 @@
                         </controls:FishingColumns.Left>
                     </controls:FishingColumns>
                 </TabItem>
+                <TabItem Header="足迹领取">
+                    <controls:FishingColumns>
+                        <controls:FishingColumns.Left>
+                            <StackPanel IsEnabled="{Binding CanEditPatrolMethod}">
+                                <TextBlock Text="自动领取" Style="{StaticResource FishingHeading}" />
+                                <DockPanel Margin="0,4,0,0">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                                AutomationProperties.AutomationId="FootprintClaimTime">
+                                        <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                             Minimum="0" Maximum="23"
+                                                             Value="{Binding FootprintClaimHour, Mode=TwoWay}"
+                                                             AutomationProperties.Name="足迹领取小时"
+                                                             AutomationProperties.AutomationId="FootprintClaimHour" />
+                                        <TextBlock Text=":" VerticalAlignment="Center" Margin="5,0" />
+                                        <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                             Minimum="0" Maximum="59"
+                                                             Value="{Binding FootprintClaimMinute, Mode=TwoWay}"
+                                                             AutomationProperties.Name="足迹领取分钟"
+                                                             AutomationProperties.AutomationId="FootprintClaimMinute" />
+                                    </StackPanel>
+                                    <TextBlock Text="每日时间" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </StackPanel>
+                        </controls:FishingColumns.Left>
+                    </controls:FishingColumns>
+                </TabItem>
             </controls:SlidingTabControl>
         </Grid>
     </DataTemplate>

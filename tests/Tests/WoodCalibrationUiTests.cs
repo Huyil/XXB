@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using XXB.Desktop;
 using XXB.Desktop.Controls;
@@ -15,7 +16,7 @@ internal static partial class Program
         var app = new App();
         app.InitializeComponent();
         var viewModel = new WorkbenchViewModel(new PreviewSession());
-        var window = new MainWindow { DataContext = viewModel, Width = 1060, Height = 665 };
+        var window = new MainWindow { DataContext = viewModel, Width = 1060, Height = 505 };
         app.MainWindow = window;
         window.Show();
         try
@@ -35,6 +36,18 @@ internal static partial class Program
                 "砍树参数页不显示模块启停按钮");
             Check(FindVisual<Button>(page, button => button.Content is "暂停" or "继续") is null,
                 "砍树参数页顶部不显示暂停按钮");
+            Check(FindVisual<Button>(tabs, button => AutomationProperties.GetAutomationId(button) == "EditModuleHotkey") is null,
+                "砍树参数页不重复显示启停热键");
+            var rightPane = FindVisual<ScrollViewer>(tabs, pane =>
+                AutomationProperties.GetAutomationId(pane) == "FishingRightPane")
+                ?? throw new InvalidOperationException("砍树参数右栏没有渲染。");
+            Check(rightPane.ScrollableHeight > 0, "短窗口中的砍树参数右栏有可滚动内容");
+            rightPane.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+            {
+                RoutedEvent = UIElement.MouseWheelEvent
+            });
+            window.UpdateLayout();
+            Check(rightPane.VerticalOffset > 0, "鼠标滚轮向下滚动砍树参数右栏");
             Check(FindVisual<IntegerBox>(tabs, box =>
                     box.IsVisible && AutomationProperties.GetName(box) == "水平容差") is null,
                 "砍树参数页不重复显示辅助校准参数");
@@ -47,8 +60,8 @@ internal static partial class Program
             Check(FindVisual<PitCalibrationCanvas>(tabs, canvas => canvas.IsVisible) is null,
                 "辅助校准分页不显示预览画布");
             Check(FindVisual<IntegerBox>(tabs, box =>
-                    box.IsVisible && AutomationProperties.GetName(box) == "坑（id0）") is not null,
-                "坑位置信度复用钓鱼百分比字段模板");
+                    box.IsVisible && AutomationProperties.GetName(box) == "砖（id0）") is not null,
+                "砖位置信度复用钓鱼百分比字段模板");
             Check(FindVisual<IntegerBox>(tabs, box =>
                     box.IsVisible && AutomationProperties.GetName(box) == "水平容差") is not null,
                 "水平容差已放入辅助校准页");
@@ -77,6 +90,9 @@ internal static partial class Program
             viewModel.Navigate.Execute("Run");
             viewModel.SelectedModule = viewModel.Wood;
             window.UpdateLayout();
+            Check(FindVisual<Button>(window, button =>
+                    button.IsVisible && AutomationProperties.GetAutomationId(button) == "EditModuleHotkey") is not null,
+                "运行页砍树详细保留启停热键");
             Check(FindVisual<ToggleSwitch>(window, toggle =>
                     toggle.IsVisible &&
                     AutomationProperties.GetAutomationId(toggle) == "WoodPitCalibrationSwitch") is null,

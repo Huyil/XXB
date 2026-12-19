@@ -4,7 +4,7 @@
                     xmlns:controls="clr-namespace:XXB.Desktop.Controls"
                     xmlns:session="clr-namespace:XXB.Desktop.Session">
     <DataTemplate x:Key="AuxiliaryCalibrationPage">
-        <StackPanel>
+        <Grid>
             <controls:FishingColumns>
                 <controls:FishingColumns.Left>
                     <StackPanel>
@@ -80,6 +80,6 @@
                     </StackPanel>
                 </controls:FishingColumns.Right>
             </controls:FishingColumns>
-        </StackPanel>
+        </Grid>
     </DataTemplate>
 </ResourceDictionary>

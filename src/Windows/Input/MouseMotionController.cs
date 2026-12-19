@@ -28,15 +28,22 @@ public sealed class MouseMotionController : IDisposable
     private readonly Thread worker;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly object gate = new();
+    private readonly InputActionGate? inputGate;
     private double targetSpeed;
     private double currentSpeed;
     private double remainder;
     private bool disposed;
 
     public MouseMotionController(int tickMilliseconds = 8)
+        : this(tickMilliseconds, null)
+    {
+    }
+
+    internal MouseMotionController(int tickMilliseconds, InputActionGate? inputGate)
     {
         // 上限跟着界面走（界面可调到 200ms），下限仍钳 2ms 防止疯狂空转。
         tickSeconds = Math.Clamp(tickMilliseconds, 2, 200) / 1000.0;
+        this.inputGate = inputGate;
         TimeBeginPeriod(1);
         worker = new Thread(Run) { IsBackground = true, Name = "XXB mouse motion" };
         worker.Start();
@@ -96,7 +103,13 @@ public sealed class MouseMotionController : IDisposable
             var step = speed * dt + remainder;
             var whole = (int)step;
             remainder = step - whole;
-            if (whole != 0) FishingInput.MoveRelativeMouse(whole, 0);
+            if (whole != 0)
+            {
+                if (inputGate is null)
+                    FishingInput.MoveRelativeMouse(whole, 0);
+                else
+                    inputGate.TryRun(() => FishingInput.MoveRelativeMouse(whole, 0));
+            }
         }
     }
 

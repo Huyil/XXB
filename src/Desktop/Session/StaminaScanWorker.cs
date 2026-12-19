@@ -40,6 +40,7 @@ internal sealed class StaminaScanWorker : IDisposable
     private readonly Func<CapturedFrame?> latestFrame;
     private readonly Func<StaminaVisionOptions> getOptions;
     private readonly Func<bool> isSafeMode;
+    private readonly InputActionGate? inputGate;
     private readonly Func<CapturedFrame, bool, bool> refill;
     private readonly Func<CapturedFrame, StaminaVisionOptions, bool> detectStamina;
     private readonly Action<bool>? onDetected;
@@ -65,11 +66,13 @@ internal sealed class StaminaScanWorker : IDisposable
         Action<bool>? onDetected = null,
         Action<Exception>? onError = null,
         StaminaScanTiming? timing = null,
-        bool onDemand = false)
+        bool onDemand = false,
+        InputActionGate? inputGate = null)
     {
         this.latestFrame = latestFrame ?? throw new ArgumentNullException(nameof(latestFrame));
         this.getOptions = getOptions ?? throw new ArgumentNullException(nameof(getOptions));
         this.isSafeMode = isSafeMode ?? throw new ArgumentNullException(nameof(isSafeMode));
+        this.inputGate = inputGate;
         this.detectStamina = detectStamina ?? DetectStamina;
         this.onDetected = onDetected;
         this.onError = onError;
@@ -255,7 +258,12 @@ internal sealed class StaminaScanWorker : IDisposable
 
         using var image = FishingVision.NativeImage(frame);
         if (cancelEatingSearch.Find(image, CancelEatingSearchRegion, frame, shutdown.Token) is not null)
-            input.ClickReferencePoint(frame, 1367, 650, isSafeMode());
+        {
+            if (inputGate is null)
+                input.ClickReferencePoint(frame, 1367, 650, isSafeMode());
+            else
+                inputGate.TryRun(() => input.ClickReferencePoint(frame, 1367, 650, isSafeMode()));
+        }
     }
 
     private void WorkOnDemandLoop()
@@ -332,9 +340,10 @@ internal sealed class StaminaScanWorker : IDisposable
     private bool RefillFor(CapturedFrame hit)
     {
         var current = latestFrame();
-        var sent = current is { } frame &&
-            frame.Window == hit.Window && frame.ProcessId == hit.ProcessId &&
-            refill(frame, isSafeMode());
+        if (current is not { } frame || frame.Window != hit.Window || frame.ProcessId != hit.ProcessId)
+            return false;
+
+        var sent = refill(frame, isSafeMode());
         onDetected?.Invoke(sent);
         return sent;
     }
@@ -433,20 +442,30 @@ internal sealed class StaminaScanWorker : IDisposable
 
     private bool RefillStamina(CapturedFrame frame, bool safeMode)
     {
-        if (!input.PressStamina(frame, safeMode))
+        bool completed;
+
+        bool PressAndRelease()
+        {
+            if (!input.PressStamina(frame, safeMode))
+                return false;
+            try
+            {
+                return !shutdown.Token.WaitHandle.WaitOne(timing.RefillKeyDuration);
+            }
+            finally
+            {
+                input.ReleaseStamina();
+            }
+        }
+
+        if (inputGate is null)
+            completed = PressAndRelease();
+        else if (!inputGate.TryRun(PressAndRelease, out completed))
+            return false;
+        if (!completed)
             return false;
 
-        bool completed;
-        try
-        {
-            completed = !shutdown.Token.WaitHandle.WaitOne(timing.RefillKeyDuration);
-        }
-        finally
-        {
-            input.ReleaseStamina();
-        }
-
-        return completed && !shutdown.Token.WaitHandle.WaitOne(timing.RefillPostKeyDelay);
+        return !shutdown.Token.WaitHandle.WaitOne(timing.RefillPostKeyDelay);
     }
 
     private void ReportError(Exception error)

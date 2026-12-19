@@ -209,7 +209,7 @@ public sealed class FishingVision : IDisposable
         return Match(FishingImageSlot.FriendshipPrompt, native, frame);
     }
 
-    /// <summary>月卡跳过检测：月卡、季卡或奖励跳过模板任一命中即成功。</summary>
+    /// <summary>月/季卡跳过检测：月卡、季卡或奖励跳过模板任一命中即成功。</summary>
     public bool DetectMonthCard(CapturedFrame frame)
     {
         if (!CaptureCoordinateMapper.TryGetClientArea(frame, out _))

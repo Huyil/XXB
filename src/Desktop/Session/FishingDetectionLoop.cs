@@ -53,7 +53,10 @@ internal sealed record FishingDetectionSnapshot(
     TimeSpan NavigationTabCheckedAt,
     bool? FriendshipPromptVisible,
     TimeSpan FriendshipPromptCheckedAt,
-    string? ModelError);
+    string? ModelError)
+{
+    public FishingStage? NavigationTabStage { get; init; }
+}
 
 /// <summary>
 /// 独立的钓鱼检测线程：持续消费最新采集帧，完成鱼检测、白线/海岸分割、咬钩识别与 Tab 图像检测，
@@ -82,6 +85,7 @@ internal sealed class FishingDetectionLoop : IDisposable
     private TimeSpan nextNavigationTabScan;
     private bool? navigationTabVisible;
     private TimeSpan navigationTabCheckedAt;
+    private FishingStage? navigationTabStage;
     private TimeSpan nextFriendshipPromptScan;
     private bool? friendshipPromptVisible;
     private TimeSpan friendshipPromptCheckedAt;
@@ -224,11 +228,13 @@ internal sealed class FishingDetectionLoop : IDisposable
             nextNavigationTabScan = TimeSpan.Zero;
             navigationTabVisible = null;
             navigationTabCheckedAt = TimeSpan.Zero;
+            navigationTabStage = null;
         }
         else if (vision is not null && clock.Elapsed >= nextNavigationTabScan)
         {
             navigationTabVisible = vision.DetectTool(frame);
             navigationTabCheckedAt = clock.Elapsed;
+            navigationTabStage = current.Stage;
             // 等咬钩和拉线阶段快扫（100ms）；其余阶段 500ms 一次，省开销。
             var tabScanMilliseconds = current.Stage is FishingStage.Bite or FishingStage.Reel ? 100 : 500;
             nextNavigationTabScan = navigationTabCheckedAt + TimeSpan.FromMilliseconds(tabScanMilliseconds);
@@ -249,7 +255,10 @@ internal sealed class FishingDetectionLoop : IDisposable
         return new FishingDetectionSnapshot(frame.Sequence, Stopwatch.GetTimestamp(), producedAt, frame,
             detections, lineTask.Result, coastTask.Result, observation, patrolPreview, current.SearchRegion,
             line?.Model is not null, biteElapsed, navigationTabVisible, navigationTabCheckedAt,
-            friendshipPromptVisible, friendshipPromptCheckedAt, modelError);
+            friendshipPromptVisible, friendshipPromptCheckedAt, modelError)
+        {
+            NavigationTabStage = navigationTabStage
+        };
     }
 
     /// <summary>

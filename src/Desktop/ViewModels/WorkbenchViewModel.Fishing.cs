@@ -77,7 +77,7 @@ internal sealed partial class WorkbenchViewModel
                 return "未选择模板";
 
             var options = template.Options;
-            var steps = new List<string>(6);
+            var steps = new List<string>(8);
             if (options.AutoPatrol)
                 steps.Add(options.PatrolMethod == PatrolMethod.Coastline ? "海岸环行" : "白线巡线");
             if (options.AutoPatrol && options.Sprint) steps.Add("奔跑");
@@ -85,7 +85,8 @@ internal sealed partial class WorkbenchViewModel
             if (options.Cast) steps.Add("抛竿");
             if (options.Reel) steps.Add("收线");
             if (options.Stamina) steps.Add("体力检测");
-            if (options.MonthlyCard) steps.Add("月卡跳过");
+            if (options.MonthlyCard) steps.Add("月/季卡跳过");
+            if (options.FootprintClaimEnabled) steps.Add("足迹领取");
             return steps.Count == 0 ? "无" : string.Join(" - ", steps);
         }
     }
@@ -130,7 +131,10 @@ internal sealed partial class WorkbenchViewModel
             Compare("抛竿功能开关", now.Options.Cast, saved.Options.Cast);
             Compare("拉线功能开关", now.Options.Reel, saved.Options.Reel);
             Compare("补充体力功能开关", now.Options.Stamina, saved.Options.Stamina);
-            Compare("月卡跳过", now.Options.MonthlyCard, saved.Options.MonthlyCard);
+            Compare("月/季卡跳过", now.Options.MonthlyCard, saved.Options.MonthlyCard);
+            Compare("足迹领取", now.Options.FootprintClaimEnabled, saved.Options.FootprintClaimEnabled);
+            Compare("足迹领取时间", now.Options.FootprintClaimTime.ToString("HH:mm"),
+                saved.Options.FootprintClaimTime.ToString("HH:mm"));
             Compare("后台左键", now.BackgroundReel, saved.BackgroundReel);
             Compare("拖漂闭合验证", now.Options.CastMotion.ClosedLoop, saved.Options.CastMotion.ClosedLoop);
             if (saved.Recognition is not null)
@@ -152,6 +156,40 @@ internal sealed partial class WorkbenchViewModel
     }
 
     public string[] CoastlineModels => Models(YoloModelKind.Coastline);
+    public bool FootprintClaimEnabled
+    {
+        get => session.FishingOptions.FootprintClaimEnabled;
+        set => session.SetFishingOptions(session.FishingOptions with { FootprintClaimEnabled = value });
+    }
+    public int FootprintClaimHour
+    {
+        get => session.FishingOptions.FootprintClaimTime.Hour;
+        set
+        {
+            if (value is < 0 or > 23)
+                return;
+            var current = session.FishingOptions.FootprintClaimTime;
+            session.SetFishingOptions(session.FishingOptions with
+            {
+                FootprintClaimTime = new TimeOnly(value, current.Minute)
+            });
+        }
+    }
+    public int FootprintClaimMinute
+    {
+        get => session.FishingOptions.FootprintClaimTime.Minute;
+        set
+        {
+            if (value is < 0 or > 59)
+                return;
+            var current = session.FishingOptions.FootprintClaimTime;
+            session.SetFishingOptions(session.FishingOptions with
+            {
+                FootprintClaimTime = new TimeOnly(current.Hour, value)
+            });
+        }
+    }
+
     public string? CoastlineModel
     {
         get => YoloModelCatalog.Resolve(YoloModelKind.Coastline, session.FishingOptions.Coastline.Model, CoastlineModels);

@@ -37,7 +37,7 @@ internal static partial class Program
                 vm.Navigate.Execute("Fishing");
                 SlidingTabControl? tabs = null;
                 Check(PumpUntil(() => (tabs = FindVisual<SlidingTabControl>(window,
-                    t => t.Items.Count == 6)) is { IsVisible: true }, 3000), "the fishing tabs are visible");
+                    t => t.Items.Count == 7)) is { IsVisible: true }, 3000), "the fishing tabs are visible");
                 tabs!.SetCurrentValue(Selector.SelectedIndexProperty, 2);
                 Check(PumpUntil(() => FindVisual<ComboBox>(window, c => c.Name == "DetectionDevice") is
                     { IsVisible: true, IsEnabled: true, SelectedItem: Backend.CPU }, 3000), "idle fish device picker is editable");
