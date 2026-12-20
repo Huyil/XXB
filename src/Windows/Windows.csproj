@@ -10,6 +10,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Tests" />
     <InternalsVisibleTo Include="XXB" />
+    <EmbeddedResource Include="Audio/Templates/*.wav" />
     <ProjectReference Include="../Core/Core.csproj" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="$(OnnxRuntimeVersion)" />
     <PackageDownload Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" Version="[$(OnnxRuntimeVersion)]" />

@@ -248,6 +248,164 @@
                             </controls:FishingColumns.Right>
                         </controls:FishingColumns>
                     </TabItem>
+                    <TabItem Header="跳舞">
+                        <controls:FishingColumns>
+                            <controls:FishingColumns.Left>
+                                <StackPanel>
+                                    <TextBlock Text="显示与外观" Style="{StaticResource FishingHeading}" />
+                                    <controls:ToggleSwitch Content="跳舞时间轴" Style="{StaticResource FishingSwitch}"
+                                                           IsChecked="{Binding DanceOverlayEnabled, Mode=TwoWay}"
+                                                           AutomationProperties.AutomationId="DanceOverlayEnabled" />
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="透明度" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="0" Maximum="100"
+                                                                 Value="{Binding DanceOverlayOpacity, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="跳舞浮窗透明度" />
+                                            <TextBlock Grid.Column="1" Text="%" Style="{StaticResource Supporting}"
+                                                       Margin="4,7,0,0" VerticalAlignment="Top" />
+                                        </Grid>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="大小" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="70" Maximum="150"
+                                                                 Value="{Binding DanceOverlayScale, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="跳舞浮窗大小" />
+                                            <TextBlock Grid.Column="1" Text="%" Style="{StaticResource Supporting}"
+                                                       Margin="4,7,0,0" VerticalAlignment="Top" />
+                                        </Grid>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="外边线宽度" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <Grid Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:IntegerBox Style="{StaticResource FishingNumber}"
+                                                                 HorizontalAlignment="Right"
+                                                                 Minimum="0" Maximum="5"
+                                                                 Value="{Binding DanceOverlayBorderWidth, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="跳舞浮窗外边线宽度" />
+                                            <TextBlock Grid.Column="1" Text="px" Style="{StaticResource Supporting}"
+                                                       Margin="4,7,0,0" VerticalAlignment="Top" />
+                                        </Grid>
+                                    </Grid>
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemsSource="{Binding RunningOverlayBackgroundColors}"
+                                                  SelectedValuePath="Key"
+                                                  SelectedValue="{Binding DanceOverlayBackgroundColorKey, Mode=TwoWay}"
+                                                  ItemContainerStyle="{StaticResource PickerItem}"
+                                                  AutomationProperties.Name="跳舞浮窗背景颜色">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" MinHeight="22">
+                                                        <Border Width="14" Height="14" CornerRadius="7"
+                                                                Background="{Binding Swatch}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Label Content="背景颜色" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemsSource="{Binding RunningOverlayTextColors}"
+                                                  SelectedValuePath="Key"
+                                                  SelectedValue="{Binding DanceOverlayArrowColorKey, Mode=TwoWay}"
+                                                  ItemContainerStyle="{StaticResource PickerItem}"
+                                                  AutomationProperties.Name="跳舞浮窗箭头颜色">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" MinHeight="22">
+                                                        <Border Width="14" Height="14" CornerRadius="7"
+                                                                Background="{Binding Swatch}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Label Content="箭头颜色" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </controls:FishingColumns.Left>
+                            <controls:FishingColumns.Right>
+                                <StackPanel>
+                                    <TextBlock Text="进度与描边" Style="{StaticResource FishingHeading}" />
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemsSource="{Binding DanceOverlayProgressColors}"
+                                                  SelectedValuePath="Key"
+                                                  SelectedValue="{Binding DanceOverlayProgressColorKey, Mode=TwoWay}"
+                                                  ItemContainerStyle="{StaticResource PickerItem}"
+                                                  AutomationProperties.Name="跳舞浮窗进度颜色">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" MinHeight="22">
+                                                        <Border Width="14" Height="14" CornerRadius="7"
+                                                                Background="{Binding Swatch}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Label Content="进度颜色" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource FishingChoice}"
+                                                  ItemsSource="{Binding RunningOverlayBorderColors}"
+                                                  SelectedValuePath="Key"
+                                                  SelectedValue="{Binding DanceOverlayBorderColorKey, Mode=TwoWay}"
+                                                  ItemContainerStyle="{StaticResource PickerItem}"
+                                                  AutomationProperties.Name="跳舞浮窗外边线颜色">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" MinHeight="22">
+                                                        <Border Width="14" Height="14" CornerRadius="7"
+                                                                Background="{Binding Swatch}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Label Content="外边线颜色" VerticalAlignment="Center" Padding="0" />
+                                    </DockPanel>
+                                    <Border Style="{StaticResource FishingDivider}" />
+                                    <Button HorizontalAlignment="Left" Command="{Binding ResetDanceOverlayAppearance}"
+                                            AutomationProperties.AutomationId="ResetDanceOverlayAppearance">
+                                        <TextBlock Text="恢复默认设置" />
+                                    </Button>
+                                </StackPanel>
+                            </controls:FishingColumns.Right>
+                        </controls:FishingColumns>
+                    </TabItem>
                     <TabItem>
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal">

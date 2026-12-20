@@ -78,8 +78,9 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         Recognition = new ModuleRow(this, session, ModuleId.Recognition, "获取统计", "\uE8A1");
         Wood = new ModuleRow(this, session, ModuleId.Wood, "砍树", "\uE8B8");
         Cooking = new ModuleRow(this, session, ModuleId.Cooking, "批量烹饪", "\uE7B8");
-        Modules = [Fishing, Recognition, Wood, Cooking];
-        VisibleModules = [Fishing, Recognition, Wood, Cooking];
+        Dance = new ModuleRow(this, session, ModuleId.Dance, "跳舞", "\uE8D6");
+        Modules = [Fishing, Recognition, Wood, Cooking, Dance];
+        VisibleModules = [Fishing, Recognition, Wood, Cooking, Dance];
         InitializeWoodControls();
         SelectedModule = Fishing;
         runtimeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -94,7 +95,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         ToggleCalibration = new UiCommand(_ => session.SetCalibration(!session.CalibrationRunning),
             () => session.CalibrationRunning ||
                 session.SupportsCalibration && !session.SafeMode && !session.HouseFamilyAutomationRunning &&
-                !Fishing.IsRunning && !Wood.IsRunning);
+                !Fishing.IsRunning && !Wood.IsRunning && !Dance.IsRunning);
         ApplyCalibration = new UiCommand(_ => session.ApplyCalibration(),
             () => session.CanApplyCalibration && !Fishing.IsRunning);
         BenchmarkFishModel = new UiCommand(async _ => await RunBenchmarkAsync(YoloModelKind.Fish),
@@ -480,6 +481,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     public ModuleRow Fishing { get; }
     public ModuleRow Recognition { get; }
     public ModuleRow Cooking { get; }
+    public ModuleRow Dance { get; }
     public IReadOnlyList<ModuleRow> Modules { get; }
     /// <summary>运行页左侧显示的模块。</summary>
     public IReadOnlyList<ModuleRow> VisibleModules { get; }
@@ -1085,12 +1087,14 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         IsRecognition && IsRunning && owner.Fishing.IsRunning && owner.Fishing.RecognitionEnabled;
     public bool IsWood => id == ModuleId.Wood;
     public bool IsCooking => id == ModuleId.Cooking;
+    public bool IsDance => id == ModuleId.Dance;
     public string OverlayModuleName => id switch
     {
         ModuleId.Fishing => "自动钓鱼",
         ModuleId.Recognition => "获取统计",
         ModuleId.Wood => "自动砍树",
         ModuleId.Cooking => "批量烹饪",
+        ModuleId.Dance => "跳舞",
         _ => Name
     };
     public bool ShowIdleHotkeyList => false;
@@ -1101,6 +1105,7 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         ModuleId.Wood => "自动砍树运行中",
         ModuleId.Cooking => "批量烹饪运行中",
         ModuleId.Recognition => "获取统计运行中",
+        ModuleId.Dance => "跳舞运行中",
         _ => Name
     };
     public string OverlayHotkeyLabel => Hotkey is { } hotkey ? $"  {hotkey}" : string.Empty;
@@ -1174,6 +1179,11 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         set => session.SetCookingOptions(
             session.CookingOptions with { NoMatchTimeoutSeconds = value });
     }
+    public int DancePlaybackOffsetMilliseconds
+    {
+        get => owner.DancePlaybackOffsetMilliseconds;
+        set => owner.DancePlaybackOffsetMilliseconds = value;
+    }
     /// <summary>运行页「批量烹饪」的说明：直接写清启动前提与退出条件，X 就是下方的等待参数。</summary>
     public string CookingSummary =>
         "先选择要批量烹饪的食物，启动后自动点击开始烹饪与跳过。" +
@@ -1186,7 +1196,15 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         ? "获取统计正在运行，请先停止它或关闭钓鱼识别统计"
         : !IsRunning && IsRecognition && owner.Fishing.IsRunning && owner.Fishing.RecognitionEnabled
             ? "钓鱼已启用识别统计，当前由钓鱼占用"
-            : null;
+            : !IsRunning && IsDance && session.SafeMode
+                ? "请先关闭安全模式"
+                : !IsRunning && IsDance &&
+                  (session.CalibrationRunning || owner.Fishing.IsRunning || owner.Wood.IsRunning ||
+                   owner.Cooking.IsRunning)
+                    ? "请先停止其他操作模块"
+                    : !IsRunning && (IsFishing || IsWood || IsCooking) && owner.Dance.IsRunning
+                        ? "跳舞正在运行，请先停止它"
+                        : null;
     public bool IsStartBlocked => !IsRunning &&
         (IsBlocked || IsCookingCountMissing || session.HouseFamilyAutomationRunning);
     public bool IsBlocked => !IsRunning &&

@@ -54,3 +54,38 @@ internal sealed record RunningOverlayOptions(
         return normalized == this ? this : normalized;
     }
 }
+
+internal sealed record DanceOverlayOptions(
+    int OpacityPercent = 92,
+    string BackgroundColorKey = "warm",
+    string ArrowColorKey = "warm",
+    string ProgressColorKey = "green",
+    int BorderWidth = 1,
+    string BorderColorKey = "white",
+    int ScalePercent = 100)
+{
+    public static DanceOverlayOptions Default { get; } = new();
+
+    public DanceOverlayOptions Normalize()
+    {
+        var normalized = this with
+        {
+            OpacityPercent = Math.Clamp(OpacityPercent, 0, 100),
+            BackgroundColorKey = BackgroundColorKey is "warm" or "charcoal" or "moss" or "blue" or "light"
+                ? BackgroundColorKey
+                : Default.BackgroundColorKey,
+            ArrowColorKey = ArrowColorKey is "warm" or "white" or "soft" or "green"
+                ? ArrowColorKey
+                : Default.ArrowColorKey,
+            ProgressColorKey = ProgressColorKey is "green" or "blue" or "pink" or "orange"
+                ? ProgressColorKey
+                : Default.ProgressColorKey,
+            BorderWidth = Math.Clamp(BorderWidth, 0, 5),
+            BorderColorKey = BorderColorKey is "white" or "referenceDark" or "warm" or "moss"
+                ? BorderColorKey
+                : Default.BorderColorKey,
+            ScalePercent = Math.Clamp(ScalePercent, 70, 150)
+        };
+        return normalized == this ? this : normalized;
+    }
+}

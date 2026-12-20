@@ -344,8 +344,13 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public bool LogCleanupEnabled => settings.LogCleanupEnabled;
     public int LogRetentionDays => settings.LogRetentionDays;
     public bool RunningStatusOverlayEnabled => settings.RunningStatusOverlayEnabled;
+    public bool DanceOverlayEnabled => settings.DanceOverlayEnabled;
+    public int DancePlaybackOffsetMilliseconds =>
+        Math.Clamp(settings.DancePlaybackOffsetMilliseconds, -500, 500);
     public RunningOverlayOptions RunningOverlayAppearance =>
         (settings.RunningOverlayAppearance ?? RunningOverlayOptions.Default).Normalize();
+    public DanceOverlayOptions DanceOverlayAppearance =>
+        (settings.DanceOverlayAppearance ?? DanceOverlayOptions.Default).Normalize();
     public string SelectedHouseFamily => SelectedHouseFamilyEntry?.Family ??
         HouseFamilyAutomationCatalog.NormalizeTarget(settings.SelectedHouseFamily);
     public IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries =>
@@ -469,6 +474,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             SetPitCalibration(false);
             SetModuleRunning(ModuleId.Wood, false);
             SetModuleRunning(ModuleId.Cooking, false);
+            SetModuleRunning(ModuleId.Dance, false);
             ReleaseFishingInput();
         }
         SaveSettings();
@@ -538,6 +544,25 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         Notify();
     }
 
+    public void SetDanceOverlayEnabled(bool enabled)
+    {
+        if (DanceOverlayEnabled == enabled)
+            return;
+
+        settings = settings with { DanceOverlayEnabled = enabled };
+        SaveSettings();
+    }
+
+    public void SetDancePlaybackOffsetMilliseconds(int milliseconds)
+    {
+        milliseconds = Math.Clamp(milliseconds, -500, 500);
+        if (DancePlaybackOffsetMilliseconds == milliseconds)
+            return;
+
+        settings = settings with { DancePlaybackOffsetMilliseconds = milliseconds };
+        SaveSettings();
+    }
+
     public void SetRunningOverlayAppearance(RunningOverlayOptions options)
     {
         options = options.Normalize();
@@ -545,6 +570,16 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             return;
 
         settings = settings with { RunningOverlayAppearance = options };
+        SaveSettings();
+    }
+
+    public void SetDanceOverlayAppearance(DanceOverlayOptions options)
+    {
+        options = options.Normalize();
+        if (DanceOverlayAppearance == options)
+            return;
+
+        settings = settings with { DanceOverlayAppearance = options };
         SaveSettings();
     }
 
@@ -682,6 +717,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         ModuleId.Recognition => settings.RecognitionHotkey,
         ModuleId.Wood => settings.WoodHotkey,
         ModuleId.Cooking => settings.CookingHotkey,
+        ModuleId.Dance => settings.DanceHotkey,
         _ => throw new ArgumentOutOfRangeException(nameof(module))
     };
 
@@ -696,6 +732,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             ModuleId.Recognition => settings with { RecognitionHotkey = hotkey },
             ModuleId.Wood => settings with { WoodHotkey = hotkey },
             ModuleId.Cooking => settings with { CookingHotkey = hotkey },
+            ModuleId.Dance => settings with { DanceHotkey = hotkey },
             _ => throw new ArgumentOutOfRangeException(nameof(module))
         };
         store.Write(SettingsFile, candidate);
@@ -725,6 +762,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 if (module == ModuleId.Wood)
                     current.ShowWoodSummaryOnStop = !disposed && !SafeMode;
                 current.Source.Cancel();
+                if (module == ModuleId.Dance)
+                    ReleaseDanceInput();
                 if (module is ModuleId.Fishing or ModuleId.Wood or ModuleId.Cooking)
                 {
                     SyncStaminaWorker();
@@ -740,6 +779,24 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         if (HouseFamilyAutomationRunning)
         {
             SetPhase(module, "请先停止家庭自动化");
+            return;
+        }
+        if (module == ModuleId.Dance && SafeMode)
+        {
+            SetPhase(module, "请先关闭安全模式");
+            return;
+        }
+        if (module == ModuleId.Dance &&
+            (CalibrationRunning || running.ContainsKey(ModuleId.Fishing) ||
+             running.ContainsKey(ModuleId.Wood) || running.ContainsKey(ModuleId.Cooking)))
+        {
+            SetPhase(module, "请先停止其他操作模块");
+            return;
+        }
+        if (module is ModuleId.Fishing or ModuleId.Wood or ModuleId.Cooking &&
+            running.ContainsKey(ModuleId.Dance))
+        {
+            SetPhase(module, "跳舞正在运行，请先停止它");
             return;
         }
         if (module == ModuleId.Fishing && FishingOptions.Recognition &&
@@ -830,6 +887,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 await RunWoodAsync(source.Token, woodSummary!);
             else if (module == ModuleId.Cooking)
                 cookingSummary = await RunCookingAsync(source.Token);
+            else if (module == ModuleId.Dance)
+                await RunDanceAsync(source.Token);
             else
                 await RunFishingAsync(source.Token, fishingLog);
             var summary = cookingSummary ??
@@ -847,8 +906,10 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         }
         catch (Exception error)
         {
-            var administratorHint = AdministratorTroubleshootingHint;
-            phases[module] = $"运行失败{administratorHint}";
+            var administratorHint = module == ModuleId.Dance ? "" : AdministratorTroubleshootingHint;
+            phases[module] = module == ModuleId.Dance
+                ? $"运行失败：{error.Message}"
+                : $"运行失败{administratorHint}";
             var detail = fishingLog?.Summary($"运行失败：{error.Message}") ?? error.Message;
             Log(LogLevel.Error, ModuleName(module), $"{detail}{administratorHint}");
         }
@@ -1380,6 +1441,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         ModuleId.Fishing => "钓鱼",
         ModuleId.Wood => "砍树",
         ModuleId.Cooking => "批量烹饪",
+        ModuleId.Dance => "跳舞",
         _ => "获取统计"
     };
 
@@ -1464,11 +1526,15 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         bool PitCalibrationEnabled = false, bool RecognitionGroupByQuality = false,
         bool RunningStatusOverlayEnabled = false,
         RunningOverlayOptions? RunningOverlayAppearance = null,
+        bool DanceOverlayEnabled = true,
+        DanceOverlayOptions? DanceOverlayAppearance = null,
         string? SelectedHouseFamily = null,
         List<HouseFamilyTransferEntry>? HouseFamilyEntries = null,
         Guid? SelectedHouseFamilyEntryId = null,
         bool HouseFamilyOverlayEnabled = false,
-        ModuleHotkey? HouseFamilyHotkey = null)
+        ModuleHotkey? HouseFamilyHotkey = null,
+        ModuleHotkey? DanceHotkey = null,
+        int DancePlaybackOffsetMilliseconds = 0)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));

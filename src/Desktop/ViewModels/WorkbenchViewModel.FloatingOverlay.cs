@@ -14,12 +14,18 @@ internal sealed partial class WorkbenchViewModel
     };
     private readonly RunningStatusOverlayView runningStatusOverlayView = new();
     private readonly RunningStatusOverlayView runningStatusOverlayInteractiveView = new(isInteractiveLayer: true);
+    private readonly DispatcherTimer danceTimelineOverlayTimer = new(DispatcherPriority.Render)
+    {
+        Interval = TimeSpan.FromMilliseconds(1000d / 60)
+    };
     private RunningStatusOverlayIdleState? idleRunningStatusOverlay;
     private HouseFamilyRunningOverlayState? houseFamilyRunningOverlay;
     private long? lastRunningStatusOverlaySequence;
+    private DanceTimelineOverlayWindow? danceTimelineOverlayWindow;
     private object? currentRunningStatusOverlayState;
     private bool floatingOverlayDisposed;
     private UiCommand? resetRunningOverlayAppearance;
+    private UiCommand? resetDanceOverlayAppearance;
 
     public IReadOnlyList<OverlayColorChoice> RunningOverlayBackgroundColors { get; } =
     [
@@ -44,6 +50,14 @@ internal sealed partial class WorkbenchViewModel
         new("referenceDark", "参考深灰", "#FF42403D"),
         new("warm", "暖灰", "#FFD6CBB9"),
         new("moss", "灰绿", "#FF829184")
+    ];
+
+    public IReadOnlyList<OverlayColorChoice> DanceOverlayProgressColors { get; } =
+    [
+        new("green", "浅绿", "#FF479B70"),
+        new("blue", "雾蓝", "#FF668FC7"),
+        new("pink", "粉红", "#FFD487A8"),
+        new("orange", "暖橙", "#FFD89A55")
     ];
 
     public IReadOnlyList<string> RunningOverlayAnchorChoices { get; } =
@@ -170,6 +184,95 @@ internal sealed partial class WorkbenchViewModel
         resetRunningOverlayAppearance ??= new UiCommand(_ =>
             UpdateRunningOverlayAppearance(_ => RunningOverlayOptions.Default));
 
+    public bool DanceOverlayEnabled
+    {
+        get => session.DanceOverlayEnabled;
+        set
+        {
+            session.SetDanceOverlayEnabled(value);
+            UpdateDanceTimelineOverlay();
+            PropertyChanged?.Invoke(this,
+                new System.ComponentModel.PropertyChangedEventArgs(nameof(DanceOverlayEnabled)));
+        }
+    }
+
+    public int DancePlaybackOffsetMilliseconds
+    {
+        get => session.DancePlaybackOffsetMilliseconds;
+        set
+        {
+            session.SetDancePlaybackOffsetMilliseconds(value);
+            PropertyChanged?.Invoke(this,
+                new System.ComponentModel.PropertyChangedEventArgs(nameof(DancePlaybackOffsetMilliseconds)));
+        }
+    }
+
+    public DanceOverlayOptions DanceOverlayAppearance => session.DanceOverlayAppearance;
+    public int DanceOverlayOpacity
+    {
+        get => DanceOverlayAppearance.OpacityPercent;
+        set => UpdateDanceOverlayAppearance(options => options with { OpacityPercent = value });
+    }
+
+    public int DanceOverlayBorderWidth
+    {
+        get => DanceOverlayAppearance.BorderWidth;
+        set => UpdateDanceOverlayAppearance(options => options with { BorderWidth = value });
+    }
+
+    public int DanceOverlayScale
+    {
+        get => DanceOverlayAppearance.ScalePercent;
+        set => UpdateDanceOverlayAppearance(options => options with { ScalePercent = value });
+    }
+
+    public string DanceOverlayBackgroundColorKey
+    {
+        get => DanceOverlayAppearance.BackgroundColorKey;
+        set => UpdateDanceOverlayAppearance(options => options with { BackgroundColorKey = value });
+    }
+
+    public string DanceOverlayArrowColorKey
+    {
+        get => DanceOverlayAppearance.ArrowColorKey;
+        set => UpdateDanceOverlayAppearance(options => options with { ArrowColorKey = value });
+    }
+
+    public string DanceOverlayProgressColorKey
+    {
+        get => DanceOverlayAppearance.ProgressColorKey;
+        set => UpdateDanceOverlayAppearance(options => options with { ProgressColorKey = value });
+    }
+
+    public string DanceOverlayBorderColorKey
+    {
+        get => DanceOverlayAppearance.BorderColorKey;
+        set => UpdateDanceOverlayAppearance(options => options with { BorderColorKey = value });
+    }
+
+    public UiCommand ResetDanceOverlayAppearance =>
+        resetDanceOverlayAppearance ??= new UiCommand(_ =>
+            UpdateDanceOverlayAppearance(_ => DanceOverlayOptions.Default));
+
+    private void UpdateDanceOverlayAppearance(Func<DanceOverlayOptions, DanceOverlayOptions> update)
+    {
+        session.SetDanceOverlayAppearance(update(DanceOverlayAppearance));
+        foreach (var propertyName in new[]
+                 {
+                     nameof(DanceOverlayAppearance),
+                     nameof(DanceOverlayOpacity),
+                     nameof(DanceOverlayBorderWidth),
+                     nameof(DanceOverlayScale),
+                     nameof(DanceOverlayBackgroundColorKey),
+                     nameof(DanceOverlayArrowColorKey),
+                     nameof(DanceOverlayProgressColorKey),
+                     nameof(DanceOverlayBorderColorKey)
+                 })
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(propertyName));
+
+        UpdateDanceTimelineOverlay();
+    }
+
     private void UpdateRunningOverlayAppearance(Func<RunningOverlayOptions, RunningOverlayOptions> update)
     {
         session.SetRunningOverlayAppearance(update(RunningOverlayAppearance));
@@ -209,6 +312,7 @@ internal sealed partial class WorkbenchViewModel
         idleRunningStatusOverlay = new RunningStatusOverlayIdleState(VisibleModules, session.HouseFamilyEntries);
         houseFamilyRunningOverlay = new HouseFamilyRunningOverlayState();
         runningStatusOverlayTimer.Tick += OnRunningStatusOverlayTick;
+        danceTimelineOverlayTimer.Tick += OnDanceTimelineOverlayTick;
         UpdateRunningStatusOverlay();
     }
 
@@ -217,6 +321,7 @@ internal sealed partial class WorkbenchViewModel
         if (floatingOverlayDisposed)
             return;
 
+        UpdateDanceTimelineOverlay();
         var activeModule = Fishing.IsRunning ? Fishing
             : Wood.IsRunning ? Wood
             : Cooking.IsRunning ? Cooking
@@ -265,6 +370,30 @@ internal sealed partial class WorkbenchViewModel
     private void OnRunningStatusOverlayTick(object? sender, EventArgs e)
     {
         RefreshRunningStatusOverlayFrame();
+    }
+
+    private void OnDanceTimelineOverlayTick(object? sender, EventArgs e) =>
+        UpdateDanceTimelineOverlay();
+
+    private void UpdateDanceTimelineOverlay()
+    {
+        if (floatingOverlayDisposed)
+            return;
+
+        if (Dance.IsRunning && session.DanceOverlayEnabled)
+            danceTimelineOverlayTimer.Start();
+        else
+            danceTimelineOverlayTimer.Stop();
+
+        if (!Dance.IsRunning || !session.DanceOverlayEnabled || session.DanceTimeline is not { } timeline ||
+            session.LatestCapturedFrame is not { } frame)
+        {
+            danceTimelineOverlayWindow?.HideTimeline();
+            return;
+        }
+
+        danceTimelineOverlayWindow ??= new DanceTimelineOverlayWindow();
+        danceTimelineOverlayWindow.ShowFor(frame, timeline, session.DanceOverlayAppearance);
     }
 
     private void RefreshRunningStatusOverlayFrame()
@@ -317,6 +446,10 @@ internal sealed partial class WorkbenchViewModel
         floatingOverlayDisposed = true;
         runningStatusOverlayTimer.Stop();
         runningStatusOverlayTimer.Tick -= OnRunningStatusOverlayTick;
+        danceTimelineOverlayTimer.Stop();
+        danceTimelineOverlayTimer.Tick -= OnDanceTimelineOverlayTick;
+        danceTimelineOverlayWindow?.Close();
+        danceTimelineOverlayWindow = null;
         FloatingOverlay.RemoveLayer(RunningStatusOverlayLayerKey);
         FloatingOverlay.Dispose();
     }

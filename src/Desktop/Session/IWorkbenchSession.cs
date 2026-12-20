@@ -9,7 +9,7 @@ using XXB.Windows.Inference;
 
 namespace XXB.Desktop.Session;
 
-internal enum ModuleId { Fishing, Recognition, Wood, Cooking }
+internal enum ModuleId { Fishing, Recognition, Wood, Cooking, Dance }
 internal enum InferenceTask { Detection, LineSegmentation, Keng }
 internal enum Backend { CPU = 0, DirectML = 1, CUDA = 2, TensorRT = 3 }
 internal enum ScreenshotMethod { PrintWindow, WindowsGraphicsCapture }
@@ -85,8 +85,15 @@ internal interface IWorkbenchSession
     void SetLogRetentionDays(int days) { }
     bool RunningStatusOverlayEnabled => false;
     void SetRunningStatusOverlayEnabled(bool enabled) { }
+    bool DanceOverlayEnabled => true;
+    void SetDanceOverlayEnabled(bool enabled) { }
+    DanceTimelineSnapshot? DanceTimeline => null;
+    int DancePlaybackOffsetMilliseconds => 0;
+    void SetDancePlaybackOffsetMilliseconds(int milliseconds) { }
     RunningOverlayOptions RunningOverlayAppearance => RunningOverlayOptions.Default;
     void SetRunningOverlayAppearance(RunningOverlayOptions options) { }
+    DanceOverlayOptions DanceOverlayAppearance => DanceOverlayOptions.Default;
+    void SetDanceOverlayAppearance(DanceOverlayOptions options) { }
     string SelectedHouseFamily => HouseFamilyAutomationCatalog.DefaultFamily;
     IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries => [];
     HouseFamilyTransferEntry? SelectedHouseFamilyEntry => null;

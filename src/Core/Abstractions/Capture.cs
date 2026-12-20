@@ -4,6 +4,7 @@ public sealed record WindowIdentity(string Title, string Process, string ClassNa
 public sealed record CapturedFrame(long Sequence, int Width, int Height, ReadOnlyMemory<byte> Bgra,
     nint Window = 0, uint ProcessId = 0)
 {
+    public long CapturedAtTimestamp { get; init; }
     public FrameBounds? ClientAreaInFrame { get; init; }
     public bool ClientAreaMappingFailed { get; init; }
 }

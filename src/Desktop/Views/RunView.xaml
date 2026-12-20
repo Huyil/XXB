@@ -258,6 +258,24 @@
                                            Style="{StaticResource Supporting}" Margin="6,0,0,0" />
                             </Grid>
                         </StackPanel>
+                        <StackPanel Visibility="{Binding IsDance, Converter={StaticResource VisibleWhen}}"
+                                    Margin="0,0,0,10">
+                            <Grid AutomationProperties.AutomationId="DancePlaybackOffsetRow"
+                                  Margin="{StaticResource FormRowMargin}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="按键整体偏移" VerticalAlignment="Center" />
+                                <controls:IntegerBox Grid.Column="1" Minimum="-500" Maximum="500"
+                                                     AutomationProperties.Name="跳舞按键整体偏移"
+                                                     ToolTip="负数提前，正数延后；每轮正式演出开始时应用。"
+                                                     Value="{Binding DancePlaybackOffsetMilliseconds, Mode=TwoWay}" />
+                                <TextBlock Grid.Column="2" Text="ms" VerticalAlignment="Center"
+                                           Style="{StaticResource Supporting}" Margin="6,0,0,0" />
+                            </Grid>
+                        </StackPanel>
                         <StackPanel Visibility="{Binding IsRecognition, Converter={StaticResource VisibleWhen}}">
                             <TextBlock Text="运行时间" Style="{StaticResource Supporting}" Margin="0,0,0,4" />
                             <TextBlock Text="{Binding RecognitionRuntime}" Margin="0,0,0,9" />

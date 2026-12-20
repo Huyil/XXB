@@ -539,6 +539,7 @@ internal static partial class Program
         var callerThread = Environment.CurrentManagedThreadId;
         capture.Start(new WindowIdentity("first", "test.exe", ""));
         Check(WaitUntil(() => capture.Latest.Frame?.Width == 1, 1000), "background worker publishes the first frame");
+        Check(capture.Latest.Frame?.CapturedAtTimestamp > 0, "published frames carry a monotonic capture timestamp");
         Check(source.LastThreadId != callerThread, "capture runs off the caller thread");
         capture.Stop();
         Check(capture.Latest.Frame is null, "stop clears old frame");

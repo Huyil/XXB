@@ -71,7 +71,7 @@ internal sealed partial class WorkingSession
                 toolDetectionEnabled: options.AutoPatrol || options.FootprintClaimEnabled,
                 monthCardDetectionEnabled: options.MonthlyCard)
             : null;
-        // 月卡搜索独立线程：随钓鱼模块启停，搜索期间不影响钓鱼动作。
+        // 月卡检测由主循环调度；运行时与足迹领取共用输入暂停边界。
         using MonthCardWorker? monthCard = options.MonthlyCard
             ? new MonthCardWorker(
                 () => capture.Latest.Frame,
@@ -160,6 +160,18 @@ internal sealed partial class WorkingSession
         {
             coast?.ResetNavigation();
             coastPatrolActive = false;
+        }
+        void ResetAfterScheduledAction()
+        {
+            ResetCycle();
+            ResetNavigationTabGuard();
+            patrol = null;
+            PauseCoastPatrol();
+            ReleasePatrolMovement();
+            mouseMotion?.StopImmediate();
+            keyboard?.StopAll();
+            nextBiteScan = clock.Elapsed + TimeSpan.FromSeconds(2);
+            isReeling = false;
         }
         void UpdateCaptureDelay(FishingStage stage)
         {
@@ -351,6 +363,37 @@ internal sealed partial class WorkingSession
                         $"{region.X},{region.Y} {region.Width}x{region.Height}");
                 }
                 var now = clock.Elapsed;
+                if (monthCard?.IsDue(DateTime.Now) == true)
+                {
+                    Log(LogLevel.Normal, "钓鱼", "月/季卡跳过时间已到，暂停钓鱼并开始搜索");
+                    fishingInputGate.Pause(ReleaseFishingInput);
+                    SetPhase(ModuleId.Fishing, "月/季卡跳过");
+                    try
+                    {
+                        monthCard.RunScheduledSearch();
+                        SetPhase(ModuleId.Fishing, "月/季卡跳过后等待");
+                        await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+                        monthCard.CompleteScheduledRun(DateTime.Now);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception error)
+                    {
+                        Log(LogLevel.Error, "钓鱼",
+                            $"月/季卡跳过失败，钓鱼保持暂停：{error.GetBaseException().Message}");
+                        SetPhase(ModuleId.Fishing, "月/季卡跳过失败，已暂停");
+                        await Task.Delay(Timeout.Infinite, cancellationToken);
+                        throw;
+                    }
+
+                    ResetAfterScheduledAction();
+                    fishingInputGate.Resume();
+                    Log(LogLevel.Normal, "钓鱼", "月/季卡跳过完成，从找鱼阶段重新开始");
+                    continue;
+                }
+
                 // A due appointment waits for a new, visible Tab sample in Search; consume it before
                 // patrol, fish-cycle or Tab-recovery logic can issue another action from this frame.
                 if (frameStage == FishingStage.Search && footprintClaimDue &&
@@ -390,15 +433,7 @@ internal sealed partial class WorkingSession
 
                     nextFootprintClaimAt = FootprintClaimSchedule.NextOccurrence(
                         DateTime.Now, options.FootprintClaimTime);
-                    ResetCycle();
-                    ResetNavigationTabGuard();
-                    patrol = null;
-                    PauseCoastPatrol();
-                    ReleasePatrolMovement();
-                    mouseMotion?.StopImmediate();
-                    keyboard?.StopAll();
-                    nextBiteScan = clock.Elapsed + TimeSpan.FromSeconds(2);
-                    isReeling = false;
+                    ResetAfterScheduledAction();
                     fishingInputGate.Resume();
                     Log(LogLevel.Normal, "钓鱼", "足迹领取完成，从找鱼阶段重新开始");
                     continue;
@@ -652,17 +687,9 @@ internal sealed partial class WorkingSession
                             lastFishSeenAt = now;
                         }
                     }
-                    if (monthCard?.SkipActive == true)
-                    {
-                        // 月/季卡跳过中（按 Esc 前后）：只停 WASD，其他动作照常。
-                        keyboard?.StopAll();
-                    }
-                    else
-                    {
-                        keyboard?.Drive(new MovementIntent(
-                            lateral, vertical, pulseKind, pulseMs, snapshot.FrameSequence,
-                            !SafeMode && FishingInput.IsForeground(frame)));
-                    }
+                    keyboard?.Drive(new MovementIntent(
+                        lateral, vertical, pulseKind, pulseMs, snapshot.FrameSequence,
+                        !SafeMode && FishingInput.IsForeground(frame)));
                     patrolMovementUntil = 0;
 
                     // 转向交给独立鼠标线程：主循环只给速度，线程按发送周期平滑发出。

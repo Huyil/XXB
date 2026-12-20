@@ -23,5 +23,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="TestAssets/fishing-tool-tab.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestAssets/dance-left-left-right.wav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

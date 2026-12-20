@@ -6,15 +6,15 @@ using XXB.Windows.Ocr;
 namespace XXB.Desktop.Session;
 
 /// <summary>
-/// 月/季卡跳过：独立线程，随钓鱼模块启停。
-/// 05:59:50 开始每 100ms 搜月卡、季卡或奖励跳过提示，并全屏 OCR；命中或超时后按两次 Esc。
-/// 搜索期间不打断钓鱼的其他动作。
+/// 月/季卡跳过的每日调度与检测。
+/// 到时由钓鱼主循环暂停所有输入后调用搜索；命中或超时后按两次 Esc。
 /// </summary>
 internal sealed class MonthCardWorker : IDisposable
 {
+    private sealed class SkipExecutionException(string message) : InvalidOperationException(message) { }
+
     private static readonly TimeSpan ScanInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan OcrScanInterval = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan SearchWindow = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan SearchTimeout = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan ForegroundWait = TimeSpan.FromSeconds(10);
     private const int OcrDetectionDimension = 960;
@@ -27,8 +27,7 @@ internal sealed class MonthCardWorker : IDisposable
     private readonly Action<string> log;
     private readonly string ocrModelDirectory;
     private readonly CancellationToken cancellationToken;
-    private readonly Thread thread;
-    private bool skipActive;
+    private DateTime nextScanAt;
     private bool disposed;
 
     public MonthCardWorker(Func<CapturedFrame?> frameProvider, Func<FishingVision?> visionProvider,
@@ -42,109 +41,79 @@ internal sealed class MonthCardWorker : IDisposable
         this.log = log;
         this.ocrModelDirectory = ocrModelDirectory;
         this.cancellationToken = cancellationToken;
-        thread = new Thread(Run) { IsBackground = true, Name = "XXB month card" };
-        thread.Start();
+        nextScanAt = NextScanAt(DateTime.Now);
     }
 
-    /// <summary>跳过动作进行中：主循环应停 WASD，其他动作照常。</summary>
-    public bool SkipActive => Volatile.Read(ref skipActive);
+    internal bool IsDue(DateTime localNow) => localNow >= nextScanAt;
 
-    private void Run()
+    internal void CompleteScheduledRun(DateTime localNow) => nextScanAt = NextScanAt(localNow);
+
+    /// <summary>由钓鱼主循环在关闭共享输入门闩后调用。</summary>
+    internal void RunScheduledSearch()
     {
-        var nextAt = NextScanAt(DateTime.Now);
-        var searching = false;
-        var timeoutAt = DateTime.MinValue;
-        OcrScanner? ocrScanner = null;
+        ObjectDisposedException.ThrowIf(disposed, this);
+        var timeoutAt = DateTime.Now + SearchTimeout;
+        using var ocrScanner = new OcrScanner(frameProvider, safeMode, ocrModelDirectory, log);
+        log($"月/季卡跳过：{DateTime.Now:HH:mm:ss} 开始搜索");
 
-        void ResetOcr()
+        while (true)
         {
-            ocrScanner?.Dispose();
-            ocrScanner = null;
-        }
+            cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(disposed, this);
 
-        try
-        {
-            while (!cancellationToken.IsCancellationRequested && !Volatile.Read(ref disposed))
+            try
             {
-                try
+                var now = DateTime.Now;
+                if (safeMode())
                 {
-                    if (inputGate?.IsPaused == true)
-                    {
-                        Wait(100);
-                        continue;
-                    }
-
-                    var now = DateTime.Now;
-                    if (!searching)
-                    {
-                        if (now >= nextAt && now < nextAt + SearchWindow)
-                        {
-                            ResetOcr();
-                            searching = true;
-                            timeoutAt = nextAt + SearchTimeout;
-                            ocrScanner = new OcrScanner(frameProvider, safeMode, ocrModelDirectory, log);
-                            log($"月/季卡跳过：{now:HH:mm:ss} 开始搜索");
-                        }
-                        else
-                        {
-                            Wait(500);
-                            continue;
-                        }
-                    }
-
-                    if (safeMode())
-                    {
-                        Wait(500);
-                        continue;
-                    }
-
-                    if (now >= timeoutAt)
-                    {
-                        log($"月/季卡跳过：{now:HH:mm:ss} 搜索超时，执行跳过");
-                        ResetOcr();
-                        ExecuteSkip();
-                        searching = false;
-                        nextAt = NextScanAt(DateTime.Now.Add(SearchWindow));
-                        continue;
-                    }
-
-                    if (frameProvider() is { } frame)
-                    {
-                        if (visionProvider() is { } vision && vision.DetectMonthCard(frame))
-                        {
-                            log($"月/季卡跳过：{now:HH:mm:ss} 检测到卡片或奖励提示，执行跳过");
-                            ResetOcr();
-                            ExecuteSkip();
-                            searching = false;
-                            nextAt = NextScanAt(DateTime.Now.Add(SearchWindow));
-                            continue;
-                        }
-                    }
-
-                    var matchedCharacter = ocrScanner?.TakeMatch() ?? default;
-                    if (matchedCharacter != default)
-                    {
-                        log($"月/季卡跳过：{now:HH:mm:ss} 全屏 OCR 识别到“{matchedCharacter}”，执行跳过");
-                        ResetOcr();
-                        ExecuteSkip();
-                        searching = false;
-                        nextAt = NextScanAt(DateTime.Now.Add(SearchWindow));
-                        continue;
-                    }
-
-                    Wait((int)ScanInterval.TotalMilliseconds);
+                    Wait(500);
+                    continue;
                 }
-                catch (Exception error)
+
+                if (now >= timeoutAt)
                 {
-                    log($"月/季卡跳过失败：{error.GetBaseException().Message}");
-                    Wait(1000);
+                    log($"月/季卡跳过：{now:HH:mm:ss} 搜索超时，执行跳过");
+                    CompleteSkipOrThrow();
+                    return;
                 }
+
+                if (frameProvider() is { } frame &&
+                    visionProvider() is { } vision && vision.DetectMonthCard(frame))
+                {
+                    log($"月/季卡跳过：{now:HH:mm:ss} 检测到卡片或奖励提示，执行跳过");
+                    CompleteSkipOrThrow();
+                    return;
+                }
+
+                var matchedCharacter = ocrScanner.TakeMatch();
+                if (matchedCharacter != default)
+                {
+                    log($"月/季卡跳过：{now:HH:mm:ss} 全屏 OCR 识别到“{matchedCharacter}”，执行跳过");
+                    CompleteSkipOrThrow();
+                    return;
+                }
+
+                Wait((int)ScanInterval.TotalMilliseconds);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception error) when (error is not SkipExecutionException)
+            {
+                log($"月/季卡跳过失败：{error.GetBaseException().Message}");
+                Wait(1000);
             }
         }
-        finally
-        {
-            ResetOcr();
-        }
+    }
+
+    private void CompleteSkipOrThrow()
+    {
+        if (ExecuteSkip())
+            return;
+
+        cancellationToken.ThrowIfCancellationRequested();
+        throw new SkipExecutionException("月/季卡跳过按键失败，钓鱼保持暂停。");
     }
 
     private sealed class OcrScanner : IDisposable
@@ -210,40 +179,37 @@ internal sealed class MonthCardWorker : IDisposable
         public void Dispose() => Interlocked.Exchange(ref stopped, 1);
     }
 
-    private void ExecuteSkip()
+    private bool ExecuteSkip()
     {
-        Volatile.Write(ref skipActive, true);
-        try
+        // 主循环已暂停输入；留一拍确认先前动作的按键都已松开。
+        Wait(80);
+        if (cancellationToken.IsCancellationRequested)
+            return false;
+
+        var deadline = DateTime.Now + ForegroundWait;
+        var warned = false;
+        var foreground = false;
+        while (!cancellationToken.IsCancellationRequested && DateTime.Now < deadline)
         {
-            // 给主循环一拍时间松掉 WASD，再发 Esc。
-            Wait(80);
-            var deadline = DateTime.Now + ForegroundWait;
-            var warned = false;
-            while (!cancellationToken.IsCancellationRequested && DateTime.Now < deadline)
+            if (frameProvider() is { } frame && FishingInput.IsForeground(frame))
             {
-                if (frameProvider() is { } frame && FishingInput.IsForeground(frame))
-                    break;
-                if (!warned && frameProvider() is not null)
-                {
-                    warned = true;
-                    log("月/季卡已出现，等待游戏回到前台");
-                }
-                Wait(500);
+                foreground = true;
+                break;
             }
-
-            if (cancellationToken.IsCancellationRequested)
-                return;
-
-            if (!SendEscape())
-                return;
-            Wait(1500);
-            if (!cancellationToken.IsCancellationRequested)
-                SendEscape();
+            if (!warned && frameProvider() is not null)
+            {
+                warned = true;
+                log("月/季卡已出现，等待游戏回到前台");
+            }
+            Wait(500);
         }
-        finally
-        {
-            Volatile.Write(ref skipActive, false);
-        }
+
+        if (!foreground)
+            return false;
+        if (!SendEscape())
+            return false;
+        Wait(1500);
+        return !cancellationToken.IsCancellationRequested && SendEscape();
     }
 
     private bool SendEscape()
@@ -265,27 +231,19 @@ internal sealed class MonthCardWorker : IDisposable
 
         if (inputGate is null)
             return Send();
-        return inputGate.TryRun(Send, out var sent) && sent;
+        return inputGate.TryRun(Send, out var sent, allowWhenPaused: true) && sent;
     }
 
     private void Wait(int milliseconds) => cancellationToken.WaitHandle.WaitOne(milliseconds);
 
     private static DateTime NextScanAt(DateTime now)
     {
-        var today = now.Date.AddHours(5).AddMinutes(59).AddSeconds(50);
-        return now < today + SearchWindow ? today : today.AddDays(1);
+        var today = now.Date.AddHours(5).AddMinutes(59).AddSeconds(45);
+        return now <= today ? today : today.AddDays(1);
     }
 
     public void Dispose()
     {
-        Volatile.Write(ref disposed, true);
-        if (!thread.Join(TimeSpan.FromSeconds(2)))
-        {
-            // 线程卡在 Esc 等待时也要尽量松键，避免残留。
-            if (inputGate is null)
-                FishingInput.SendKey(EscapeScanCode, up: true);
-            else
-                inputGate.TryRun(() => FishingInput.SendKey(EscapeScanCode, up: true), allowWhenPaused: true);
-        }
+        disposed = true;
     }
 }

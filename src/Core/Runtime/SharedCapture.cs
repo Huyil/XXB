@@ -217,15 +217,22 @@ public sealed class SharedCapture : IDisposable, IAsyncDisposable
                     if (captureGeneration != generation || target != identity)
                         continue;
 
+                    var capturedAt = Stopwatch.GetTimestamp();
                     if (result.Frame is { } frame)
                     {
-                        result = result with { Frame = frame with { Sequence = ++publishedSequence } };
+                        result = result with
+                        {
+                            Frame = frame with
+                            {
+                                Sequence = ++publishedSequence,
+                                CapturedAtTimestamp = capturedAt
+                            }
+                        };
                         Volatile.Write(ref lastFrame, result.Frame);
                         if (!result.IsFallback)
                             Volatile.Write(ref lastPrimaryFrame, result.Frame);
                     }
 
-                    var capturedAt = Stopwatch.GetTimestamp();
                     Volatile.Write(ref latest, new Snapshot(result, capturedAt));
                     var retryDelay = result.Frame is null
                         ? result.RetryDelay is { } requestedDelay && requestedDelay >= TimeSpan.Zero

@@ -30,8 +30,8 @@ public sealed record WoodOptions(
     public int InitialMouseDown { get; init; } = 1000;
     public int InitialMouseLift { get; init; } = 300;
     public int StaminaMonitorWindowMilliseconds { get; init; } = 550;
-    public int StaminaPostKeyDelayMilliseconds { get; init; } = 1000;
-    public int PickupHoldMilliseconds { get; init; } = 800;
+    public int StaminaPostKeyDelayMilliseconds { get; init; } = 1500;
+    public int PickupHoldMilliseconds { get; init; } = 500;
     public int PitCenterNegativeTolerance { get; init; } = -30;
     public int PitCenterPositiveTolerance { get; init; } = 40;
     public int EffectiveRowAdvance => Math.Clamp(RowAdvance, MinimumRowAdvance, MaximumRowAdvance);

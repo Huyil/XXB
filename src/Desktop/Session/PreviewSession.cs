@@ -15,7 +15,8 @@ internal sealed class PreviewSession : IWorkbenchSession
         [ModuleId.Fishing] = false,
         [ModuleId.Recognition] = false,
         [ModuleId.Wood] = false,
-        [ModuleId.Cooking] = false
+        [ModuleId.Cooking] = false,
+        [ModuleId.Dance] = false
     };
 
     private readonly Dictionary<InferenceTask, InferenceOptions> inference = new()
@@ -31,6 +32,9 @@ internal sealed class PreviewSession : IWorkbenchSession
     private bool recognitionGroupByQuality;
     private bool runningStatusOverlayEnabled;
     private RunningOverlayOptions runningOverlayAppearance = RunningOverlayOptions.Default;
+    private bool danceOverlayEnabled = true;
+    private DanceOverlayOptions danceOverlayAppearance = DanceOverlayOptions.Default;
+    private int dancePlaybackOffsetMilliseconds;
     private bool houseFamilyAutomationRunning;
     private readonly List<HouseFamilyTransferEntry> houseFamilyEntries =
         [new(HouseFamilyTransferEntry.LegacyDefaultId, HouseFamilyAutomationCatalog.PierDestination, string.Empty)];
@@ -89,6 +93,9 @@ internal sealed class PreviewSession : IWorkbenchSession
     public int LogRetentionDays { get; private set; }
     public bool RunningStatusOverlayEnabled => runningStatusOverlayEnabled;
     public RunningOverlayOptions RunningOverlayAppearance => runningOverlayAppearance;
+    public bool DanceOverlayEnabled => danceOverlayEnabled;
+    public DanceOverlayOptions DanceOverlayAppearance => danceOverlayAppearance;
+    public int DancePlaybackOffsetMilliseconds => dancePlaybackOffsetMilliseconds;
     public string SelectedHouseFamily => SelectedHouseFamilyEntry?.Family ?? HouseFamilyAutomationCatalog.DefaultFamily;
     public IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries => houseFamilyEntries;
     public HouseFamilyTransferEntry? SelectedHouseFamilyEntry =>
@@ -159,6 +166,7 @@ internal sealed class PreviewSession : IWorkbenchSession
             ModuleId.Fishing => "等待咬钩",
             ModuleId.Wood => WoodPaused ? "已暂停" : "第 1 行 · 第 1 棵",
             ModuleId.Cooking => "搜索跳过提示",
+            ModuleId.Dance => "准备预演",
             _ => "正在识别"
         };
         return new ModuleState(module, active, phase);
@@ -220,6 +228,19 @@ internal sealed class PreviewSession : IWorkbenchSession
     {
         if (value && houseFamilyAutomationRunning)
             return;
+        if (value && module == ModuleId.Dance &&
+            (SafeMode || running[ModuleId.Fishing] || running[ModuleId.Wood] ||
+             running[ModuleId.Cooking]))
+        {
+            Notify("跳舞", SafeMode ? "请先关闭安全模式" : "请先停止其他操作模块");
+            return;
+        }
+        if (value && module is ModuleId.Fishing or ModuleId.Wood or ModuleId.Cooking &&
+            running[ModuleId.Dance])
+        {
+            Notify("运行", "跳舞正在运行，请先停止它");
+            return;
+        }
         if (value && module == ModuleId.Fishing && FishingOptions.Recognition &&
             running[ModuleId.Recognition])
         {
@@ -248,6 +269,7 @@ internal sealed class PreviewSession : IWorkbenchSession
             ModuleId.Fishing => "钓鱼",
             ModuleId.Wood => "砍树",
             ModuleId.Cooking => "批量烹饪",
+            ModuleId.Dance => "跳舞",
             _ => "获取统计"
         };
         Notify(name, value ? GetModule(module).Phase : "已停止");
@@ -278,7 +300,10 @@ internal sealed class PreviewSession : IWorkbenchSession
 
         SafeMode = enabled;
         if (enabled)
+        {
             StopHouseFamilyAutomation();
+            SetModuleRunning(ModuleId.Dance, false);
+        }
         Notify("调试", enabled ? "已开启安全模式" : "已关闭安全模式");
     }
 
@@ -327,12 +352,38 @@ internal sealed class PreviewSession : IWorkbenchSession
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    public void SetDanceOverlayEnabled(bool enabled)
+    {
+        if (danceOverlayEnabled == enabled)
+            return;
+        danceOverlayEnabled = enabled;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetDancePlaybackOffsetMilliseconds(int milliseconds)
+    {
+        milliseconds = Math.Clamp(milliseconds, -500, 500);
+        if (dancePlaybackOffsetMilliseconds == milliseconds)
+            return;
+        dancePlaybackOffsetMilliseconds = milliseconds;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SetRunningOverlayAppearance(RunningOverlayOptions options)
     {
         options = options.Normalize();
         if (runningOverlayAppearance == options)
             return;
         runningOverlayAppearance = options;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetDanceOverlayAppearance(DanceOverlayOptions options)
+    {
+        options = options.Normalize();
+        if (danceOverlayAppearance == options)
+            return;
+        danceOverlayAppearance = options;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -490,6 +541,7 @@ internal sealed class PreviewSession : IWorkbenchSession
         running[ModuleId.Recognition] = false;
         running[ModuleId.Wood] = false;
         running[ModuleId.Cooking] = false;
+        running[ModuleId.Dance] = false;
         WoodPaused = false;
         houseFamilyAutomationRunning = false;
         houseFamilyAutomationStatus = "预览模拟已停止";
