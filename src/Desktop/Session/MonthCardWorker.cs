@@ -17,8 +17,11 @@ internal sealed class MonthCardWorker : IDisposable
     private static readonly TimeSpan OcrScanInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan SearchTimeout = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan ForegroundWait = TimeSpan.FromSeconds(10);
+    private const int MaximumToolTabRecoveryEscapes = 5;
     private const int OcrDetectionDimension = 960;
     private const int EscapeScanCode = 0x01;
+
+    internal readonly record struct ToolTabRecoveryResult(bool Completed, bool TabFound, int EscapeCount);
 
     private readonly Func<CapturedFrame?> frameProvider;
     private readonly Func<FishingVision?> visionProvider;
@@ -209,13 +212,61 @@ internal sealed class MonthCardWorker : IDisposable
         if (!SendEscape())
             return false;
         Wait(1500);
-        return !cancellationToken.IsCancellationRequested && SendEscape();
+        if (cancellationToken.IsCancellationRequested || !SendEscape())
+            return false;
+
+        var recovery = RecoverToolTab(
+            DetectFishingToolTab,
+            SendEscape,
+            () => Wait(1000));
+        if (!recovery.Completed)
+            return false;
+        if (recovery.TabFound)
+            log($"月/季卡跳过：已检测到右下角 Tab，结束跳过流程（补充 Esc {recovery.EscapeCount} 次）");
+        else
+            log($"月/季卡跳过：补充按 Esc {recovery.EscapeCount} 次后仍未检测到右下角 Tab，按次数上限结束跳过流程");
+        return true;
+    }
+
+    internal static ToolTabRecoveryResult RecoverToolTab(
+        Func<bool> detectToolTab, Func<bool> pressEscape, Action waitOneSecond)
+    {
+        ArgumentNullException.ThrowIfNull(detectToolTab);
+        ArgumentNullException.ThrowIfNull(pressEscape);
+        ArgumentNullException.ThrowIfNull(waitOneSecond);
+
+        var escapeCount = 0;
+        while (true)
+        {
+            if (detectToolTab())
+                return new(true, true, escapeCount);
+            if (escapeCount >= MaximumToolTabRecoveryEscapes)
+                return new(true, false, escapeCount);
+            if (!pressEscape())
+                return new(false, false, escapeCount);
+
+            escapeCount++;
+            waitOneSecond();
+        }
+    }
+
+    private bool DetectFishingToolTab()
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (frameProvider() is not { } frame || !FishingInput.IsForeground(frame) ||
+            visionProvider() is not { } vision)
+            return false;
+        return vision.DetectTool(frame);
     }
 
     private bool SendEscape()
     {
         bool Send()
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (safeMode() || frameProvider() is not { } frame || !FishingInput.IsForeground(frame))
+                return false;
+
             if (!FishingInput.SendKey(EscapeScanCode, up: false))
                 return false;
             try

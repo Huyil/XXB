@@ -196,6 +196,17 @@ internal sealed partial class WorkbenchViewModel
         }
     }
 
+    public bool DanceAutoKeyEnabled
+    {
+        get => session.DanceAutoKeyEnabled;
+        set
+        {
+            session.SetDanceAutoKeyEnabled(value);
+            PropertyChanged?.Invoke(this,
+                new System.ComponentModel.PropertyChangedEventArgs(nameof(DanceAutoKeyEnabled)));
+        }
+    }
+
     public int DancePlaybackOffsetMilliseconds
     {
         get => session.DancePlaybackOffsetMilliseconds;

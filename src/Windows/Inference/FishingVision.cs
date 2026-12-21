@@ -53,7 +53,7 @@ public sealed class FishingVision : IDisposable
                 searchableSlots.Add(FishingImageSlot.NewCatchDialogue);
                 searchableSlots.Add(FishingImageSlot.Shimmer);
             }
-            if (reelEnabled || toolDetectionEnabled)
+            if (reelEnabled || toolDetectionEnabled || monthCardDetectionEnabled)
                 searchableSlots.Add(FishingImageSlot.Tool);
             if (toolDetectionEnabled)
                 searchableSlots.Add(FishingImageSlot.FriendshipPrompt);

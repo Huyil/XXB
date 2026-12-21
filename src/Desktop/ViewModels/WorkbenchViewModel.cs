@@ -1185,6 +1185,16 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         get => owner.DancePlaybackOffsetMilliseconds;
         set => owner.DancePlaybackOffsetMilliseconds = value;
     }
+    public bool DanceOverlayEnabled
+    {
+        get => owner.DanceOverlayEnabled;
+        set => owner.DanceOverlayEnabled = value;
+    }
+    public bool DanceAutoKeyEnabled
+    {
+        get => owner.DanceAutoKeyEnabled;
+        set => owner.DanceAutoKeyEnabled = value;
+    }
     public int DanceKeyPressMilliseconds
     {
         get => owner.DanceKeyPressMilliseconds;

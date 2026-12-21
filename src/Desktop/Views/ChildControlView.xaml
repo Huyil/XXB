@@ -34,7 +34,7 @@
                                        AutomationProperties.AutomationId="ChildControlStatus" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="分身 XXB 显示" Style="{StaticResource QuietButton}"
+                            <Button Content="分身 XXB 显示"
                                     Command="{Binding ActivateChildSessionXxb}"
                                     IsEnabled="{Binding CanActivateChildSessionXxb}"
                                     Visibility="{Binding CanShowChildSessionWindow, Converter={StaticResource VisibleWhen}}"

@@ -345,6 +345,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public int LogRetentionDays => settings.LogRetentionDays;
     public bool RunningStatusOverlayEnabled => settings.RunningStatusOverlayEnabled;
     public bool DanceOverlayEnabled => settings.DanceOverlayEnabled;
+    public bool DanceAutoKeyEnabled => settings.DanceAutoKeyEnabled;
     public int DancePlaybackOffsetMilliseconds =>
         Math.Clamp(settings.DancePlaybackOffsetMilliseconds, -500, 500);
     public int DanceKeyPressMilliseconds =>
@@ -554,6 +555,15 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             return;
 
         settings = settings with { DanceOverlayEnabled = enabled };
+        SaveSettings();
+    }
+
+    public void SetDanceAutoKeyEnabled(bool enabled)
+    {
+        if (DanceAutoKeyEnabled == enabled)
+            return;
+
+        settings = settings with { DanceAutoKeyEnabled = enabled };
         SaveSettings();
     }
 
@@ -1565,7 +1575,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         ModuleHotkey? DanceHotkey = null,
         int DancePlaybackOffsetMilliseconds = 0,
         int DanceKeyPressMilliseconds = 40,
-        int DanceKeyReleaseMilliseconds = 20)
+        int DanceKeyReleaseMilliseconds = 20,
+        bool DanceAutoKeyEnabled = false)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));

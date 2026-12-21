@@ -74,6 +74,9 @@ internal static partial class Program
             using var vision = new FishingVision(builtIn, runtimeOptions, dataDirectory: data);
 
             TestFishingToolTabImage(vision);
+            using (var monthCardOnlyVision = new FishingVision(
+                builtIn, reelEnabled: false, dataDirectory: data, monthCardDetectionEnabled: true))
+                TestFishingToolTabImage(monthCardOnlyVision);
             TestStaminaVision();
             TestNewCatchStopsRedLine(vision);
             TestRedLineSegmentSlopeConsistency();

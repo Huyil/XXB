@@ -48,6 +48,20 @@ public sealed class RecognitionHistoryTests
     }
 
     [Test]
+    public void Corrects_extra_prefix_for_alligator_gar_and_merges_existing_counts()
+    {
+        var path = Path.Combine(TestContext.CurrentContext.TestDirectory, "assets", "creature_catalog.xlsx");
+        var catalog = CreatureCatalog.ReadWorkbook(path);
+        var history = new RecognitionHistory(catalog, new() { ["鱼鳄雀鳝"] = 2, ["鳄雀鳝"] = 1 });
+
+        Assert.That(history.Total, Is.EquivalentTo(new Dictionary<string, int> { ["鳄雀鳝"] = 3 }));
+        Assert.That(history.Observe("鱼鳄雀鳝"), Is.Null);
+        Assert.That(history.Observe("鱼鳄雀鳝"), Is.Null);
+        Assert.That(history.Observe("鱼鳄雀鳝"), Is.EqualTo("鳄雀鳝"));
+        Assert.That(history.Total, Is.EquivalentTo(new Dictionary<string, int> { ["鳄雀鳝"] = 4 }));
+    }
+
+    [Test]
     public void Noise_does_not_enter_the_vote_or_change_popup_reset()
     {
         var history = CreateHistory();

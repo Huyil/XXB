@@ -111,8 +111,10 @@ internal sealed partial class WorkingSession
                         var playbackOffsetMilliseconds = DancePlaybackOffsetMilliseconds;
                         var keyPressMilliseconds = DanceKeyPressMilliseconds;
                         var keyReleaseMilliseconds = DanceKeyReleaseMilliseconds;
+                        var sendKey = SelectDanceKeySender(DanceAutoKeyEnabled,
+                            (direction, up) => SendDanceKey(direction, up, playbackToken));
                         playbackTask = ReplayDanceAsync(sequence,
-                            (direction, up) => SendDanceKey(direction, up, playbackToken), playbackToken,
+                            sendKey, playbackToken,
                             playbackOffsetMilliseconds, keyPressMilliseconds, keyReleaseMilliseconds);
                         SetDancePhase("正式演出");
                     }
@@ -150,6 +152,10 @@ internal sealed partial class WorkingSession
             cancellationToken, TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
     }
+
+    internal static Action<DanceDirection, bool> SelectDanceKeySender(
+        bool autoKeyEnabled, Action<DanceDirection, bool> sendKey) =>
+        autoKeyEnabled ? sendKey : static (_, _) => { };
 
     private static void ReplayDance(DanceSequence sequence,
         Action<DanceDirection, bool> sendKey, CancellationToken cancellationToken,

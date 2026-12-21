@@ -17,7 +17,7 @@
                 <DockPanel Margin="0,0,0,16">
                     <!-- 分身画布入口固定在标题栏右侧：连接后随时可见，不用滚到会话状态行。 -->
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="显示分身窗口" Style="{StaticResource QuietButton}"
+                        <Button Content="显示分身窗口"
                                 Command="{Binding ShowChildSessionWindow}"
                                 Visibility="{Binding CanShowChildSessionWindow, Converter={StaticResource VisibleWhen}}"
                                 AutomationProperties.AutomationId="ShowChildSessionWindow" />
@@ -65,7 +65,6 @@
                                                 ToolTip="自动启动失败时，可在此单独重试游戏"
                                                 AutomationProperties.AutomationId="LaunchChildSessionGame" />
                                         <Button Grid.Column="2" Content="选择游戏" Margin="8,0,0,0"
-                                                Style="{StaticResource QuietButton}"
                                                 Command="{Binding SelectChildSessionGame}"
                                                 CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
                                                 AutomationProperties.AutomationId="SelectChildSessionGame" />

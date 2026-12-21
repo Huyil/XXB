@@ -25,8 +25,8 @@ internal sealed partial class WorkingSession
     private const int ForwardSettleMilliseconds = 100;
     /// <summary>进入寻路阶段后先等画面稳定，再开始右下角 Tab 采样，避免起步瞬间误判缺失。</summary>
     private static readonly TimeSpan NavigationTabWarmup = TimeSpan.FromSeconds(1);
-    /// <summary>检测到体力耗尽后，暂停右下角 Tab 采样的时长：这段游戏提示会顶掉 Tab。</summary>
-    private static readonly TimeSpan StaminaTabQuietPeriod = TimeSpan.FromSeconds(2);
+    /// <summary>检测到体力耗尽后，等待右下角 Tab 恢复确认的最长时长。</summary>
+    private static readonly TimeSpan StaminaTabConfirmationWindow = TimeSpan.FromSeconds(2);
     private readonly FishingInput input = new();
     private MouseMotionController? mouseMotion;
     private KeyboardPulseController? keyboard;
@@ -35,6 +35,11 @@ internal sealed partial class WorkingSession
     private bool isReeling;
 
     internal static int NextNewCatchClickIntervalMilliseconds() => Random.Shared.Next(200, 601);
+
+    internal static bool IsStaminaTabConfirmationPending(
+        long staminaDetectedAt, long confirmedForStaminaAt, long now) =>
+        staminaDetectedAt != 0 && confirmedForStaminaAt != staminaDetectedAt &&
+        Stopwatch.GetElapsedTime(staminaDetectedAt, now) < StaminaTabConfirmationWindow;
 
     internal static bool ShouldWaitForFishingWindow(bool safeMode, bool isForeground, bool backgroundReel) =>
         !safeMode && !isForeground && !backgroundReel;
@@ -130,6 +135,7 @@ internal sealed partial class WorkingSession
         TimeSpan? patrolStartedAt = null;
         var lastFishSeenAt = TimeSpan.MinValue;
         var lastNavigationTabCheckedAt = TimeSpan.MinValue;
+        long confirmedStaminaTabAt = 0;
         var lastFriendshipPromptCheckedAt = TimeSpan.MinValue;
         var dPulseHolding = false;
         var dPulseStartedAt = TimeSpan.Zero;
@@ -304,21 +310,20 @@ internal sealed partial class WorkingSession
                 var navigationTabRecovery = navigationTabMissingSince.HasValue;
                 var patrolWarm = patrolStartedAt is { } patrolStarted &&
                     clock.Elapsed - patrolStarted >= NavigationTabWarmup;
-                // 体力刚耗尽时游戏提示会顶掉右下角 Tab，静默期内不采样，避免误判缺失后暂停巡路。
                 var staminaAt = Volatile.Read(ref staminaEmptyAt);
-                var staminaTabQuiet = staminaAt != 0 &&
-                    Stopwatch.GetElapsedTime(staminaAt) < StaminaTabQuietPeriod;
+                var staminaTabConfirmationPending = IsStaminaTabConfirmationPending(
+                    staminaAt, confirmedStaminaTabAt, Stopwatch.GetTimestamp());
                 var footprintClaimDue = options.FootprintClaimEnabled &&
                     DateTime.Now >= nextFootprintClaimAt;
-                // 拉线阶段也采样 Tab（只刷新可见性，用于收杆结束回到找鱼时立刻拿到新鲜结果）；
-                // 等咬钩阶段采样命中后会点击并重新抛竿；找鱼阶段照旧按 needPatrol/恢复态决定。
-                var checkNavigationTab = !SafeMode && !staminaTabQuiet &&
+                // 体力耗尽后两秒内持续确认 Tab；其余阶段沿用原有 Tab 采样条件。
+                var checkNavigationTab = !SafeMode &&
                     (options.AutoPatrol &&
-                        (frameStage == FishingStage.Search &&
+                        (staminaTabConfirmationPending ||
+                         frameStage == FishingStage.Search &&
                             ((needPatrol && patrolWarm) || navigationTabRecovery) ||
                          frameStage is FishingStage.Reel or FishingStage.Bite) ||
                      footprintClaimDue && frameStage == FishingStage.Search);
-                var checkFriendshipPrompt = options.AutoPatrol &&
+                var checkFriendshipPrompt = options.AutoPatrol && !staminaTabConfirmationPending &&
                     checkNavigationTab && frameStage != FishingStage.Bite;
 
                 var live = capture.Latest;
@@ -431,6 +436,27 @@ internal sealed partial class WorkingSession
                         $"{region.X},{region.Y} {region.Width}x{region.Height}");
                 }
                 var now = clock.Elapsed;
+                var tabConfirmationPendingForSnapshot = IsStaminaTabConfirmationPending(
+                    staminaAt, confirmedStaminaTabAt, snapshot.CapturedAt);
+                // 窗口内的阴性样本只消费时间戳，不触发 Tab 缺失恢复流程。
+                if (tabConfirmationPendingForSnapshot && checkNavigationTab &&
+                    snapshot.CapturedAt >= staminaAt &&
+                    snapshot.NavigationTabCheckedAt > lastNavigationTabCheckedAt &&
+                    snapshot.NavigationTabVisible is { } tabVisibleDuringStaminaCheck)
+                {
+                    if (tabVisibleDuringStaminaCheck)
+                    {
+                        confirmedStaminaTabAt = staminaAt;
+                        Log(LogLevel.Normal, "钓鱼", "体力补充后两秒内检测到右下角 Tab，已确认恢复");
+                        if (frameStage is not (FishingStage.Search or FishingStage.Bite))
+                            lastNavigationTabCheckedAt = snapshot.NavigationTabCheckedAt;
+                    }
+                    else
+                    {
+                        lastNavigationTabCheckedAt = snapshot.NavigationTabCheckedAt;
+                    }
+                }
+
                 if (monthCard?.IsDue(DateTime.Now) == true)
                 {
                     Log(LogLevel.Normal, "钓鱼", "月/季卡跳过时间已到，暂停钓鱼并开始搜索");
@@ -596,7 +622,7 @@ internal sealed partial class WorkingSession
                             ReleasePatrolMovement();
                         }
                     }
-                    else
+                    else if (!tabConfirmationPendingForSnapshot)
                     {
                         if (!navigationTabMissingSince.HasValue)
                         {

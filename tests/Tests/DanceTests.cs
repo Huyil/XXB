@@ -385,11 +385,13 @@ public sealed class DanceTests
             using (var session = new WorkingSession(store))
             {
                 Assert.That(session.DanceOverlayEnabled, Is.True);
+                Assert.That(session.DanceAutoKeyEnabled, Is.False);
                 Assert.That(session.DanceOverlayAppearance, Is.EqualTo(DanceOverlayOptions.Default));
                 Assert.That(session.DancePlaybackOffsetMilliseconds, Is.Zero);
                 Assert.That(session.DanceKeyPressMilliseconds, Is.EqualTo(40));
                 Assert.That(session.DanceKeyReleaseMilliseconds, Is.EqualTo(20));
                 session.SetDanceOverlayEnabled(false);
+                session.SetDanceAutoKeyEnabled(true);
                 session.SetDanceOverlayAppearance(danceOptions);
                 session.SetDancePlaybackOffsetMilliseconds(playbackOffsetMilliseconds);
                 session.SetDanceKeyPressMilliseconds(65);
@@ -398,6 +400,7 @@ public sealed class DanceTests
             }
             using var restored = new WorkingSession(store);
             Assert.That(restored.DanceOverlayEnabled, Is.False);
+            Assert.That(restored.DanceAutoKeyEnabled, Is.True);
             Assert.That(restored.DanceOverlayAppearance, Is.EqualTo(danceOptions));
             Assert.That(restored.DancePlaybackOffsetMilliseconds, Is.EqualTo(playbackOffsetMilliseconds));
             Assert.That(restored.DanceKeyPressMilliseconds, Is.EqualTo(65));
@@ -405,6 +408,7 @@ public sealed class DanceTests
             Assert.That(restored.RunningOverlayAppearance, Is.EqualTo(runningOptions));
             var json = store.Read<JsonElement>("config/settings.json");
             Assert.That(json.GetProperty("DanceOverlayEnabled").GetBoolean(), Is.False);
+            Assert.That(json.GetProperty("DanceAutoKeyEnabled").GetBoolean(), Is.True);
             Assert.That(json.GetProperty("DancePlaybackOffsetMilliseconds").GetInt32(),
                 Is.EqualTo(playbackOffsetMilliseconds));
             Assert.That(json.GetProperty("DanceKeyPressMilliseconds").GetInt32(), Is.EqualTo(65));
@@ -486,6 +490,22 @@ public sealed class DanceTests
     }
 
     [Test]
+    public void Dance_auto_key_sender_can_be_disabled_without_changing_the_schedule_callback()
+    {
+        var events = new List<(DanceDirection Direction, bool Up)>();
+        var disabled = WorkingSession.SelectDanceKeySender(false,
+            (direction, up) => events.Add((direction, up)));
+        disabled(DanceDirection.Left, false);
+        disabled(DanceDirection.Left, true);
+        Assert.That(events, Is.Empty);
+
+        var enabled = WorkingSession.SelectDanceKeySender(true,
+            (direction, up) => events.Add((direction, up)));
+        enabled(DanceDirection.Right, false);
+        Assert.That(events, Is.EqualTo(new[] { (DanceDirection.Right, false) }));
+    }
+
+    [Test]
     [Apartment(ApartmentState.STA)]
     public void Dance_settings_tab_binds_controls_and_resets_its_own_appearance()
     {
@@ -509,9 +529,8 @@ public sealed class DanceTests
             var tabs = FindVisuals<TabControl>(root).Single();
             tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Header, "跳舞"));
             root.UpdateLayout();
-            var toggle = FindVisuals<ToggleSwitch>(tabs).Single();
-            toggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
-            Assert.That(session.DanceOverlayEnabled, Is.False);
+            Assert.That(FindVisuals<ToggleSwitch>(tabs), Is.Empty,
+                "the dance overlay switch is part of the run-page details");
             var numbers = FindVisuals<IntegerBox>(tabs).ToArray();
             Assert.That(numbers, Has.Length.EqualTo(3), "opacity, size and border width");
             Assert.That(numbers.Any(box => AutomationProperties.GetName(box) == "跳舞按键整体偏移"),
@@ -531,7 +550,6 @@ public sealed class DanceTests
             Assert.That(session.RunningOverlayAppearance, Is.EqualTo(runningOptions));
             Assert.That(numbers.Single(box => AutomationProperties.GetName(box) == "跳舞浮窗透明度").Value,
                 Is.EqualTo(DanceOverlayOptions.Default.OpacityPercent));
-            Assert.That(toggle.IsChecked, Is.False);
             Assert.That(session.DancePlaybackOffsetMilliseconds, Is.Zero);
         }
         finally
@@ -564,6 +582,20 @@ public sealed class DanceTests
 
             var offset = FindVisuals<IntegerBox>(root)
                 .Single(box => AutomationProperties.GetName(box) == "跳舞按键整体偏移");
+            var overlay = FindVisuals<ToggleSwitch>(root)
+                .Single(toggle => AutomationProperties.GetAutomationId(toggle) == "DanceOverlayEnabled");
+            var autoKey = FindVisuals<ToggleSwitch>(root)
+                .Single(toggle => AutomationProperties.GetAutomationId(toggle) == "DanceAutoKeySwitch");
+            Assert.That(overlay.IsChecked, Is.True);
+            Assert.That(autoKey.IsChecked, Is.False);
+            overlay.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
+            Assert.That(session.DanceOverlayEnabled, Is.False);
+            overlay.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            Assert.That(session.DanceOverlayEnabled, Is.True);
+            autoKey.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            Assert.That(session.DanceAutoKeyEnabled, Is.True);
+            autoKey.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
+            Assert.That(session.DanceAutoKeyEnabled, Is.False);
             Assert.That(offset.Minimum, Is.EqualTo(-500));
             Assert.That(offset.Maximum, Is.EqualTo(500));
             offset.Text = "-85";

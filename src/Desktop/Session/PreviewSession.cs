@@ -33,6 +33,7 @@ internal sealed class PreviewSession : IWorkbenchSession
     private bool runningStatusOverlayEnabled;
     private RunningOverlayOptions runningOverlayAppearance = RunningOverlayOptions.Default;
     private bool danceOverlayEnabled = true;
+    private bool danceAutoKeyEnabled;
     private DanceOverlayOptions danceOverlayAppearance = DanceOverlayOptions.Default;
     private int dancePlaybackOffsetMilliseconds;
     private int danceKeyPressMilliseconds = 40;
@@ -96,6 +97,7 @@ internal sealed class PreviewSession : IWorkbenchSession
     public bool RunningStatusOverlayEnabled => runningStatusOverlayEnabled;
     public RunningOverlayOptions RunningOverlayAppearance => runningOverlayAppearance;
     public bool DanceOverlayEnabled => danceOverlayEnabled;
+    public bool DanceAutoKeyEnabled => danceAutoKeyEnabled;
     public DanceOverlayOptions DanceOverlayAppearance => danceOverlayAppearance;
     public int DancePlaybackOffsetMilliseconds => dancePlaybackOffsetMilliseconds;
     public int DanceKeyPressMilliseconds => danceKeyPressMilliseconds;
@@ -361,6 +363,14 @@ internal sealed class PreviewSession : IWorkbenchSession
         if (danceOverlayEnabled == enabled)
             return;
         danceOverlayEnabled = enabled;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetDanceAutoKeyEnabled(bool enabled)
+    {
+        if (danceAutoKeyEnabled == enabled)
+            return;
+        danceAutoKeyEnabled = enabled;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

@@ -87,6 +87,8 @@ internal interface IWorkbenchSession
     void SetRunningStatusOverlayEnabled(bool enabled) { }
     bool DanceOverlayEnabled => true;
     void SetDanceOverlayEnabled(bool enabled) { }
+    bool DanceAutoKeyEnabled => false;
+    void SetDanceAutoKeyEnabled(bool enabled) { }
     DanceTimelineSnapshot? DanceTimeline => null;
     int DancePlaybackOffsetMilliseconds => 0;
     void SetDancePlaybackOffsetMilliseconds(int milliseconds) { }

@@ -253,9 +253,6 @@
                             <controls:FishingColumns.Left>
                                 <StackPanel>
                                     <TextBlock Text="显示与外观" Style="{StaticResource FishingHeading}" />
-                                    <controls:ToggleSwitch Content="跳舞时间轴" Style="{StaticResource FishingSwitch}"
-                                                           IsChecked="{Binding DanceOverlayEnabled, Mode=TwoWay}"
-                                                           AutomationProperties.AutomationId="DanceOverlayEnabled" />
                                     <Grid Margin="0,0,0,5">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />

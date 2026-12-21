@@ -82,6 +82,92 @@ public sealed class FishingBehaviorTests
     }
 
     [Test]
+    public void StaminaTabConfirmationEndsWhenTabAppearsOrTwoSecondsExpire()
+    {
+        var staminaDetectedAt = Stopwatch.GetTimestamp();
+        var oneSecondLater = staminaDetectedAt + Stopwatch.Frequency;
+        var twoSecondsLater = staminaDetectedAt + Stopwatch.Frequency * 2;
+
+        Assert.That(WorkingSession.IsStaminaTabConfirmationPending(
+            staminaDetectedAt, confirmedForStaminaAt: 0, now: oneSecondLater), Is.True);
+        Assert.That(WorkingSession.IsStaminaTabConfirmationPending(
+            staminaDetectedAt, confirmedForStaminaAt: staminaDetectedAt, now: oneSecondLater), Is.False);
+        Assert.That(WorkingSession.IsStaminaTabConfirmationPending(
+            staminaDetectedAt, confirmedForStaminaAt: 0, now: twoSecondsLater), Is.False);
+    }
+
+    [Test]
+    public void MonthCardTabRecoveryEndsAsSoonAsTabAppears()
+    {
+        var checks = 0;
+        var escapes = 0;
+        var waits = 0;
+
+        var result = MonthCardWorker.RecoverToolTab(
+            () => ++checks == 3,
+            () =>
+            {
+                escapes++;
+                return true;
+            },
+            () => waits++);
+
+        Assert.That(result, Is.EqualTo(new MonthCardWorker.ToolTabRecoveryResult(
+            Completed: true, TabFound: true, EscapeCount: 2)));
+        Assert.That(checks, Is.EqualTo(3));
+        Assert.That(escapes, Is.EqualTo(2));
+        Assert.That(waits, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void MonthCardTabRecoveryStopsAfterFiveEscapesWhenTabNeverAppears()
+    {
+        var checks = 0;
+        var escapes = 0;
+        var waits = 0;
+
+        var result = MonthCardWorker.RecoverToolTab(
+            () =>
+            {
+                checks++;
+                return false;
+            },
+            () =>
+            {
+                escapes++;
+                return true;
+            },
+            () => waits++);
+
+        Assert.That(result, Is.EqualTo(new MonthCardWorker.ToolTabRecoveryResult(
+            Completed: true, TabFound: false, EscapeCount: 5)));
+        Assert.That(checks, Is.EqualTo(6));
+        Assert.That(escapes, Is.EqualTo(5));
+        Assert.That(waits, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void MonthCardTabRecoveryStopsIfAnEscapeCannotBeSent()
+    {
+        var checks = 0;
+        var waits = 0;
+
+        var result = MonthCardWorker.RecoverToolTab(
+            () =>
+            {
+                checks++;
+                return false;
+            },
+            () => false,
+            () => waits++);
+
+        Assert.That(result, Is.EqualTo(new MonthCardWorker.ToolTabRecoveryResult(
+            Completed: false, TabFound: false, EscapeCount: 0)));
+        Assert.That(checks, Is.EqualTo(1));
+        Assert.That(waits, Is.Zero);
+    }
+
+    [Test]
     public async Task InputActionGateSerializesThePauseAndAllowsReleases()
     {
         var inputStarted = new ManualResetEventSlim();

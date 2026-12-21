@@ -260,6 +260,19 @@
                         </StackPanel>
                         <StackPanel Visibility="{Binding IsDance, Converter={StaticResource VisibleWhen}}"
                                     Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <controls:ToggleSwitch Content="按键浮窗"
+                                                       Style="{StaticResource Switch}"
+                                                       IsChecked="{Binding DanceOverlayEnabled, Mode=TwoWay}"
+                                                       AutomationProperties.AutomationId="DanceOverlayEnabled"
+                                                       ToolTip="显示或隐藏跳舞正式演出的按键时间轴浮窗。"
+                                                       Margin="0,0,12,0" />
+                                <controls:ToggleSwitch Content="自动按键"
+                                                       Style="{StaticResource Switch}"
+                                                       IsChecked="{Binding DanceAutoKeyEnabled, Mode=TwoWay}"
+                                                       AutomationProperties.AutomationId="DanceAutoKeySwitch"
+                                                       ToolTip="开启后正式演出自动发送 W/A/D；关闭后保留正式进度，由用户手动按键。" />
+                            </StackPanel>
                             <Grid AutomationProperties.AutomationId="DancePlaybackOffsetRow"
                                   Margin="{StaticResource FormRowMargin}">
                                 <Grid.ColumnDefinitions>
