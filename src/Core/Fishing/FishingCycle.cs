@@ -279,18 +279,19 @@ public sealed class FishingCycle(FishingOptions? settings = null)
                     if (frame.Fish is null)
                     {
                         // 鱼消失：最后出现的位置若仍在 1.5n 内，说明这次拖漂其实已经贴到鱼了。
-                        // 松手前先补一次「水漂 → 消失前鱼框中心」的移动，把水漂真正落到框中心，
+                        // 松手前先补一次「水漂 → 消失前鱼框目标点」的移动，把水漂真正落到目标点，
                         // 同一拍再抬左键等咬钩；不够近才按住原地监测 1.5 秒。
                         // 只认 id1 正常水漂（失败水漂 id2 等咬钩没有意义，见到位判定同一约束）。
                         if (options.Reel && frame.Float is { ClassId: 1 } floatPos &&
                             lastDragTarget is { } last && WithinDragLostReach(last, floatPos))
                         {
                             Enter(FishingStage.Bite, now, FishingTransitionReason.DragFishLost);
+                            var finalTarget = last.HeadPoint ?? last.Point;
                             return
                             [
                                 // 与到位那条一致：移动和松手隔 33ms，否则游戏来不及在抬起前应用位移；位移同样减半。
                                 new(ActionKind.Move,
-                                    (int)((last.Point.X - floatPos.X) * .5), (int)((last.Point.Y - floatPos.Y) * .5),
+                                    (int)((finalTarget.X - floatPos.X) * .5), (int)((finalTarget.Y - floatPos.Y) * .5),
                                     DelayAfterMoveMilliseconds: 33),
                                 new(ActionKind.ReleaseLeft)
                             ];
@@ -315,16 +316,17 @@ public sealed class FishingCycle(FishingOptions? settings = null)
                     return [new(ActionKind.Move, (int)dx, (int)dy), new(ActionKind.ReleaseLeft)];
                 }
                 // 进入到位阈值（框边缘距离 ≤ Arrival）后不马上松手，也不原地干等：
-                // 同一拍先补一次「水漂 → 鱼框中心」的移动，把水漂真正落到框中心，再直接松手。
+                // 同一拍先补一次「水漂 → 鱼框目标点」的移动，把水漂真正落到目标点，再直接松手。
                 // 这一步不限速（不走 DragSpeed），要一次落点；动作顺序由输入层保证：先移动、后抬左键。
                 if (IsAtDragArrival(frame.FishTarget ?? new FishCandidate(target, 0, 0, 0), bobber))
                 {
                     Enter(options.Reel ? FishingStage.Bite : FishingStage.Search, now, FishingTransitionReason.DragAligned);
+                    var finalTarget = frame.FishTarget is { HeadPoint: { } head } ? head : target;
                     return
                     [
                         // 移动和松手隔 33ms：两个 SendInput 同帧连发时游戏来不及在抬起前应用位移，看起来像没动。
                         // 位移减半：一次给满容易把水漂甩过框中心，取一半更稳。
-                        new(ActionKind.Move, (int)((target.X - bobber.X) * .5), (int)((target.Y - bobber.Y) * .5),
+                        new(ActionKind.Move, (int)((finalTarget.X - bobber.X) * .5), (int)((finalTarget.Y - bobber.Y) * .5),
                             DelayAfterMoveMilliseconds: 33),
                         new(ActionKind.ReleaseLeft)
                     ];

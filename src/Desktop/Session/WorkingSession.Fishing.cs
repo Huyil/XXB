@@ -87,6 +87,9 @@ internal sealed partial class WorkingSession
         using var line = new YoloRoute(this, useCoast ? YoloModelKind.Coastline : YoloModelKind.WhiteLine, cancellationToken);
         var cycle = new FishingCycle(options);
         var castTarget = new FishingTargetTracker();
+        FishCandidate? fishHeadAnalysisSource = null;
+        double? fishHeadOffsetX = null;
+        double? fishHeadOffsetY = null;
         (nint Window, uint ProcessId) castWindow = default;
         var lineOptions = options.WhiteLine ?? new();
         var findOptions = options.Find ?? new();
@@ -142,12 +145,77 @@ internal sealed partial class WorkingSession
         var currentCaptureDelay = DefaultFishingFrameDelay;
         TimeSpan? transientCaptureMissingSince = null;
         capture.SetFrameDelay(currentCaptureDelay);
+        void ResetFishHeadCache()
+        {
+            fishHeadAnalysisSource = null;
+            fishHeadOffsetX = null;
+            fishHeadOffsetY = null;
+        }
         void ResetCycle()
         {
             cycle.Reset(clock.Elapsed);
             castTarget.Reset();
+            ResetFishHeadCache();
             castWindow = default;
             patrolPulledDown = false;
+        }
+        FishCandidate AttachFishHead(CapturedFrame currentFrame, FishCandidate candidate)
+        {
+            if (!options.FishHeadCast)
+                return candidate with { HeadPoint = null };
+
+            if (fishHeadAnalysisSource is not { } source || !SameFishBox(source, candidate))
+            {
+                FishingPoint? head;
+                try
+                {
+                    head = FishHeadDetector.Find(currentFrame, candidate);
+                }
+                catch (OpenCvSharp.OpenCvSharpException)
+                {
+                    head = null;
+                }
+                fishHeadAnalysisSource = candidate;
+                if (head is { } point)
+                {
+                    fishHeadOffsetX = (point.X - candidate.Point.X) / Math.Max(1, candidate.Width);
+                    fishHeadOffsetY = (point.Y - candidate.Point.Y) / Math.Max(1, candidate.Height);
+                }
+                else
+                {
+                    fishHeadOffsetX = null;
+                    fishHeadOffsetY = null;
+                }
+            }
+
+            if (fishHeadOffsetX is not { } offsetX || fishHeadOffsetY is not { } offsetY)
+                return candidate with { HeadPoint = null };
+
+            var left = candidate.Point.X - candidate.Width / 2;
+            var top = candidate.Point.Y - candidate.Height / 2;
+            var right = candidate.Point.X + candidate.Width / 2;
+            var bottom = candidate.Point.Y + candidate.Height / 2;
+            return candidate with
+            {
+                HeadPoint = new FishingPoint(
+                    Math.Clamp(candidate.Point.X + offsetX * candidate.Width, left, right),
+                    Math.Clamp(candidate.Point.Y + offsetY * candidate.Height, top, bottom),
+                    candidate.Point.ClassId)
+            };
+        }
+        static bool SameFishBox(FishCandidate previous, FishCandidate current)
+        {
+            var width = Math.Min(previous.Width, current.Width);
+            var height = Math.Min(previous.Height, current.Height);
+            if (width < 1 || height < 1)
+                return false;
+
+            var centerDistance = Math.Sqrt(
+                Math.Pow(previous.Point.X - current.Point.X, 2) +
+                Math.Pow(previous.Point.Y - current.Point.Y, 2));
+            return centerDistance <= Math.Max(24, Math.Min(width, height) * .65) &&
+                Math.Abs(previous.Width - current.Width) <= Math.Max(20, width * .45) &&
+                Math.Abs(previous.Height - current.Height) <= Math.Max(20, height * .45);
         }
         void ResetNavigationTabGuard()
         {
@@ -497,6 +565,7 @@ internal sealed partial class WorkingSession
 
                     var castActions = cycle.RestartCast(clock.Elapsed);
                     castTarget.Reset();
+                    ResetFishHeadCache();
                     castWindow = default;
                     ResetNavigationTabGuard();
                     UpdateCaptureDelay(cycle.Stage);
@@ -593,10 +662,19 @@ internal sealed partial class WorkingSession
                     var selected = castTarget.Select(targets, now, allowSwitch,
                         candidate => cycle.IsAtDragArrival(candidate, floatPosition),
                         new FishingPoint(lineOptions.FeetX, lineOptions.FeetY, 0));
+                    if (castTarget.LastSwitch is not null)
+                    {
+                        fishHeadAnalysisSource = null;
+                        fishHeadOffsetX = null;
+                        fishHeadOffsetY = null;
+                    }
+                    var selectedTarget = selected.HasValue && castTarget.CurrentTarget is { } current
+                        ? AttachFishHead(frame, current)
+                        : (FishCandidate?)null;
                     detections = detections with
                     {
                         Fish = selected,
-                        SelectedFish = selected.HasValue ? castTarget.CurrentTarget : null
+                        SelectedFish = selectedTarget
                     };
                     if (castTarget.LastSwitch is { } change)
                         Log(LogLevel.Normal, "钓鱼",
@@ -812,6 +890,7 @@ internal sealed partial class WorkingSession
                     cycle.Stage is not (FishingStage.Cast or FishingStage.Drag))
                 {
                     castTarget.Reset();
+                    ResetFishHeadCache();
                     castWindow = default;
                 }
                 TimeSpan? bitePressElapsed = null;

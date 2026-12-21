@@ -24,5 +24,10 @@
   <ItemGroup>
     <None Update="TestAssets/fishing-tool-tab.png" CopyToOutputDirectory="PreserveNewest" />
     <None Update="TestAssets/dance-left-left-right.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestAssets/dance-real-right-up-left.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestAssets/dance-real-left-left-left.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestAssets/dance-real-right-up-up.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestAssets/dance-noisy-1.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestAssets/dance-noisy-2.wav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

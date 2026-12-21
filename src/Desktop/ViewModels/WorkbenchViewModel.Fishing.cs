@@ -143,6 +143,7 @@ internal sealed partial class WorkbenchViewModel
             Compare("模板", "奔跑功能开关", now.Options.Sprint, saved.Options.Sprint);
             Compare("模板", "找鱼功能开关", now.Options.AutoFind, saved.Options.AutoFind);
             Compare("模板", "抛竿功能开关", now.Options.Cast, saved.Options.Cast);
+            Compare("抛竿", "鱼头抛竿", now.Options.FishHeadCast, saved.Options.FishHeadCast);
             Compare("模板", "拉线功能开关", now.Options.Reel, saved.Options.Reel);
             Compare("模板", "补充体力功能开关", now.Options.Stamina, saved.Options.Stamina);
             Compare("模板", "月/季卡跳过", now.Options.MonthlyCard, saved.Options.MonthlyCard);

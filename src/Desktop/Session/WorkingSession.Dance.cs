@@ -9,7 +9,6 @@ namespace XXB.Desktop.Session;
 
 internal sealed partial class WorkingSession
 {
-    private const int DanceKeyPressMilliseconds = 80;
     private readonly object danceKeyLock = new();
     private readonly HashSet<ushort> danceKeysDown = [];
     private DanceSequence? danceTimelineSequence;
@@ -110,10 +109,13 @@ internal sealed partial class WorkingSession
                         playbackSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                         var playbackToken = playbackSource.Token;
                         var playbackOffsetMilliseconds = DancePlaybackOffsetMilliseconds;
-                        playbackTask = Task.Run(() => ReplayDanceAsync(sequence,
+                        var upOffsetMilliseconds = DanceUpOffsetMilliseconds;
+                        var keyPressMilliseconds = DanceKeyPressMilliseconds;
+                        var keyReleaseMilliseconds = DanceKeyReleaseMilliseconds;
+                        playbackTask = ReplayDanceAsync(sequence,
                             (direction, up) => SendDanceKey(direction, up, playbackToken), playbackToken,
-                            playbackOffsetMilliseconds),
-                            CancellationToken.None);
+                            playbackOffsetMilliseconds, keyPressMilliseconds, keyReleaseMilliseconds,
+                            upOffsetMilliseconds);
                         SetDancePhase("正式演出");
                     }
                 }
@@ -139,66 +141,105 @@ internal sealed partial class WorkingSession
             PostToUi(Notify);
     }
 
-    internal static async Task ReplayDanceAsync(DanceSequence sequence,
+    internal static Task ReplayDanceAsync(DanceSequence sequence,
         Action<DanceDirection, bool> sendKey, CancellationToken cancellationToken,
-        int playbackOffsetMilliseconds = 0)
+        int playbackOffsetMilliseconds = 0, int keyPressMilliseconds = 40,
+        int keyReleaseMilliseconds = 20, int upOffsetMilliseconds = 0)
     {
-        var playbackStartedAt = sequence.PlaybackStartedAt +
-            (long)Math.Round(playbackOffsetMilliseconds * (double)Stopwatch.Frequency / 1000);
-        var releases = new Dictionary<DanceDirection, long>();
-        var index = 0;
+        sequence.SetPlaybackOffsets(playbackOffsetMilliseconds, upOffsetMilliseconds);
+        return Task.Factory.StartNew(() => ReplayDance(sequence, sendKey, cancellationToken,
+                keyPressMilliseconds, keyReleaseMilliseconds),
+            cancellationToken, TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+    }
+
+    private static void ReplayDance(DanceSequence sequence,
+        Action<DanceDirection, bool> sendKey, CancellationToken cancellationToken,
+        int keyPressMilliseconds, int keyReleaseMilliseconds)
+    {
+        using var timer = new HighResolutionTimer(cancellationToken);
+        var playbackStartedAt = sequence.PlaybackStartedAt;
+        var minimumPulseTicks = Math.Max(1, Stopwatch.Frequency / 1000);
+        var pressTicks = Stopwatch.Frequency * Math.Clamp(keyPressMilliseconds, 10, 200) / 1000;
+        var releaseTicks = Stopwatch.Frequency * Math.Clamp(keyReleaseMilliseconds, 5, 100) / 1000;
+        var heldKeys = new Dictionary<DanceDirection, (long PressedAt, long ReleaseAt, long GapTicks)>();
+        var availableAt = new Dictionary<DanceDirection, long>();
+        IReadOnlyList<DanceNote>? previousNotes = null;
+        var pendingNotes = new List<DanceNote>();
+        var playedNotes = new List<DanceNote>();
         try
         {
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var hasNote = sequence.TryGetNote(index, out var note, out var complete);
-                if (!hasNote && releases.Count == 0 && complete)
+                var notes = sequence.GetPlaybackNotes(out var complete);
+                if (!ReferenceEquals(notes, previousNotes))
+                {
+                    // Late matches can move ahead of other notes after direction-specific adjustment.
+                    pendingNotes = notes.ToList();
+                    foreach (var played in playedNotes)
+                        pendingNotes.Remove(played);
+                    previousNotes = notes;
+                }
+                var hasNote = pendingNotes.Count > 0;
+                var note = hasNote ? pendingNotes[0] : default;
+                if (!hasNote && heldKeys.Count == 0 && complete)
                     return;
 
-                var nextNoteAt = hasNote ? playbackStartedAt + note.OffsetTicks : long.MaxValue;
-                var nextReleaseAt = releases.Count > 0 ? releases.Values.Min() : long.MaxValue;
-                var nextAt = Math.Min(nextNoteAt, nextReleaseAt);
-                var now = Stopwatch.GetTimestamp();
-                if (nextAt == long.MaxValue)
+                // Leave a visible key-up before the next occurrence, including across other directions.
+                foreach (var direction in heldKeys.Keys.ToArray())
                 {
-                    await Task.Delay(2, cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-                var remaining = (nextAt - now) * 1000d / Stopwatch.Frequency;
-                if (remaining > 2)
-                {
-                    await Task.Delay((int)Math.Clamp(remaining - 2, 1, 10), cancellationToken)
-                        .ConfigureAwait(false);
-                    continue;
-                }
-                while (Stopwatch.GetTimestamp() < nextAt)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    Thread.SpinWait(32);
+                    var held = heldKeys[direction];
+                    for (var nextIndex = 0; nextIndex < pendingNotes.Count; nextIndex++)
+                    {
+                        if (pendingNotes[nextIndex].Direction != direction)
+                            continue;
+                        var nextPressAt = playbackStartedAt + pendingNotes[nextIndex].OffsetTicks;
+                        var gapTicks = Math.Clamp((nextPressAt - held.PressedAt) / 2,
+                            minimumPulseTicks, releaseTicks);
+                        var releaseAt = Math.Max(held.PressedAt + minimumPulseTicks,
+                            Math.Min(held.ReleaseAt, nextPressAt - gapTicks));
+                        heldKeys[direction] = (held.PressedAt, releaseAt, gapTicks);
+                        break;
+                    }
                 }
 
-                now = Stopwatch.GetTimestamp();
-                foreach (var direction in releases.Where(item => item.Value <= now)
+                var nextNoteAt = hasNote ? playbackStartedAt + note.OffsetTicks : long.MaxValue;
+                if (hasNote)
+                {
+                    nextNoteAt = Math.Max(nextNoteAt, availableAt.GetValueOrDefault(note.Direction));
+                    if (heldKeys.TryGetValue(note.Direction, out var held))
+                        nextNoteAt = Math.Max(nextNoteAt, held.ReleaseAt + held.GapTicks);
+                }
+                var nextReleaseAt = heldKeys.Count > 0
+                    ? heldKeys.Values.Min(held => held.ReleaseAt) : long.MaxValue;
+                var nextAt = Math.Min(nextNoteAt, nextReleaseAt);
+                if (!complete)
+                    nextAt = Math.Min(nextAt, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 500);
+                timer.WaitUntil(nextAt);
+
+                var now = Stopwatch.GetTimestamp();
+                foreach (var direction in heldKeys.Where(item => item.Value.ReleaseAt <= now)
                              .Select(item => item.Key).ToArray())
                 {
                     sendKey(direction, true);
-                    releases.Remove(direction);
+                    availableAt[direction] = Stopwatch.GetTimestamp() + heldKeys[direction].GapTicks;
+                    heldKeys.Remove(direction);
                 }
-                if (hasNote && nextNoteAt <= now)
+                if (hasNote && nextNoteAt <= now && !heldKeys.ContainsKey(note.Direction) &&
+                    availableAt.GetValueOrDefault(note.Direction) <= now)
                 {
-                    if (releases.ContainsKey(note.Direction))
-                        sendKey(note.Direction, true);
                     sendKey(note.Direction, false);
-                    releases[note.Direction] = Stopwatch.GetTimestamp() +
-                        Stopwatch.Frequency * DanceKeyPressMilliseconds / 1000;
-                    index++;
+                    var pressedAt = Stopwatch.GetTimestamp();
+                    heldKeys[note.Direction] = (pressedAt, pressedAt + pressTicks, releaseTicks);
+                    playedNotes.Add(note);
+                    pendingNotes.RemoveAt(0);
                 }
             }
         }
         finally
         {
-            foreach (var direction in releases.Keys)
+            foreach (var direction in heldKeys.Keys)
                 sendKey(direction, true);
         }
     }

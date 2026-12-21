@@ -665,6 +665,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
     public bool Sprint { get => session.FishingOptions.Sprint; set => session.SetFishingOptions(session.FishingOptions with { Sprint = value }); }
     public bool AutoFind { get => session.FishingOptions.AutoFind; set => session.SetFishingOptions(session.FishingOptions with { AutoFind = value }); }
     public bool AutoCast { get => session.FishingOptions.Cast; set => session.SetFishingOptions(session.FishingOptions with { Cast = value }); }
+    public bool FishHeadCast { get => session.FishingOptions.FishHeadCast; set => session.SetFishingOptions(session.FishingOptions with { FishHeadCast = value }); }
     public bool AutoReel { get => session.FishingOptions.Reel; set => session.SetFishingOptions(session.FishingOptions with { Reel = value }); }
     public bool RefillStamina { get => session.FishingOptions.Stamina; set => session.SetFishingOptions(session.FishingOptions with { Stamina = value }); }
     public bool RecognitionStatistics { get => session.FishingOptions.Recognition; set => session.SetFishingOptions(session.FishingOptions with { Recognition = value }); }
@@ -1183,6 +1184,21 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     {
         get => owner.DancePlaybackOffsetMilliseconds;
         set => owner.DancePlaybackOffsetMilliseconds = value;
+    }
+    public int DanceUpOffsetMilliseconds
+    {
+        get => owner.DanceUpOffsetMilliseconds;
+        set => owner.DanceUpOffsetMilliseconds = value;
+    }
+    public int DanceKeyPressMilliseconds
+    {
+        get => owner.DanceKeyPressMilliseconds;
+        set => owner.DanceKeyPressMilliseconds = value;
+    }
+    public int DanceKeyReleaseMilliseconds
+    {
+        get => owner.DanceKeyReleaseMilliseconds;
+        set => owner.DanceKeyReleaseMilliseconds = value;
     }
     /// <summary>运行页「批量烹饪」的说明：直接写清启动前提与退出条件，X 就是下方的等待参数。</summary>
     public string CookingSummary =>

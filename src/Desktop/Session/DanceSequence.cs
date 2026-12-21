@@ -20,6 +20,8 @@ internal sealed class DanceSequence
     private long recordingStartedAt;
     private long? recordingEndedAt;
     private long analyzedThrough = long.MinValue;
+    private long playbackOffsetTicks;
+    private long upOffsetTicks;
 
     internal long PlaybackStartedAt { get; private set; }
     internal bool IsRecording { get; private set; }
@@ -38,6 +40,8 @@ internal sealed class DanceSequence
             recordingStartedAt = timestamp;
             recordingEndedAt = null;
             analyzedThrough = long.MinValue;
+            playbackOffsetTicks = 0;
+            upOffsetTicks = 0;
             PlaybackStartedAt = 0;
             IsRecording = true;
         }
@@ -65,9 +69,30 @@ internal sealed class DanceSequence
                 recordingEndedAt.HasValue && match.Timestamp >= recordingEndedAt.Value)
                 return false;
             notes.Add(new(match.Direction, match.Timestamp - recordingStartedAt));
-            notesSnapshot = Array.AsReadOnly(notes.ToArray());
+            RefreshNotesSnapshot();
             return true;
         }
+    }
+
+    internal void SetPlaybackOffsets(int playbackOffsetMilliseconds, int upOffsetMilliseconds)
+    {
+        lock (gate)
+        {
+            playbackOffsetTicks = (long)Math.Round(
+                playbackOffsetMilliseconds * (double)Stopwatch.Frequency / 1000);
+            upOffsetTicks = (long)Math.Round(
+                upOffsetMilliseconds * (double)Stopwatch.Frequency / 1000);
+            RefreshNotesSnapshot();
+        }
+    }
+
+    private void RefreshNotesSnapshot()
+    {
+        notesSnapshot = Array.AsReadOnly(notes.Select(note => note with
+        {
+            OffsetTicks = Math.Max(0, note.OffsetTicks + playbackOffsetTicks +
+                (note.Direction == DanceDirection.Up ? upOffsetTicks : 0))
+        }).OrderBy(note => note.OffsetTicks).ToArray());
     }
 
     internal DanceTimelineSnapshot? GetTimelineSnapshot(long timestamp)
@@ -80,6 +105,8 @@ internal sealed class DanceSequence
             var duration = recordingEndedAt is { } endedAt
                 ? endedAt - recordingStartedAt
                 : Math.Max(0, timestamp - recordingStartedAt);
+            if (!IsRecording && notesSnapshot.Count > 0)
+                duration = Math.Max(duration, notesSnapshot[^1].OffsetTicks);
             var position = IsRecording
                 ? duration
                 : Math.Clamp(timestamp - PlaybackStartedAt, 0, duration);
@@ -102,13 +129,12 @@ internal sealed class DanceSequence
         }
     }
 
-    internal bool TryGetNote(int index, out DanceNote note, out bool complete)
+    internal IReadOnlyList<DanceNote> GetPlaybackNotes(out bool complete)
     {
         lock (gate)
         {
-            note = index < notes.Count ? notes[index] : default;
             complete = recordingEndedAt.HasValue && analyzedThrough >= recordingEndedAt.Value;
-            return index < notes.Count;
+            return notesSnapshot;
         }
     }
 }

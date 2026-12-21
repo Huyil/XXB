@@ -90,6 +90,12 @@ internal interface IWorkbenchSession
     DanceTimelineSnapshot? DanceTimeline => null;
     int DancePlaybackOffsetMilliseconds => 0;
     void SetDancePlaybackOffsetMilliseconds(int milliseconds) { }
+    int DanceUpOffsetMilliseconds => 0;
+    void SetDanceUpOffsetMilliseconds(int milliseconds) { }
+    int DanceKeyPressMilliseconds => 40;
+    void SetDanceKeyPressMilliseconds(int milliseconds) { }
+    int DanceKeyReleaseMilliseconds => 20;
+    void SetDanceKeyReleaseMilliseconds(int milliseconds) { }
     RunningOverlayOptions RunningOverlayAppearance => RunningOverlayOptions.Default;
     void SetRunningOverlayAppearance(RunningOverlayOptions options) { }
     DanceOverlayOptions DanceOverlayAppearance => DanceOverlayOptions.Default;

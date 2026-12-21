@@ -761,6 +761,13 @@
                                                                 ToolTip="开启：边拖边检查水漂位置，到位后松开左键。&#10;关闭：只拖动一次就松开左键，不检查是否到位。" />
                                         <TextBlock Text="拖漂控制" Style="{StaticResource FishingHeading}" VerticalAlignment="Center" />
                                     </DockPanel>
+                                    <DockPanel Margin="0,0,0,5">
+                                        <controls:ToggleSwitch DockPanel.Dock="Right" Content="鱼头抛竿"
+                                                               Style="{StaticResource FishingSwitch}" IsChecked="{Binding FishHeadCast}"
+                                                               ToolTipService.ShowOnDisabled="True"
+                                                               ToolTip="开启后，最后一次补位移优先瞄准鱼头；鱼头识别失败时自动回退到鱼框中心。" />
+                                        <TextBlock Text="落点目标" Style="{StaticResource FishingHeading}" VerticalAlignment="Center" />
+                                    </DockPanel>
                                     <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding CastFields[3]}" />
                                     <ContentControl Style="{StaticResource FishingFieldItem}" Content="{Binding CastFields[4]}" />
                                     <ItemsControl Style="{StaticResource FishingFieldList}" ItemsSource="{Binding CastDragFields}" />

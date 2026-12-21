@@ -45,6 +45,8 @@ public sealed record FishingOptions
     public bool Sprint { get; init; } = true;
     public bool AutoFind { get; init; } = true;
     public bool Cast { get; init; } = true;
+    /// <summary>抛竿到位时优先瞄准鱼头；鱼头识别失败时回退到鱼框中心。</summary>
+    public bool FishHeadCast { get; init; } = true;
     public bool Reel { get; init; } = true;
     public bool Stamina { get; init; } = true;
     /// <summary>识别统计：钓鱼运行时统计识别结果。开关只是偏好项，实际启停跟随钓鱼模块。</summary>

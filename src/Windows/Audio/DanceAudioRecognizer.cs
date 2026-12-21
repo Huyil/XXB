@@ -22,8 +22,12 @@ internal sealed class DanceAudioRecognizer
     private const int Decimation = 4;
     private const int EarlyDetectionMilliseconds = 30;
     private const double HighPassFrequency = 900;
-    private const double MinimumScore = 0.48;
+    private const double MinimumScore = 0.40;
     private const double MinimumClassMargin = 0.08;
+    private const double MinimumVerifiedScore = 0.35;
+    private const double MinimumVerificationScore = 0.70;
+    private const double MinimumVerificationClassMargin = 0.20;
+    private const int VerificationTemplateLength = SampleRate / Decimation * 60 / 1000;
     private const double MinimumEarlyScore = 0.90;
     private const double MinimumEarlyClassMargin = 0.25;
     private const int DuplicateWindowMilliseconds = 10;
@@ -151,7 +155,9 @@ internal sealed class DanceAudioRecognizer
                     scores = scores.With(template.Direction, score);
 
             var (direction, bestScore, runnerUp) = scores.Winner;
-            if (bestScore < MinimumScore || bestScore - runnerUp < MinimumClassMargin)
+            if (bestScore < MinimumVerifiedScore || bestScore - runnerUp < MinimumClassMargin)
+                continue;
+            if (bestScore < MinimumScore && !VerifyRecordedCandidate(direction, start))
                 continue;
 
             if (!pendingRecordedMatch.HasValue)
@@ -169,6 +175,23 @@ internal sealed class DanceAudioRecognizer
         if (nextRecordedStart > duplicateWindow)
             AdvanceRecordedMatches(audio.TimestampAt(nextRecordedStart - duplicateWindow - 1) -
                 maximumOnsetOffsetTicks);
+    }
+
+    private bool VerifyRecordedCandidate(DanceDirection direction, long start)
+    {
+        // A strong central fragment can survive music that masks the rest of the cue.
+        var scores = default(MatchScores);
+        foreach (var template in templates)
+        {
+            if (audio.TryGetNormalizedCorrelation(template, start + template.VerificationOffset,
+                    VerificationTemplateLength, template.VerificationEnergy, out var score,
+                    template.VerificationOffset))
+                scores = scores.With(template.Direction, score);
+        }
+
+        var (verifiedDirection, bestScore, runnerUp) = scores.Winner;
+        return verifiedDirection == direction && bestScore >= MinimumVerificationScore &&
+               bestScore - runnerUp >= MinimumVerificationClassMargin;
     }
 
     private void PublishRecordedMatch()
@@ -334,12 +357,34 @@ internal sealed class DanceAudioRecognizer
         var templateLeft = leftSamples.ToArray();
         var templateRight = rightSamples.ToArray();
         var energy = Energy(templateLeft) + Energy(templateRight);
-        if (templateLeft.Length < SampleRate / Decimation / 20 || energy < 1e-6)
+        if (templateLeft.Length < VerificationTemplateLength || energy < 1e-6)
             throw new InvalidDataException($"音频模板过短或静音：{fileName}");
         var earlyEnergy = Energy(templateLeft.AsSpan(0, EarlyTemplateLength)) +
                           Energy(templateRight.AsSpan(0, EarlyTemplateLength));
+        var (verificationOffset, verificationEnergy) = FindVerificationWindow(templateLeft, templateRight);
         return new Template(direction, templateLeft, templateRight, energy, earlyEnergy,
+            verificationOffset, verificationEnergy,
             Stopwatch.Frequency * onsetOffsetMilliseconds / 1000);
+    }
+
+    private static (int Offset, double Energy) FindVerificationWindow(float[] left, float[] right)
+    {
+        var energy = Energy(left.AsSpan(0, VerificationTemplateLength)) +
+                     Energy(right.AsSpan(0, VerificationTemplateLength));
+        var bestEnergy = energy;
+        var bestOffset = 0;
+        for (var offset = 1; offset <= left.Length - VerificationTemplateLength; offset++)
+        {
+            var end = offset + VerificationTemplateLength - 1;
+            energy += left[end] * left[end] + right[end] * right[end] -
+                      left[offset - 1] * left[offset - 1] - right[offset - 1] * right[offset - 1];
+            if (energy > bestEnergy)
+            {
+                bestEnergy = energy;
+                bestOffset = offset;
+            }
+        }
+        return (bestOffset, bestEnergy);
     }
 
     private static (byte[] Data, ushort Channels, uint SampleRate, ushort BitsPerSample, ushort FormatTag)
@@ -400,6 +445,8 @@ internal sealed class DanceAudioRecognizer
         float[] Right,
         double Energy,
         double EarlyEnergy,
+        int VerificationOffset,
+        double VerificationEnergy,
         long OnsetOffsetTicks)
     {
         public int Length => Left.Length;
@@ -471,10 +518,11 @@ internal sealed class DanceAudioRecognizer
             long start,
             int length,
             double templateEnergy,
-            out double score)
+            out double score,
+            int templateOffset = 0)
         {
             score = 0;
-            if (length <= 0 || length > template.Length ||
+            if (length <= 0 || templateOffset < 0 || templateOffset > template.Length - length ||
                 start < Math.Max(0, Count - capacity) || start + length > Count)
                 return false;
 
@@ -487,13 +535,13 @@ internal sealed class DanceAudioRecognizer
             var slot = (int)(start % capacity);
             var firstLength = Math.Min(length, capacity - slot);
             var dot =
-                Dot(template.Left.AsSpan(0, firstLength), left.AsSpan(slot, firstLength)) +
-                Dot(template.Right.AsSpan(0, firstLength), right.AsSpan(slot, firstLength));
+                Dot(template.Left.AsSpan(templateOffset, firstLength), left.AsSpan(slot, firstLength)) +
+                Dot(template.Right.AsSpan(templateOffset, firstLength), right.AsSpan(slot, firstLength));
             var remaining = length - firstLength;
             if (remaining > 0)
             {
-                dot += Dot(template.Left.AsSpan(firstLength, remaining), left.AsSpan(0, remaining));
-                dot += Dot(template.Right.AsSpan(firstLength, remaining), right.AsSpan(0, remaining));
+                dot += Dot(template.Left.AsSpan(templateOffset + firstLength, remaining), left.AsSpan(0, remaining));
+                dot += Dot(template.Right.AsSpan(templateOffset + firstLength, remaining), right.AsSpan(0, remaining));
             }
 
             score = Math.Clamp(dot / Math.Sqrt(templateEnergy * inputEnergy), -1, 1);

@@ -347,6 +347,12 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public bool DanceOverlayEnabled => settings.DanceOverlayEnabled;
     public int DancePlaybackOffsetMilliseconds =>
         Math.Clamp(settings.DancePlaybackOffsetMilliseconds, -500, 500);
+    public int DanceUpOffsetMilliseconds =>
+        Math.Clamp(settings.DanceUpOffsetMilliseconds, -200, 200);
+    public int DanceKeyPressMilliseconds =>
+        Math.Clamp(settings.DanceKeyPressMilliseconds, 10, 200);
+    public int DanceKeyReleaseMilliseconds =>
+        Math.Clamp(settings.DanceKeyReleaseMilliseconds, 5, 100);
     public RunningOverlayOptions RunningOverlayAppearance =>
         (settings.RunningOverlayAppearance ?? RunningOverlayOptions.Default).Normalize();
     public DanceOverlayOptions DanceOverlayAppearance =>
@@ -560,6 +566,36 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             return;
 
         settings = settings with { DancePlaybackOffsetMilliseconds = milliseconds };
+        SaveSettings();
+    }
+
+    public void SetDanceKeyPressMilliseconds(int milliseconds)
+    {
+        milliseconds = Math.Clamp(milliseconds, 10, 200);
+        if (DanceKeyPressMilliseconds == milliseconds)
+            return;
+
+        settings = settings with { DanceKeyPressMilliseconds = milliseconds };
+        SaveSettings();
+    }
+
+    public void SetDanceUpOffsetMilliseconds(int milliseconds)
+    {
+        milliseconds = Math.Clamp(milliseconds, -200, 200);
+        if (DanceUpOffsetMilliseconds == milliseconds)
+            return;
+
+        settings = settings with { DanceUpOffsetMilliseconds = milliseconds };
+        SaveSettings();
+    }
+
+    public void SetDanceKeyReleaseMilliseconds(int milliseconds)
+    {
+        milliseconds = Math.Clamp(milliseconds, 5, 100);
+        if (DanceKeyReleaseMilliseconds == milliseconds)
+            return;
+
+        settings = settings with { DanceKeyReleaseMilliseconds = milliseconds };
         SaveSettings();
     }
 
@@ -1534,7 +1570,10 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         bool HouseFamilyOverlayEnabled = false,
         ModuleHotkey? HouseFamilyHotkey = null,
         ModuleHotkey? DanceHotkey = null,
-        int DancePlaybackOffsetMilliseconds = 0)
+        int DancePlaybackOffsetMilliseconds = 0,
+        int DanceKeyPressMilliseconds = 40,
+        int DanceKeyReleaseMilliseconds = 20,
+        int DanceUpOffsetMilliseconds = 0)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));

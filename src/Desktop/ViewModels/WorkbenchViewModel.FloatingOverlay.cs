@@ -207,6 +207,24 @@ internal sealed partial class WorkbenchViewModel
         }
     }
 
+    public int DanceUpOffsetMilliseconds
+    {
+        get => session.DanceUpOffsetMilliseconds;
+        set => session.SetDanceUpOffsetMilliseconds(value);
+    }
+
+    public int DanceKeyPressMilliseconds
+    {
+        get => session.DanceKeyPressMilliseconds;
+        set => session.SetDanceKeyPressMilliseconds(value);
+    }
+
+    public int DanceKeyReleaseMilliseconds
+    {
+        get => session.DanceKeyReleaseMilliseconds;
+        set => session.SetDanceKeyReleaseMilliseconds(value);
+    }
+
     public DanceOverlayOptions DanceOverlayAppearance => session.DanceOverlayAppearance;
     public int DanceOverlayOpacity
     {

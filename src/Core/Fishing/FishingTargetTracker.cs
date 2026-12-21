@@ -3,6 +3,8 @@ namespace XXB.Core.Fishing;
 public readonly record struct FishCandidate(FishingPoint Point, double Score, double Width, double Height)
 {
     public bool IsSchoolRepresentative { get; init; }
+    /// <summary>可选的最终抛竿落点；为空时使用鱼框中心。</summary>
+    public FishingPoint? HeadPoint { get; init; }
 }
 
 public sealed class FishingTargetTracker

@@ -88,6 +88,56 @@ public sealed class DanceTests
     }
 
     [Test]
+    public void Direction_adjustment_updates_playback_and_timeline_without_changing_preview_snapshots()
+    {
+        var sequence = new DanceSequence();
+        sequence.BeginRecording(Milliseconds(1000));
+        sequence.Record(new(DanceDirection.Right, Milliseconds(1200), .9));
+        sequence.Record(new(DanceDirection.Up, Milliseconds(1260), .9));
+        sequence.Record(new(DanceDirection.Left, Milliseconds(1320), .9));
+        var preview = sequence.GetTimelineSnapshot(Milliseconds(1800))!;
+        sequence.BeginPlayback(Milliseconds(2000));
+        sequence.SetPlaybackOffsets(20, -100);
+
+        var playback = sequence.GetPlaybackNotes(out _);
+        Assert.That(playback.Select(note => note.Direction),
+            Is.EqualTo(new[] { DanceDirection.Up, DanceDirection.Right, DanceDirection.Left }));
+        Assert.That(playback.Select(note => note.OffsetTicks),
+            Is.EqualTo(new[] { 180, 220, 340 }.Select(value => Milliseconds(value))));
+        Assert.That(sequence.GetTimelineSnapshot(Milliseconds(2300))!.Notes, Is.SameAs(playback));
+        Assert.That(preview.Notes.Select(note => note.OffsetTicks),
+            Is.EqualTo(new[] { 200, 260, 320 }.Select(value => Milliseconds(value))));
+
+        sequence.Record(new(DanceDirection.Up, Milliseconds(1500), .9));
+        Assert.That(sequence.GetPlaybackNotes(out _)[^1].OffsetTicks, Is.EqualTo(Milliseconds(420)));
+        sequence.SetPlaybackOffsets(20, -100);
+        Assert.That(sequence.GetPlaybackNotes(out _)[^1].OffsetTicks, Is.EqualTo(Milliseconds(420)),
+            "applying the same settings again must not accumulate offsets");
+        Assert.That(playback, Has.Count.EqualTo(3));
+
+        sequence.BeginRecording(Milliseconds(3000));
+        sequence.Record(new(DanceDirection.Up, Milliseconds(3500), .9));
+        Assert.That(sequence.GetTimelineSnapshot(Milliseconds(3600))!.Notes[0].OffsetTicks,
+            Is.EqualTo(Milliseconds(500)), "each new preview uses the original audio timing");
+    }
+
+    [Test]
+    public void Adjusted_timeline_clamps_early_notes_and_extends_to_include_delayed_notes()
+    {
+        var sequence = new DanceSequence();
+        sequence.BeginRecording(Milliseconds(1000));
+        sequence.Record(new(DanceDirection.Right, Milliseconds(1010), .9));
+        sequence.Record(new(DanceDirection.Up, Milliseconds(1990), .9));
+        sequence.BeginPlayback(Milliseconds(2000));
+        sequence.SetPlaybackOffsets(-50, 200);
+        var timeline = sequence.GetTimelineSnapshot(Milliseconds(3100))!;
+        Assert.That(timeline.Notes.Select(note => note.OffsetTicks),
+            Is.EqualTo(new[] { 0L, Milliseconds(1140) }));
+        Assert.That(timeline.DurationTicks, Is.EqualTo(Milliseconds(1140)));
+        Assert.That(timeline.PositionTicks, Is.EqualTo(Milliseconds(1100)));
+    }
+
+    [Test]
     public async Task Timeline_snapshots_can_be_read_while_audio_appends_notes()
     {
         var sequence = new DanceSequence();
@@ -320,10 +370,11 @@ public sealed class DanceTests
         Assert.That(options.Normalize(), Is.SameAs(options));
     }
 
-    [TestCase(-175)]
-    [TestCase(215)]
+    [TestCase(-175, -35)]
+    [TestCase(215, 45)]
     [Apartment(ApartmentState.STA)]
-    public void Dance_settings_persist_independently_with_legacy_defaults(int playbackOffsetMilliseconds)
+    public void Dance_settings_persist_independently_with_legacy_defaults(
+        int playbackOffsetMilliseconds, int upOffsetMilliseconds)
     {
         var root = Path.Combine(TestContext.CurrentContext.TestDirectory, $"dance-settings-{Guid.NewGuid():N}");
         var store = new PortableStore(root);
@@ -337,20 +388,33 @@ public sealed class DanceTests
                 Assert.That(session.DanceOverlayEnabled, Is.True);
                 Assert.That(session.DanceOverlayAppearance, Is.EqualTo(DanceOverlayOptions.Default));
                 Assert.That(session.DancePlaybackOffsetMilliseconds, Is.Zero);
+                Assert.That(session.DanceUpOffsetMilliseconds, Is.Zero);
+                Assert.That(session.DanceKeyPressMilliseconds, Is.EqualTo(40));
+                Assert.That(session.DanceKeyReleaseMilliseconds, Is.EqualTo(20));
                 session.SetDanceOverlayEnabled(false);
                 session.SetDanceOverlayAppearance(danceOptions);
                 session.SetDancePlaybackOffsetMilliseconds(playbackOffsetMilliseconds);
+                session.SetDanceUpOffsetMilliseconds(upOffsetMilliseconds);
+                session.SetDanceKeyPressMilliseconds(65);
+                session.SetDanceKeyReleaseMilliseconds(25);
                 Assert.That(session.RunningOverlayAppearance, Is.EqualTo(runningOptions));
             }
             using var restored = new WorkingSession(store);
             Assert.That(restored.DanceOverlayEnabled, Is.False);
             Assert.That(restored.DanceOverlayAppearance, Is.EqualTo(danceOptions));
             Assert.That(restored.DancePlaybackOffsetMilliseconds, Is.EqualTo(playbackOffsetMilliseconds));
+            Assert.That(restored.DanceUpOffsetMilliseconds, Is.EqualTo(upOffsetMilliseconds));
+            Assert.That(restored.DanceKeyPressMilliseconds, Is.EqualTo(65));
+            Assert.That(restored.DanceKeyReleaseMilliseconds, Is.EqualTo(25));
             Assert.That(restored.RunningOverlayAppearance, Is.EqualTo(runningOptions));
             var json = store.Read<JsonElement>("config/settings.json");
             Assert.That(json.GetProperty("DanceOverlayEnabled").GetBoolean(), Is.False);
             Assert.That(json.GetProperty("DancePlaybackOffsetMilliseconds").GetInt32(),
                 Is.EqualTo(playbackOffsetMilliseconds));
+            Assert.That(json.GetProperty("DanceUpOffsetMilliseconds").GetInt32(),
+                Is.EqualTo(upOffsetMilliseconds));
+            Assert.That(json.GetProperty("DanceKeyPressMilliseconds").GetInt32(), Is.EqualTo(65));
+            Assert.That(json.GetProperty("DanceKeyReleaseMilliseconds").GetInt32(), Is.EqualTo(25));
         }
         finally
         {
@@ -379,6 +443,74 @@ public sealed class DanceTests
             Assert.That(preview.DancePlaybackOffsetMilliseconds, Is.EqualTo(expected));
             preview.SetDancePlaybackOffsetMilliseconds(-value);
             Assert.That(preview.DancePlaybackOffsetMilliseconds, Is.EqualTo(-expected));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestCase(-1, 10, 5)]
+    [TestCase(999, 200, 100)]
+    [TestCase(60, 60, 60)]
+    [Apartment(ApartmentState.STA)]
+    public void Dance_key_timing_normalizes_loaded_and_edited_values(int value, int expectedPress,
+        int expectedRelease)
+    {
+        var root = Path.Combine(TestContext.CurrentContext.TestDirectory, $"dance-settings-{Guid.NewGuid():N}");
+        var store = new PortableStore(root);
+        try
+        {
+            store.Write("config/settings.json", new
+            {
+                DanceKeyPressMilliseconds = value,
+                DanceKeyReleaseMilliseconds = value
+            });
+            using var session = new WorkingSession(store);
+            Assert.That(session.DanceKeyPressMilliseconds, Is.EqualTo(expectedPress));
+            Assert.That(session.DanceKeyReleaseMilliseconds, Is.EqualTo(expectedRelease));
+            session.SetDanceKeyPressMilliseconds(40);
+            session.SetDanceKeyReleaseMilliseconds(20);
+            session.SetDanceKeyPressMilliseconds(value);
+            session.SetDanceKeyReleaseMilliseconds(value);
+            Assert.That(session.DanceKeyPressMilliseconds, Is.EqualTo(expectedPress));
+            Assert.That(session.DanceKeyReleaseMilliseconds, Is.EqualTo(expectedRelease));
+            var preview = new PreviewSession();
+            Assert.That(preview.DanceKeyPressMilliseconds, Is.EqualTo(40));
+            Assert.That(preview.DanceKeyReleaseMilliseconds, Is.EqualTo(20));
+            preview.SetDanceKeyPressMilliseconds(value);
+            preview.SetDanceKeyReleaseMilliseconds(value);
+            Assert.That(preview.DanceKeyPressMilliseconds, Is.EqualTo(expectedPress));
+            Assert.That(preview.DanceKeyReleaseMilliseconds, Is.EqualTo(expectedRelease));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestCase(-201, -200)]
+    [TestCase(201, 200)]
+    [Apartment(ApartmentState.STA)]
+    public void Dance_up_offset_normalizes_loaded_and_edited_values(int value, int expected)
+    {
+        var root = Path.Combine(TestContext.CurrentContext.TestDirectory, $"dance-settings-{Guid.NewGuid():N}");
+        var store = new PortableStore(root);
+        try
+        {
+            store.Write("config/settings.json", new { DanceUpOffsetMilliseconds = value });
+            using var session = new WorkingSession(store);
+            Assert.That(session.DanceUpOffsetMilliseconds, Is.EqualTo(expected));
+            session.SetDanceUpOffsetMilliseconds(-value);
+            Assert.That(session.DanceUpOffsetMilliseconds, Is.EqualTo(-expected));
+            var preview = new PreviewSession();
+            Assert.That(preview.DanceUpOffsetMilliseconds, Is.Zero);
+            preview.SetDanceUpOffsetMilliseconds(value);
+            Assert.That(preview.DanceUpOffsetMilliseconds, Is.EqualTo(expected));
+            preview.SetDanceUpOffsetMilliseconds(-value);
+            Assert.That(preview.DanceUpOffsetMilliseconds, Is.EqualTo(-expected));
         }
         finally
         {
@@ -472,8 +604,39 @@ public sealed class DanceTests
             Assert.That(session.DancePlaybackOffsetMilliseconds, Is.EqualTo(-85));
             offset.Text = "120";
             Assert.That(session.DancePlaybackOffsetMilliseconds, Is.EqualTo(120));
+            var upOffset = FindVisuals<IntegerBox>(root)
+                .Single(box => AutomationProperties.GetName(box) == "跳舞上方向微调");
+            Assert.That(upOffset.Minimum, Is.EqualTo(-200));
+            Assert.That(upOffset.Maximum, Is.EqualTo(200));
+            upOffset.Text = "-30";
+            Assert.That(session.DanceUpOffsetMilliseconds, Is.EqualTo(-30));
+            upOffset.Text = "25";
+            Assert.That(session.DanceUpOffsetMilliseconds, Is.EqualTo(25));
             viewModel.ResetDanceOverlayAppearance.Execute(null);
             Assert.That(session.DancePlaybackOffsetMilliseconds, Is.EqualTo(120));
+            Assert.That(session.DanceUpOffsetMilliseconds, Is.EqualTo(25));
+            session.SetDanceUpOffsetMilliseconds(-20);
+            Assert.That(upOffset.Value, Is.EqualTo(-20));
+
+            var press = FindVisuals<IntegerBox>(root)
+                .Single(box => AutomationProperties.GetName(box) == "跳舞按键按住时长");
+            var release = FindVisuals<IntegerBox>(root)
+                .Single(box => AutomationProperties.GetName(box) == "跳舞同方向松开间隔");
+            Assert.That(press.Minimum, Is.EqualTo(10));
+            Assert.That(press.Maximum, Is.EqualTo(200));
+            Assert.That(release.Minimum, Is.EqualTo(5));
+            Assert.That(release.Maximum, Is.EqualTo(100));
+            press.Text = "55";
+            release.Text = "30";
+            Assert.That(session.DanceKeyPressMilliseconds, Is.EqualTo(55));
+            Assert.That(session.DanceKeyReleaseMilliseconds, Is.EqualTo(30));
+            viewModel.ResetDanceOverlayAppearance.Execute(null);
+            Assert.That(session.DanceKeyPressMilliseconds, Is.EqualTo(55));
+            Assert.That(session.DanceKeyReleaseMilliseconds, Is.EqualTo(30));
+            session.SetDanceKeyPressMilliseconds(75);
+            session.SetDanceKeyReleaseMilliseconds(35);
+            Assert.That(press.Value, Is.EqualTo(75));
+            Assert.That(release.Value, Is.EqualTo(35));
 
             var text = FindVisuals<TextBlock>(root).Select(block => block.Text).ToArray();
             Assert.That(text, Does.Not.Contain("声音按键映射"));
@@ -543,13 +706,15 @@ public sealed class DanceTests
         Assert.That(sequence.Record(new(DanceDirection.Right, Milliseconds(2900), .9)), Is.True,
             "a late recognition result is retained by the original cue timestamp");
         Assert.That(sequence.Record(new(DanceDirection.Up, Milliseconds(3010), .9)), Is.False);
-        Assert.That(sequence.TryGetNote(0, out var first, out var complete), Is.True);
-        Assert.That(first.OffsetTicks, Is.EqualTo(Milliseconds(150)));
+        var notes = sequence.GetPlaybackNotes(out var complete);
+        Assert.That(notes, Has.Count.EqualTo(2));
+        Assert.That(notes[0].OffsetTicks, Is.EqualTo(Milliseconds(150)));
         Assert.That(complete, Is.False);
         sequence.AdvanceAudio(Milliseconds(3000));
         Assert.That(sequence.IsComplete, Is.True);
         sequence.BeginRecording(Milliseconds(4000));
         Assert.That(sequence.Count, Is.Zero);
+        Assert.That(notes, Has.Count.EqualTo(2), "a previously read playback snapshot remains immutable");
     }
 
     [Test]
@@ -609,6 +774,143 @@ public sealed class DanceTests
         Assert.That(offsets[0], Is.EqualTo(80).Within(15));
         Assert.That(offsets[1], Is.EqualTo(346.67).Within(15));
         Assert.That(offsets[2], Is.EqualTo(1064).Within(15));
+    }
+
+    [TestCase(240)]
+    [TestCase(480)]
+    [TestCase(1024)]
+    public void Real_device_recordings_preserve_directions_and_audio_intervals(int packetFrames)
+    {
+        // Expected anchors come from full original recordings, independently of the cropped templates.
+        var cases = new[]
+        {
+            (FileName: "dance-real-right-up-left.wav",
+                Expected: new[] { DanceDirection.Right, DanceDirection.Up, DanceDirection.Left },
+                Starts: new[] { 329.042, 1016.042, 1275.708 }),
+            (FileName: "dance-real-left-left-left.wav",
+                Expected: new[] { DanceDirection.Left, DanceDirection.Left, DanceDirection.Left },
+                Starts: new[] { 537.042, 889.042, 1251.708 }),
+            (FileName: "dance-real-right-up-up.wav",
+                Expected: new[] { DanceDirection.Right, DanceDirection.Up, DanceDirection.Up },
+                Starts: new[] { 569.708, 1480.708, 1854.042 })
+        };
+
+        foreach (var testCase in cases)
+        {
+            var path = Path.Combine(TestContext.CurrentContext.TestDirectory,
+                "TestAssets", testCase.FileName);
+            var samples = ReadSamples(File.ReadAllBytes(path));
+            var matches = new List<DanceAudioMatch>();
+            var recognizer = new DanceAudioRecognizer((DanceAudioMatch match) => matches.Add(match));
+            var origin = Milliseconds(10000);
+            for (var index = 0; index < samples.Length; index += packetFrames * 2)
+            {
+                var length = Math.Min(packetFrames * 2, samples.Length - index);
+                recognizer.Process(samples.AsSpan(index, length).ToArray(),
+                    origin + Milliseconds(index / 2d / 48));
+            }
+
+            recognizer.AdvanceSilence(origin + Milliseconds(samples.Length / 2d / 48 + 700));
+            TestContext.Out.WriteLine($"{testCase.FileName}: " + string.Join(", ",
+                matches.Select(match =>
+                    $"{match.Direction}@{(match.Timestamp - origin) * 1000d / Stopwatch.Frequency:F1}ms/{match.Score:F3}")));
+            Assert.That(matches.Select(match => match.Direction), Is.EqualTo(testCase.Expected),
+                testCase.FileName);
+            for (var index = 0; index < matches.Count; index++)
+            {
+                var offset = (matches[index].Timestamp - origin) * 1000d / Stopwatch.Frequency;
+                Assert.That(offset, Is.EqualTo(testCase.Starts[index]).Within(1), testCase.FileName);
+                if (index > 0)
+                {
+                    var interval = (matches[index].Timestamp - matches[index - 1].Timestamp) *
+                                   1000d / Stopwatch.Frequency;
+                    Assert.That(interval,
+                        Is.EqualTo(testCase.Starts[index] - testCase.Starts[index - 1]).Within(1),
+                        testCase.FileName);
+                }
+            }
+        }
+    }
+
+    [TestCase(240)]
+    [TestCase(480)]
+    [TestCase(1024)]
+    public void Noisy_recordings_recover_verified_weak_cues_without_duplicate_peaks(int packetFrames)
+    {
+        // These anchors retain existing detections and the three inspected weak candidates.
+        var cases = new[]
+        {
+            (FileName: "dance-noisy-1.wav",
+                Expected: new[]
+                {
+                    DanceDirection.Right, DanceDirection.Up, DanceDirection.Up, DanceDirection.Left,
+                    DanceDirection.Right, DanceDirection.Right, DanceDirection.Up, DanceDirection.Up,
+                    DanceDirection.Right, DanceDirection.Right, DanceDirection.Up, DanceDirection.Up,
+                    DanceDirection.Left, DanceDirection.Left, DanceDirection.Up, DanceDirection.Up,
+                    DanceDirection.Right, DanceDirection.Up, DanceDirection.Left
+                },
+                Starts: new[]
+                {
+                    173.750, 1095.333, 1641.667, 2264.000, 3117.667, 3491.000,
+                    4060.667, 4975.583, 5141.917, 5504.583, 6728.417, 7091.083,
+                    7361.417, 8284.917, 8761.250, 9113.250, 9827.417, 10738.417, 10998.083
+                }),
+            (FileName: "dance-noisy-2.wav",
+                Expected: new[]
+                {
+                    DanceDirection.Right, DanceDirection.Left, DanceDirection.Left, DanceDirection.Right,
+                    DanceDirection.Left, DanceDirection.Up, DanceDirection.Left, DanceDirection.Up,
+                    DanceDirection.Left, DanceDirection.Right, DanceDirection.Right, DanceDirection.Up,
+                    DanceDirection.Left, DanceDirection.Left
+                },
+                Starts: new[]
+                {
+                    277.417, 733.417, 1106.750, 1248.083, 1967.000, 2422.000, 2681.667,
+                    3030.000, 3873.250, 4505.250, 4750.583, 5981.167, 6592.833, 6827.500
+                })
+        };
+
+        foreach (var testCase in cases)
+        {
+            var path = Path.Combine(TestContext.CurrentContext.TestDirectory, "TestAssets", testCase.FileName);
+            var samples = ReadSamples(File.ReadAllBytes(path));
+            var matches = RecognizeRecording(samples, packetFrames);
+            TestContext.Out.WriteLine($"{testCase.FileName}: " + string.Join(", ", matches.Select(match =>
+                $"{match.Direction}@{match.Timestamp * 1000d / Stopwatch.Frequency:F3}ms/{match.Score:F3}")));
+            Assert.That(matches.Select(match => match.Direction), Is.EqualTo(testCase.Expected), testCase.FileName);
+            for (var index = 0; index < matches.Count; index++)
+                Assert.That(matches[index].Timestamp * 1000d / Stopwatch.Frequency,
+                    Is.EqualTo(testCase.Starts[index]).Within(1), testCase.FileName);
+        }
+    }
+
+    [Test]
+    public void Background_only_sections_do_not_create_directions()
+    {
+        var path = Path.Combine(TestContext.CurrentContext.TestDirectory, "TestAssets", "dance-noisy-1.wav");
+        var samples = ReadSamples(File.ReadAllBytes(path));
+        var background = samples.AsSpan(2600 * 96, 500 * 96).ToArray();
+        Assert.That(RecognizeRecording(background, 480), Is.Empty);
+    }
+
+    [TestCase("Up")]
+    [TestCase("Left")]
+    [TestCase("Right")]
+    public void Closely_spaced_repeated_cues_remain_distinct(string directionName)
+    {
+        var template = ReadTemplate(directionName);
+        var samples = new short[48000 * 2];
+        foreach (var insertionMilliseconds in new[] { 200, 300 })
+        {
+            var offset = insertionMilliseconds * 96;
+            for (var index = 0; index < template.Length; index++)
+                samples[offset + index] += (short)(template[index] / 2);
+        }
+        var matches = RecognizeRecording(samples, 480);
+        Assert.That(matches.Select(match => match.Direction),
+            Is.EqualTo(new[] { Enum.Parse<DanceDirection>(directionName), Enum.Parse<DanceDirection>(directionName) }));
+        Assert.That((matches[1].Timestamp - matches[0].Timestamp) * 1000d / Stopwatch.Frequency,
+            Is.EqualTo(100).Within(1));
     }
 
     [TestCase("Up", 0)]
@@ -747,6 +1049,83 @@ public sealed class DanceTests
         }
     }
 
+    [TestCase(50)]
+    [TestCase(100)]
+    [TestCase(250)]
+    [NonParallelizable]
+    public async Task Playback_preserves_equal_intervals_on_a_dedicated_thread(int intervalMilliseconds)
+    {
+        const int count = 24;
+        var sequence = new DanceSequence();
+        var recordingStart = Stopwatch.GetTimestamp() - Stopwatch.Frequency * 20;
+        sequence.BeginRecording(recordingStart);
+        for (var index = 0; index < count; index++)
+            sequence.Record(new((DanceDirection)(index % 3),
+                recordingStart + Milliseconds(200 + index * intervalMilliseconds), .9));
+        var start = Stopwatch.GetTimestamp();
+        sequence.BeginPlayback(start);
+        sequence.AdvanceAudio(start);
+        var presses = new List<double>();
+        var threadIds = new HashSet<int>();
+        var usedThreadPool = false;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await WorkingSession.ReplayDanceAsync(sequence, (_, up) =>
+        {
+            threadIds.Add(Environment.CurrentManagedThreadId);
+            usedThreadPool |= Thread.CurrentThread.IsThreadPoolThread;
+            if (!up)
+                presses.Add((Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency);
+        }, cancellation.Token);
+
+        Assert.That(presses.Count, Is.EqualTo(count));
+        Assert.That(threadIds.Count, Is.EqualTo(1));
+        Assert.That(usedThreadPool, Is.False);
+        var errors = presses.Select((at, index) => at - 200 - index * intervalMilliseconds).ToArray();
+        var intervals = presses.Zip(presses.Skip(1), (first, next) => next - first).ToArray();
+        TestContext.Out.WriteLine(
+            $"spacing={intervalMilliseconds}ms, max lateness={errors.Max():F3}ms, " +
+            $"actual intervals={intervals.Min():F3}..{intervals.Max():F3}ms");
+        Assert.That(errors, Is.All.GreaterThanOrEqualTo(0).And.LessThan(8));
+        Assert.That(intervals, Is.All.EqualTo(intervalMilliseconds).Within(8));
+    }
+
+    [Test]
+    public async Task Playback_cancellation_interrupts_a_distant_timer_deadline()
+    {
+        var sequence = new DanceSequence();
+        var origin = Stopwatch.GetTimestamp() - Stopwatch.Frequency * 20;
+        sequence.BeginRecording(origin);
+        sequence.Record(new(DanceDirection.Up, origin + Milliseconds(10), .9));
+        sequence.Record(new(DanceDirection.Left, origin + Milliseconds(10_000), .9));
+        var start = Stopwatch.GetTimestamp();
+        sequence.BeginPlayback(start);
+        sequence.AdvanceAudio(start);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var events = new List<(DanceDirection Direction, bool Up)>();
+        var playback = WorkingSession.ReplayDanceAsync(sequence, (direction, up) =>
+        {
+            events.Add((direction, up));
+            if (up)
+                released.TrySetResult();
+        }, cancellation.Token);
+        await released.Task.WaitAsync(cancellation.Token);
+        await Task.Delay(20, cancellation.Token);
+        cancellation.Cancel();
+        try
+        {
+            await playback.WaitAsync(TimeSpan.FromSeconds(1));
+            Assert.Fail("Playback should be canceled while the next note is still far away.");
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        Assert.That(events, Is.EqualTo(new[]
+        {
+            (DanceDirection.Up, false), (DanceDirection.Up, true)
+        }));
+    }
+
     [TestCase(-60)]
     [TestCase(0)]
     [TestCase(110)]
@@ -780,7 +1159,253 @@ public sealed class DanceTests
         var secondRightPress = events.FindLastIndex(item => item.Direction == DanceDirection.Right && !item.Up);
         Assert.That(firstRightRelease, Is.LessThan(secondRightPress));
         Assert.That((events[^1].Timestamp - presses[^1].Timestamp) * 1000d / Stopwatch.Frequency,
-            Is.EqualTo(80).Within(35), "the offset preserves the final key's hold duration");
+            Is.EqualTo(40).Within(15), "the offset preserves the final key's hold duration");
+    }
+
+    [TestCase(40, 20, 70)]
+    [TestCase(10, 20, 100)]
+    [TestCase(120, 20, 50)]
+    [TestCase(120, 40, 30)]
+    [TestCase(200, 100, 20)]
+    [NonParallelizable]
+    public async Task Repeated_notes_shorten_holds_and_preserve_the_original_press_times(
+        int holdMilliseconds, int gapMilliseconds, int intervalMilliseconds)
+    {
+        const int count = 8;
+        var sequence = new DanceSequence();
+        var origin = Stopwatch.GetTimestamp() - Milliseconds(2000);
+        sequence.BeginRecording(origin);
+        for (var index = 0; index < count; index++)
+            sequence.Record(new(DanceDirection.Left,
+                origin + Milliseconds(200 + index * intervalMilliseconds), .9));
+        var start = Stopwatch.GetTimestamp();
+        sequence.BeginPlayback(start);
+        sequence.AdvanceAudio(start);
+        var events = new List<(bool Up, double At)>();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await WorkingSession.ReplayDanceAsync(sequence, (_, up) =>
+            events.Add((up, (Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency)),
+            cancellation.Token, keyPressMilliseconds: holdMilliseconds,
+            keyReleaseMilliseconds: gapMilliseconds);
+
+        Assert.That(events.Select(item => item.Up),
+            Is.EqualTo(Enumerable.Range(0, count * 2).Select(index => index % 2 == 1)));
+        var presses = events.Where(item => !item.Up).Select(item => item.At).ToArray();
+        var releases = events.Where(item => item.Up).Select(item => item.At).ToArray();
+        var reservedGap = Math.Min(gapMilliseconds, intervalMilliseconds / 2d);
+        var expectedHold = Math.Min(holdMilliseconds, intervalMilliseconds - reservedGap);
+        var expectedGap = intervalMilliseconds - expectedHold;
+        var intervals = presses.Zip(presses.Skip(1), (first, next) => next - first).ToArray();
+        var gaps = releases.Take(count - 1).Zip(presses.Skip(1), (up, down) => down - up).ToArray();
+        TestContext.Out.WriteLine(
+            $"hold={holdMilliseconds}ms, gap={gapMilliseconds}ms, spacing={intervalMilliseconds}ms, " +
+            $"actual intervals={intervals.Min():F3}..{intervals.Max():F3}ms, " +
+            $"actual gaps={gaps.Min():F3}..{gaps.Max():F3}ms");
+        for (var index = 0; index < count; index++)
+        {
+            Assert.That(presses[index], Is.EqualTo(200 + index * intervalMilliseconds).Within(10));
+            Assert.That(releases[index] - presses[index],
+                Is.EqualTo(index == count - 1 ? holdMilliseconds : expectedHold).Within(8));
+        }
+        Assert.That(gaps, Is.All.EqualTo(expectedGap).Within(8));
+        Assert.That(gaps, Is.All.GreaterThan(expectedGap - 2));
+    }
+
+    [TestCase(-100, 20)]
+    [TestCase(100, -20)]
+    [NonParallelizable]
+    public async Task Up_adjustment_preserves_other_directions_and_matches_the_timeline(
+        int upOffsetMilliseconds, int playbackOffsetMilliseconds)
+    {
+        var sequence = new DanceSequence();
+        var origin = Stopwatch.GetTimestamp() - Milliseconds(2000);
+        sequence.BeginRecording(origin);
+        var notes = new[]
+        {
+            new DanceNote(DanceDirection.Right, Milliseconds(200)),
+            new DanceNote(DanceDirection.Up, Milliseconds(260)),
+            new DanceNote(DanceDirection.Left, Milliseconds(320)),
+            new DanceNote(DanceDirection.Up, Milliseconds(460)),
+            new DanceNote(DanceDirection.Right, Milliseconds(520))
+        };
+        foreach (var note in notes)
+            sequence.Record(new(note.Direction, origin + note.OffsetTicks, .9));
+        var start = Stopwatch.GetTimestamp();
+        sequence.BeginPlayback(start);
+        sequence.AdvanceAudio(start);
+        var presses = new List<(DanceDirection Direction, long At)>();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await WorkingSession.ReplayDanceAsync(sequence, (direction, up) =>
+        {
+            if (!up)
+                presses.Add((direction, Stopwatch.GetTimestamp() - start));
+        }, cancellation.Token, playbackOffsetMilliseconds, upOffsetMilliseconds: upOffsetMilliseconds);
+
+        var expected = notes.Select(note => note with
+        {
+            OffsetTicks = note.OffsetTicks + Milliseconds(playbackOffsetMilliseconds +
+                (note.Direction == DanceDirection.Up ? upOffsetMilliseconds : 0))
+        }).OrderBy(note => note.OffsetTicks).ToArray();
+        var timeline = sequence.GetTimelineSnapshot(Stopwatch.GetTimestamp())!;
+        Assert.That(timeline.Notes, Is.EqualTo(expected));
+        Assert.That(presses.Select(press => press.Direction),
+            Is.EqualTo(expected.Select(note => note.Direction)));
+        for (var index = 0; index < expected.Length; index++)
+            Assert.That(presses[index].At, Is.EqualTo(expected[index].OffsetTicks).Within(Milliseconds(10)));
+        var rightPresses = presses.Where(press => press.Direction == DanceDirection.Right).ToArray();
+        Assert.That(rightPresses[1].At - rightPresses[0].At,
+            Is.EqualTo(Milliseconds(320)).Within(Milliseconds(10)));
+    }
+
+    [Test]
+    public async Task Late_adjusted_notes_do_not_repeat_previously_played_keys()
+    {
+        var sequence = new DanceSequence();
+        var origin = Stopwatch.GetTimestamp() - Milliseconds(2000);
+        sequence.BeginRecording(origin);
+        sequence.Record(new(DanceDirection.Right, origin + Milliseconds(200), .9));
+        sequence.Record(new(DanceDirection.Left, origin + Milliseconds(450), .9));
+        var start = Stopwatch.GetTimestamp();
+        sequence.BeginPlayback(start);
+        var firstPress = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var presses = new List<DanceDirection>();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var playback = WorkingSession.ReplayDanceAsync(sequence, (direction, up) =>
+        {
+            if (!up)
+            {
+                presses.Add(direction);
+                firstPress.TrySetResult();
+            }
+        }, cancellation.Token, upOffsetMilliseconds: -100);
+        await firstPress.Task.WaitAsync(cancellation.Token);
+        sequence.Record(new(DanceDirection.Up, origin + Milliseconds(220), .9));
+        sequence.AdvanceAudio(start);
+        await playback;
+        Assert.That(presses, Is.EqualTo(new[]
+        {
+            DanceDirection.Right, DanceDirection.Up, DanceDirection.Left
+        }));
+    }
+
+    [Test]
+    public async Task Repeated_direction_release_looks_past_intervening_directions()
+    {
+        var directions = new[]
+        {
+            DanceDirection.Left, DanceDirection.Right, DanceDirection.Left,
+            DanceDirection.Up, DanceDirection.Left
+        };
+        var offsets = new[] { 200, 220, 250, 275, 300 };
+        var sequence = new DanceSequence();
+        var origin = Stopwatch.GetTimestamp() - Milliseconds(2000);
+        sequence.BeginRecording(origin);
+        for (var index = 0; index < offsets.Length; index++)
+            sequence.Record(new(directions[index], origin + Milliseconds(offsets[index]), .9));
+        var start = Stopwatch.GetTimestamp();
+        sequence.BeginPlayback(start);
+        sequence.AdvanceAudio(start);
+        var events = new List<(DanceDirection Direction, bool Up, double At)>();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await WorkingSession.ReplayDanceAsync(sequence, (direction, up) =>
+            events.Add((direction, up, (Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency)),
+            cancellation.Token, keyPressMilliseconds: 120, keyReleaseMilliseconds: 20);
+
+        var presses = events.Where(item => !item.Up).ToArray();
+        Assert.That(presses.Select(item => item.Direction), Is.EqualTo(directions));
+        for (var index = 0; index < offsets.Length; index++)
+            Assert.That(presses[index].At, Is.EqualTo(offsets[index]).Within(10));
+        var leftReleases = events.Where(item => item.Direction == DanceDirection.Left && item.Up).ToArray();
+        Assert.That(leftReleases.Select(item => item.At), Is.EqualTo(new[] { 230, 280, 420 }).Within(10));
+        Assert.That(events.Single(item => item.Direction == DanceDirection.Right && item.Up).At,
+            Is.EqualTo(340).Within(10));
+        Assert.That(events.Single(item => item.Direction == DanceDirection.Up && item.Up).At,
+            Is.EqualTo(395).Within(10));
+    }
+
+    [Test]
+    public async Task Delayed_repeated_note_updates_the_current_release_deadline()
+    {
+        var sequence = new DanceSequence();
+        var origin = Stopwatch.GetTimestamp() - Milliseconds(2000);
+        sequence.BeginRecording(origin);
+        sequence.Record(new(DanceDirection.Left, origin + Milliseconds(200), .9));
+        var start = Stopwatch.GetTimestamp();
+        sequence.BeginPlayback(start);
+        var pressed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var events = new List<(bool Up, double At)>();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var playback = WorkingSession.ReplayDanceAsync(sequence, (_, up) =>
+        {
+            events.Add((up, (Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency));
+            if (!up)
+                pressed.TrySetResult();
+        }, cancellation.Token, keyPressMilliseconds: 200, keyReleaseMilliseconds: 20);
+        await pressed.Task.WaitAsync(cancellation.Token);
+        sequence.Record(new(DanceDirection.Left, origin + Milliseconds(260), .9));
+        sequence.AdvanceAudio(start);
+        await playback;
+
+        Assert.That(events.Select(item => item.Up), Is.EqualTo(new[] { false, true, false, true }));
+        Assert.That(events.Select(item => item.At), Is.EqualTo(new[] { 200, 240, 260, 460 }).Within(10));
+        Assert.That(events[2].At - events[1].At, Is.GreaterThanOrEqualTo(19));
+    }
+
+    [Test]
+    public async Task Simultaneous_repeated_notes_get_separate_pulses_without_shifting_later_notes()
+    {
+        var sequence = new DanceSequence();
+        var origin = Stopwatch.GetTimestamp() - Milliseconds(2000);
+        sequence.BeginRecording(origin);
+        for (var index = 0; index < 3; index++)
+            sequence.Record(new(DanceDirection.Left, origin + Milliseconds(200), .9));
+        sequence.Record(new(DanceDirection.Up, origin + Milliseconds(400), .9));
+        var start = Stopwatch.GetTimestamp();
+        sequence.BeginPlayback(start);
+        sequence.AdvanceAudio(start);
+        var events = new List<(DanceDirection Direction, bool Up, double At)>();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await WorkingSession.ReplayDanceAsync(sequence, (direction, up) =>
+            events.Add((direction, up, (Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency)),
+            cancellation.Token);
+
+        var leftEvents = events.Where(item => item.Direction == DanceDirection.Left).ToArray();
+        Assert.That(leftEvents.Select(item => item.Up),
+            Is.EqualTo(new[] { false, true, false, true, false, true }));
+        for (var index = 1; index < leftEvents.Length; index++)
+            Assert.That(leftEvents[index].At - leftEvents[index - 1].At, Is.GreaterThanOrEqualTo(.9));
+        Assert.That(events.Single(item => item.Direction == DanceDirection.Up && !item.Up).At,
+            Is.EqualTo(400).Within(10));
+    }
+
+    [Test]
+    public async Task Cancellation_during_the_release_interval_prevents_the_next_press()
+    {
+        var sequence = new DanceSequence();
+        var origin = Stopwatch.GetTimestamp() - Milliseconds(2000);
+        sequence.BeginRecording(origin);
+        sequence.Record(new(DanceDirection.Left, origin + Milliseconds(200), .9));
+        sequence.Record(new(DanceDirection.Left, origin + Milliseconds(260), .9));
+        var start = Stopwatch.GetTimestamp();
+        sequence.BeginPlayback(start);
+        sequence.AdvanceAudio(start);
+        var events = new List<bool>();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var playback = WorkingSession.ReplayDanceAsync(sequence, (_, up) =>
+        {
+            events.Add(up);
+            if (up)
+                cancellation.Cancel();
+        }, cancellation.Token, keyPressMilliseconds: 80);
+        try
+        {
+            await playback;
+            Assert.Fail("Playback should be canceled during the release interval.");
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        Assert.That(events, Is.EqualTo(new[] { false, true }));
     }
 
     [Test]
@@ -866,6 +1491,22 @@ public sealed class DanceTests
         using var templateStream = new MemoryStream();
         stream.CopyTo(templateStream);
         return ReadSamples(templateStream.ToArray());
+    }
+
+    private static List<DanceAudioMatch> RecognizeRecording(short[] samples, int packetFrames)
+    {
+        var matches = new List<DanceAudioMatch>();
+        var origin = Milliseconds(10000);
+        var recognizer = new DanceAudioRecognizer((DanceAudioMatch match) =>
+            matches.Add(match with { Timestamp = match.Timestamp - origin }));
+        for (var index = 0; index < samples.Length; index += packetFrames * 2)
+        {
+            var length = Math.Min(packetFrames * 2, samples.Length - index);
+            recognizer.Process(samples.AsSpan(index, length).ToArray(),
+                origin + Milliseconds(index / 96d));
+        }
+        recognizer.AdvanceSilence(origin + Milliseconds(samples.Length / 96d + 700));
+        return matches;
     }
 
     private static short[] ReadSamples(byte[] wave)
