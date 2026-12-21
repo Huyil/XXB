@@ -109,13 +109,11 @@ internal sealed partial class WorkingSession
                         playbackSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                         var playbackToken = playbackSource.Token;
                         var playbackOffsetMilliseconds = DancePlaybackOffsetMilliseconds;
-                        var upOffsetMilliseconds = DanceUpOffsetMilliseconds;
                         var keyPressMilliseconds = DanceKeyPressMilliseconds;
                         var keyReleaseMilliseconds = DanceKeyReleaseMilliseconds;
                         playbackTask = ReplayDanceAsync(sequence,
                             (direction, up) => SendDanceKey(direction, up, playbackToken), playbackToken,
-                            playbackOffsetMilliseconds, keyPressMilliseconds, keyReleaseMilliseconds,
-                            upOffsetMilliseconds);
+                            playbackOffsetMilliseconds, keyPressMilliseconds, keyReleaseMilliseconds);
                         SetDancePhase("正式演出");
                     }
                 }
@@ -144,9 +142,9 @@ internal sealed partial class WorkingSession
     internal static Task ReplayDanceAsync(DanceSequence sequence,
         Action<DanceDirection, bool> sendKey, CancellationToken cancellationToken,
         int playbackOffsetMilliseconds = 0, int keyPressMilliseconds = 40,
-        int keyReleaseMilliseconds = 20, int upOffsetMilliseconds = 0)
+        int keyReleaseMilliseconds = 20)
     {
-        sequence.SetPlaybackOffsets(playbackOffsetMilliseconds, upOffsetMilliseconds);
+        sequence.SetPlaybackOffset(playbackOffsetMilliseconds);
         return Task.Factory.StartNew(() => ReplayDance(sequence, sendKey, cancellationToken,
                 keyPressMilliseconds, keyReleaseMilliseconds),
             cancellationToken, TaskCreationOptions.LongRunning,

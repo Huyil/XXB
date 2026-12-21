@@ -205,7 +205,7 @@ internal sealed partial class WorkbenchViewModel
         var total = fish.Sum(CurrentCount);
         recognitionAllFilters =
         [
-            new RecognitionCardFilter(AllFishFilterKey, "全部鱼类", total, false, false,
+            new RecognitionCardFilter(AllFishFilterKey, "全部生物", total, false, false,
                 recognitionCardFilterKey == AllFishFilterKey, UnknownQualityBrush,
                 UnknownQualityBrush, 0, false)
         ];
@@ -387,7 +387,7 @@ internal sealed partial class WorkbenchViewModel
     {
         var hours = duration?.TotalHours ?? 0;
         var hourlyCount = hours <= 0 ? 0 : count / hours;
-        return $"{hourlyCount.ToString("0.0", CultureInfo.CurrentCulture)} 条/小时";
+        return $"{hourlyCount.ToString("0.0", CultureInfo.CurrentCulture)} /小时";
     }
 
     private sealed record RecognitionFishData(string Name, int RunCount, int TotalCount,

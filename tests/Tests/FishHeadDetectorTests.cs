@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.ML.OnnxRuntime.Tensors;
 using NUnit.Framework;
 using OpenCvSharp;
 using XXB.Core.Abstractions;
@@ -62,6 +63,32 @@ public sealed class FishHeadDetectorTests
         var frame = CreateFishFrame(45, visibleFish: true, addBrightRing: true);
 
         Assert.That(FishHeadDetector.Find(frame, CreateCandidate(45)), Is.Null);
+    }
+
+    [Test]
+    public void Yolo_decoded_candidate_projects_to_the_head_side_of_the_same_box()
+    {
+        var frame = CreateFishFrame(0, visibleFish: true);
+        var expected = CreateCandidate(0);
+        var tensor = new DenseTensor<float>(new[] { 1, 1, 6 });
+        tensor[0, 0, 0] = (float)((expected.Point.X - expected.Width / 2) / 2);
+        tensor[0, 0, 1] = (float)((expected.Point.Y - expected.Height / 2) / 2);
+        tensor[0, 0, 2] = (float)((expected.Point.X + expected.Width / 2) / 2);
+        tensor[0, 0, 3] = (float)((expected.Point.Y + expected.Height / 2) / 2);
+        tensor[0, 0, 4] = .95f;
+        var detections = YoloModel.DecodeFish(frame, tensor, 1, 0, 0, .3f, null, null,
+            includeBoxes: true, searchRegion: null, overlapThreshold: 50, includeFishCandidates: true);
+        var candidate = detections.FishCandidates!.Single();
+
+        Assert.That(candidate.Point, Is.EqualTo(expected.Point));
+        Assert.That(candidate.Width, Is.EqualTo(expected.Width));
+        Assert.That(candidate.Height, Is.EqualTo(expected.Height));
+
+        var point = FishHeadDetector.Find(frame, candidate);
+
+        Assert.That(point, Is.Not.Null);
+        Assert.That(point!.Value.X, Is.EqualTo(expected.Point.X - expected.Width / 2).Within(1));
+        Assert.That(point.Value.Y, Is.EqualTo(expected.Point.Y).Within(45));
     }
 
     private static FishCandidate CreateCandidate(double angleDegrees)

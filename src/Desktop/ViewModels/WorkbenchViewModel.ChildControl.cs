@@ -472,8 +472,8 @@ internal sealed partial class WorkbenchViewModel
         }
         childRecognition.Update(response.RecognitionRunRuntime ?? "", response.RecognitionRunTotalCount,
             response.RecognitionRuntime ?? "", response.RecognitionTotalCount,
-            response.RecognitionRunEfficiency ?? "0.0 条/小时",
-            response.RecognitionEfficiency ?? "0.0 条/小时",
+            response.RecognitionRunEfficiency ?? "0.0 /小时",
+            response.RecognitionEfficiency ?? "0.0 /小时",
             response.RecognitionFish ?? []);
 
         foreach (var entry in response.Logs.OrderBy(entry => entry.Sequence))
@@ -795,8 +795,8 @@ internal sealed class ChildRecognitionSnapshot : INotifyPropertyChanged
     private int runTotalCount;
     private string runtime = "00:00:00";
     private int totalCount;
-    private string runEfficiency = "0.0 条/小时";
-    private string efficiency = "0.0 条/小时";
+    private string runEfficiency = "0.0 /小时";
+    private string efficiency = "0.0 /小时";
     private IReadOnlyList<ChildControlRecognitionFish> fish = [];
     private IReadOnlyList<RecognitionCardFilter> allFilters = [];
     private IReadOnlyList<RecognitionCardFilter> qualityFilters = [];
@@ -920,7 +920,7 @@ internal sealed class ChildRecognitionSnapshot : INotifyPropertyChanged
         var total = visibleFish.Sum(CurrentCount);
         allFilters =
         [
-            new RecognitionCardFilter(WorkbenchViewModel.AllFishFilterKey, "全部鱼类", total, false, false,
+            new RecognitionCardFilter(WorkbenchViewModel.AllFishFilterKey, "全部生物", total, false, false,
                 selectedFilterKey == WorkbenchViewModel.AllFishFilterKey,
                 WorkbenchViewModel.UnknownQualityBrush, WorkbenchViewModel.UnknownQualityBrush, 0, false)
         ];

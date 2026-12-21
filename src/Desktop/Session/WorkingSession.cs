@@ -347,8 +347,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public bool DanceOverlayEnabled => settings.DanceOverlayEnabled;
     public int DancePlaybackOffsetMilliseconds =>
         Math.Clamp(settings.DancePlaybackOffsetMilliseconds, -500, 500);
-    public int DanceUpOffsetMilliseconds =>
-        Math.Clamp(settings.DanceUpOffsetMilliseconds, -200, 200);
     public int DanceKeyPressMilliseconds =>
         Math.Clamp(settings.DanceKeyPressMilliseconds, 10, 200);
     public int DanceKeyReleaseMilliseconds =>
@@ -576,16 +574,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             return;
 
         settings = settings with { DanceKeyPressMilliseconds = milliseconds };
-        SaveSettings();
-    }
-
-    public void SetDanceUpOffsetMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, -200, 200);
-        if (DanceUpOffsetMilliseconds == milliseconds)
-            return;
-
-        settings = settings with { DanceUpOffsetMilliseconds = milliseconds };
         SaveSettings();
     }
 
@@ -1125,7 +1113,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     {
         if (settings.Catalog is { } imported)
         {
-            var entries = CreatureCatalog.ReadLegacyEntries(imported);
+            var entries = RefineInsectHabitats(CreatureCatalog.ReadLegacyEntries(imported));
             return imported.GetProperty("version").GetInt32() == 1
                 ? CreatureCatalog.ApplyVerifiedQualities(entries, VerifiedCatalog())
                 : entries;
@@ -1133,8 +1121,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         if (store.Read<Dictionary<string, string>>(CatalogFile) is { } earlier)
         {
             var legacyEntries = earlier.Select(entry =>
-                new CatalogEntry(CreatureCatalog.StableId(entry.Value, entry.Key), entry.Key, entry.Value));
-            return CreatureCatalog.ApplyVerifiedQualities(legacyEntries, VerifiedCatalog());
+                new CatalogEntry(CreatureCatalog.StableId(entry.Value, entry.Key), entry.Key, entry.Value)).ToArray();
+            return CreatureCatalog.ApplyVerifiedQualities(RefineInsectHabitats(legacyEntries), VerifiedCatalog());
         }
         return VerifiedCatalog();
     }
@@ -1143,11 +1131,16 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         verifiedCatalog ??= CreatureCatalog.ReadWorkbookEntries(
             Path.Combine(AppContext.BaseDirectory, "assets", "creature_catalog.xlsx"));
 
+    private IReadOnlyList<CatalogEntry> RefineInsectHabitats(IReadOnlyList<CatalogEntry> entries) =>
+        entries.Any(entry => entry.Habitat == "昆虫")
+            ? CreatureCatalog.ApplyVerifiedInsectHabitats(entries, VerifiedCatalog())
+            : entries;
+
     public void SaveCatalog(IReadOnlyList<CatalogEntry> entries)
     {
         if (running.ContainsKey(ModuleId.Recognition))
             throw new InvalidOperationException("请先停止获取统计。");
-        var document = CreatureCatalog.ToDocument(entries);
+        var document = CreatureCatalog.ToDocument(RefineInsectHabitats(entries));
         ReplaceCatalog(settings with { Catalog = document }, CreatureCatalog.ReadLegacyEntries(document));
         Log(LogLevel.Normal, "获取统计", "已保存生物目录");
         Notify();
@@ -1572,8 +1565,7 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         ModuleHotkey? DanceHotkey = null,
         int DancePlaybackOffsetMilliseconds = 0,
         int DanceKeyPressMilliseconds = 40,
-        int DanceKeyReleaseMilliseconds = 20,
-        int DanceUpOffsetMilliseconds = 0)
+        int DanceKeyReleaseMilliseconds = 20)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));

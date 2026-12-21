@@ -18,6 +18,9 @@ internal sealed partial class WorkingSession
     /// <summary>旧的「寻路时找鱼」纵向起点与旧的鼠标发送周期，仅用于把内置模板迁到新默认值。</summary>
     private static readonly WindowRegion PreviousDefaultPatrolFindRegion =
         new(0, 211, WindowRegion.ReferenceWidth, 469);
+    private static readonly WindowRegion PreviousDefaultLakePatrolFindRegion =
+        new(0, 150, WindowRegion.ReferenceWidth, 469);
+    private static readonly WindowRegion BuiltinLakePatrolFindRegion = new(200, 150, 1720, 470);
     private const int PreviousDefaultMouseStepMilliseconds = 8;
     /// <summary>停巡线命中率的上一个默认值（70%），仅用于把内置模板迁到新的 50%。</summary>
     private const int PreviousDefaultSightingHitPercent = 70;
@@ -29,7 +32,7 @@ internal sealed partial class WorkingSession
     private const int PreviousDefaultWhiteLineRadiusGrowth = 182;
     /// <summary>月卡搜索区域的旧默认值，仅用于把配置与内置模板迁到整幅宽度。</summary>
     private static readonly WindowRegion PreviousDefaultMonthCardRegion = new(1100, 580, 130, 120);
-    internal const int BuiltinPresetVersion = 21;
+    internal const int BuiltinPresetVersion = 23;
     private const string ReelOnlyTemplateName = "仅识别拉线（后台）";
     private const string DefaultFishingTemplateName = ReelOnlyTemplateName;
 
@@ -57,6 +60,7 @@ internal sealed partial class WorkingSession
             templates = MigrateBuiltinWhiteLineRing(templates);
             templates = MigrateBuiltinCenterRange(templates);
             templates = MigrateBuiltinWhiteLineTurn(templates);
+            templates = MigrateBuiltinLakeDefaults(templates);
             migrateTemplates = true;
         }
         var builtins = CreateBuiltinPresets(version);
@@ -92,10 +96,16 @@ internal sealed partial class WorkingSession
         {
             RightEnd = 70,
             MouseScaleX = 3.2,
-            Find = new(TurnSpeed: 1500) { GeneralRegion = new(0, 108, 1920, 972) },
+            Find = new(TurnSpeed: 1500)
+            {
+                GeneralRegion = new(0, 108, 1920, 972),
+                PatrolRegion = BuiltinLakePatrolFindRegion,
+                SightingWindowMilliseconds = 500,
+                SightingHitPercent = 30
+            },
             StaminaVision = new() { Region = BuiltinStaminaRegion },
             LineTurn = 150,
-            WhiteLine = new(InnerRadius: 150, OuterRadius: 531, RadiusGrowth: 50, FeetGap: 58, MinimumPoints: 86,
+            WhiteLine = new(FeetX: 1000, FeetY: 740, InnerRadius: 150, OuterRadius: 531, RadiusGrowth: 50, FeetGap: 58, MinimumPoints: 86,
                 MaximumHalfWidth: 35, TopComponents: 2, Arc: 110, ArcStart: 105, ResumeFrom: 133, ResumeTo: 165,
                 InnerRing: true),
             ReelVision = new() { BiteRegion = new(206, 123, 1531, 724) },
@@ -105,7 +115,13 @@ internal sealed partial class WorkingSession
         var sea = lake with
         {
             PatrolMethod = PatrolMethod.Coastline,
-            Find = lake.Find with { PatrolRegion = new(0, 150, WindowRegion.ReferenceWidth, 469) },
+            Find = lake.Find with
+            {
+                PatrolRegion = new(0, 150, WindowRegion.ReferenceWidth, 469),
+                SightingWindowMilliseconds = FindFishOptions.DefaultSightingWindowMilliseconds,
+                SightingHitPercent = FindFishOptions.DefaultSightingHitPercent
+            },
+            WhiteLine = lake.WhiteLine with { FeetX = 960, FeetY = 680 },
             ReelVision = lake.ReelVision with { TensionRegion = new(400, 300, 1131, 350) },
             Coastline = new(TargetX: 43, DockCooldown: 0, TurnSpeed: 1400, MinimumTurnSpeed: 900)
         };
@@ -117,7 +133,8 @@ internal sealed partial class WorkingSession
             presets.Add(new("海钓", null,
                 new(sea, Settings.Default.Fish, line, false, KeepInferenceDevices: true)));
             presets.Add(new("湖钓", null,
-                new(lake, Settings.Default.Fish, line, false, KeepInferenceDevices: true)));
+                new(lake with { WhiteLine = lake.WhiteLine with { FeetY = 740 } },
+                    Settings.Default.Fish, line, false, KeepInferenceDevices: true)));
         }
         if (version < 2)
         {
@@ -383,6 +400,55 @@ internal sealed partial class WorkingSession
                 options = options with { WhiteLine = options.WhiteLine with { TurnDecayPercent = 4 } };
                 changed = true;
             }
+            return changed ? item with { Preset = preset with { Options = options } } : item;
+        }).ToArray();
+
+    private static FishingTemplateEntry[] MigrateBuiltinLakeDefaults(
+        IReadOnlyList<FishingTemplateEntry> entries) =>
+        entries.Select(item =>
+        {
+            if (item.Name != "湖钓" ||
+                item.Preset is not { } preset)
+                return item;
+
+            var options = preset.Options;
+            var changed = false;
+            var whiteLine = options.WhiteLine;
+            if (whiteLine.FeetX == 960)
+            {
+                whiteLine = whiteLine with { FeetX = 1000 };
+                changed = true;
+            }
+            if (whiteLine.FeetY == 680)
+            {
+                whiteLine = whiteLine with { FeetY = 740 };
+                changed = true;
+            }
+            if (changed)
+                options = options with { WhiteLine = whiteLine };
+
+            var find = options.Find;
+            if (find is not null)
+            {
+                if (find.PatrolRegion.Normalize() == PreviousDefaultLakePatrolFindRegion)
+                {
+                    find = find with { PatrolRegion = BuiltinLakePatrolFindRegion };
+                    changed = true;
+                }
+                if (find.SightingWindowMilliseconds == FindFishOptions.DefaultSightingWindowMilliseconds)
+                {
+                    find = find with { SightingWindowMilliseconds = 500 };
+                    changed = true;
+                }
+                if (find.SightingHitPercent == FindFishOptions.DefaultSightingHitPercent)
+                {
+                    find = find with { SightingHitPercent = 30 };
+                    changed = true;
+                }
+                if (!ReferenceEquals(find, options.Find))
+                    options = options with { Find = find };
+            }
+
             return changed ? item with { Preset = preset with { Options = options } } : item;
         }).ToArray();
 

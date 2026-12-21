@@ -10,6 +10,8 @@ namespace XXB.Windows.Storage;
 
 public static class CreatureCatalog
 {
+    private const string LegacyInsectHabitat = "昆虫";
+
     public static IReadOnlyList<CatalogEntry> ReadLegacyEntries(JsonElement document)
     {
         var entries = new List<CatalogEntry>();
@@ -82,6 +84,33 @@ public static class CreatureCatalog
         }).ToArray();
     }
 
+    public static IReadOnlyList<CatalogEntry> ApplyVerifiedInsectHabitats(
+        IReadOnlyList<CatalogEntry> entries,
+        IReadOnlyList<CatalogEntry> verifiedEntries)
+    {
+        if (!entries.Any(entry => entry.Habitat == LegacyInsectHabitat))
+            return entries;
+
+        var verified = verifiedEntries.ToLookup(entry => entry.Name, StringComparer.Ordinal);
+        var names = entries.ToLookup(entry => entry.Name, StringComparer.Ordinal);
+        return entries.Select(entry =>
+        {
+            if (entry.Habitat != LegacyInsectHabitat || names[entry.Name].Count() != 1)
+                return entry;
+
+            var matches = verified[entry.Name];
+            if (matches.Count() != 1)
+                return entry;
+
+            // Refined workbook rows retain the ID of their original catalog group.
+            var source = matches.First();
+            return source.Habitat != LegacyInsectHabitat &&
+                source.Id == StableId(LegacyInsectHabitat, entry.Name)
+                ? entry with { Habitat = source.Habitat }
+                : entry;
+        }).ToArray();
+    }
+
     public static IReadOnlyList<CatalogEntry> ReadWorkbookEntries(string path)
     {
         using var archive = ZipFile.OpenRead(path);
@@ -110,6 +139,8 @@ public static class CreatureCatalog
         var habitatColumn = rows[0].Single(cell => cell.Value == "出没地").Key;
         var qualityColumn = rows[0].Where(cell => cell.Value == "品质")
             .Select(cell => cell.Key).FirstOrDefault();
+        var originalHabitatColumn = rows[0].Where(cell => cell.Value == "原分类")
+            .Select(cell => cell.Key).FirstOrDefault();
         var result = new List<CatalogEntry>();
         var seen = new HashSet<(string, string)>();
         foreach (var row in rows.Skip(1))
@@ -117,8 +148,11 @@ public static class CreatureCatalog
             var name = row.GetValueOrDefault(nameColumn);
             var habitat = row.GetValueOrDefault(habitatColumn);
             if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(habitat) && seen.Add((habitat, name)))
-                result.Add(new(StableId(habitat, name), name, habitat,
+            {
+                var originalHabitat = originalHabitatColumn is null ? null : row.GetValueOrDefault(originalHabitatColumn);
+                result.Add(new(StableId(string.IsNullOrEmpty(originalHabitat) ? habitat : originalHabitat, name), name, habitat,
                     qualityColumn is not null ? QualityLabel(row.GetValueOrDefault(qualityColumn)) : "未标注"));
+            }
         }
         return result;
     }

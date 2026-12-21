@@ -1,6 +1,8 @@
 using System.IO;
+using System.Text.Json;
 using NUnit.Framework;
 using XXB.Core.CreatureOcr;
+using XXB.Desktop.Session;
 using XXB.Windows.Storage;
 
 namespace XXB.Tests;
@@ -69,7 +71,7 @@ public sealed class RecognitionHistoryTests
     }
 
     [Test]
-    public void Public_beta_catalog_reads_as_four_unique_category_groups()
+    public void Public_beta_catalog_reads_unique_names_and_verified_insect_habitats()
     {
         var path = Path.Combine(TestContext.CurrentContext.TestDirectory, "assets", "creature_catalog.xlsx");
         var entries = CreatureCatalog.ReadWorkbookEntries(path);
@@ -77,14 +79,79 @@ public sealed class RecognitionHistoryTests
 
         Assert.That(entries, Has.Count.EqualTo(322));
         Assert.That(locations, Has.Count.EqualTo(322));
-        Assert.That(locations.Values.Count(category => category == "河鱼"), Is.EqualTo(74));
         Assert.That(locations.Values.Count(category => category == "海鱼"), Is.EqualTo(68));
         Assert.That(locations.Values.Count(category => category == "赶海生物"), Is.EqualTo(82));
-        Assert.That(locations.Values.Count(category => category == "昆虫"), Is.EqualTo(98));
+        Assert.That(locations.Values, Does.Not.Contain("昆虫"));
+        var insects = entries.Where(entry => entry.Id == CreatureCatalog.StableId("昆虫", entry.Name))
+            .GroupBy(entry => entry.Habitat)
+            .ToDictionary(group => group.Key, group => group.Count());
+        Assert.That(insects, Is.EquivalentTo(new Dictionary<string, int>
+        {
+            ["空中"] = 34, ["树木枝干上"] = 21, ["草地"] = 14, ["花朵附近"] = 11,
+            ["河流"] = 6, ["灌木丛附近"] = 5, ["矿石附近"] = 5, ["作物附近"] = 1, ["崖壁"] = 1
+        }));
+        Assert.That(locations.Values.Count(category => category == "河流"), Is.EqualTo(50));
         var history = new RecognitionHistory(locations, new Dictionary<string, int>());
         Assert.That(history.Observe("黑珍珠鱂"), Is.EqualTo("黑珍珠鱂"));
-        Assert.That(locations["黑珍珠鳉"], Is.EqualTo("河鱼"));
-        Assert.That(locations["黑珍珠鱂"], Is.EqualTo("河鱼"));
+        Assert.That(locations["黑珍珠鳉"], Is.EqualTo("平原湖泊"));
+        Assert.That(locations["黑珍珠鱂"], Is.EqualTo("平原湖泊"));
+        Assert.That(locations["暴风雪豹纹守宫"], Is.EqualTo("崖壁"));
+        Assert.That(locations["幸运的弧丽金龟"], Is.EqualTo("树木枝干上"));
+    }
+
+    [TestCase(0, "金色")]
+    [TestCase(1, "金色")]
+    [TestCase(2, "蓝色")]
+    public void Saved_catalog_uses_verified_insect_habitats_without_changing_user_data(
+        int version, string expectedQuality)
+    {
+        var root = Path.Combine(TestContext.CurrentContext.TestDirectory, $"insect-catalog-{Guid.NewGuid():N}");
+        var store = new PortableStore(root);
+        var totals = new Dictionary<string, int> { ["电蛱蝶"] = 7, ["海角蜜蜂"] = 3 };
+        try
+        {
+            var entries = new CatalogEntry[]
+            {
+                new("saved-id", "电蛱蝶", "昆虫", "蓝色"),
+                new("other-id", "海角蜜蜂", "我的花园", "金色"),
+                new("custom-id", "自定义昆虫", "昆虫", "白色"),
+                new("fish-id", "草鱼", "昆虫", "白色"),
+            };
+            if (version == 0)
+            {
+                store.Write("config/creature-catalog.json", entries.ToDictionary(entry => entry.Name, entry => entry.Habitat));
+                store.Write("config/settings.json", new { CreatureTotals = totals });
+            }
+            else
+            {
+                var document = CreatureCatalog.ToDocument(entries);
+                store.Write("config/settings.json", new
+                {
+                    Catalog = new { version, categories = document.GetProperty("categories") },
+                    CreatureTotals = totals
+                });
+            }
+
+            using var session = new WorkingSession(store);
+            var catalog = session.GetCatalog();
+            var locations = CreatureCatalog.Locations(catalog);
+            Assert.That(locations["电蛱蝶"], Is.EqualTo("空中"));
+            Assert.That(locations["海角蜜蜂"], Is.EqualTo("我的花园"));
+            Assert.That(locations["自定义昆虫"], Is.EqualTo("昆虫"));
+            Assert.That(locations["草鱼"], Is.EqualTo("昆虫"));
+            Assert.That(catalog.Single(entry => entry.Name == "电蛱蝶"),
+                Is.EqualTo(new CatalogEntry(version == 0 ? CreatureCatalog.StableId("昆虫", "电蛱蝶") : "saved-id",
+                    "电蛱蝶", "空中", expectedQuality)));
+
+            session.SaveCatalog(catalog);
+            Assert.That(session.GetCatalog(), Is.EquivalentTo(catalog));
+            Assert.That(store.Read<JsonElement>("config/settings.json").GetProperty("CreatureTotals")
+                .Deserialize<Dictionary<string, int>>(), Is.EquivalentTo(totals));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private static RecognitionHistory CreateHistory() =>

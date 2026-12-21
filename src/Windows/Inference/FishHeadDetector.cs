@@ -53,19 +53,23 @@ public static class FishHeadDetector
         using var bright = new Mat();
         Cv2.InRange(hsv, new Scalar(0, 0, 238), new Scalar(179, 110, 255), bright);
         using var brightInBox = new Mat(bright, fishBox);
-        if (Cv2.CountNonZero(brightInBox) / (double)(fishBox.Width * fishBox.Height) >= .025)
+        var brightRatio = Cv2.CountNonZero(brightInBox) / (double)(fishBox.Width * fishBox.Height);
+        if (brightRatio >= .015 && CoversAllQuadrants(brightInBox))
             return null;
 
+        // Restore the ROI's original aspect ratio for the shape analysis after resizing.
+        var analysisScaleX = region.Width / (double)AnalysisSize;
+        var analysisScaleY = region.Height / (double)AnalysisSize;
         var masks = BuildAdaptiveMasks(lab, fishBox);
         var analyses = new List<(string Family, bool Loose, DirectionResult Result)>(masks.Count * 2);
         foreach (var method in masks)
         {
             using var strictMask = CreateAdaptiveMask(method.Values, method.MinimumThreshold, fishBox, bright);
-            if (TryAnalyzeMask(strictMask, fishBox, out var strict))
+            if (TryAnalyzeMask(strictMask, fishBox, analysisScaleX, analysisScaleY, out var strict))
                 analyses.Add((method.Name, false, strict));
 
             using var looseMask = CreateAdaptiveMask(method.Values, method.MinimumThreshold, fishBox, bright, .72);
-            if (TryAnalyzeMask(looseMask, fishBox, out var loose))
+            if (TryAnalyzeMask(looseMask, fishBox, analysisScaleX, analysisScaleY, out var loose))
                 analyses.Add((method.Name, true, loose));
         }
 
@@ -84,7 +88,7 @@ public static class FishHeadDetector
         Cv2.InRange(hsv, new Scalar(0, 0, 238), new Scalar(179, 110, 255), brightMask);
         Cv2.BitwiseNot(brightMask, notBright);
         Cv2.BitwiseAnd(foreground, notBright, foreground);
-        if (!TryAnalyzeMask(foreground, fishBox, out var grabCut))
+        if (!TryAnalyzeMask(foreground, fishBox, analysisScaleX, analysisScaleY, out var grabCut))
             return null;
 
         var aligned = analyses.Select(item => item.Result).ToArray();
@@ -125,6 +129,28 @@ public static class FishHeadDetector
         Cv2.InRange(labels, new Scalar(3), new Scalar(3), probable);
         Cv2.BitwiseOr(definite, probable, foreground);
         return foreground;
+    }
+
+    private static bool CoversAllQuadrants(Mat brightInBox)
+    {
+        using var continuous = brightInBox.Clone();
+        continuous.GetArray(out byte[] pixels);
+        var width = brightInBox.Width;
+        var height = brightInBox.Height;
+        var halfWidth = width / 2;
+        var halfHeight = height / 2;
+        var counts = new int[4];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            if (pixels[y * width + x] == 0)
+                continue;
+
+            var quadrant = (y < halfHeight ? 0 : 2) + (x < halfWidth ? 0 : 1);
+            counts[quadrant]++;
+        }
+
+        return counts.All(count => count >= 2);
     }
 
     private static List<AdaptiveMask> BuildAdaptiveMasks(Mat lab, Rect fishBox)
@@ -264,7 +290,8 @@ public static class FishHeadDetector
             : values[middle];
     }
 
-    private static bool TryAnalyzeMask(Mat source, Rect fishBox, out DirectionResult result)
+    private static bool TryAnalyzeMask(
+        Mat source, Rect fishBox, double analysisScaleX, double analysisScaleY, out DirectionResult result)
     {
         result = default;
         using var mask = source.Clone();
@@ -312,8 +339,8 @@ public static class FishHeadDetector
                 pixel.Y < fishBox.Y || pixel.Y >= fishBox.Bottom)
                 continue;
             insideCount++;
-            meanX += pixel.X;
-            meanY += pixel.Y;
+            meanX += pixel.X * analysisScaleX;
+            meanY += pixel.Y * analysisScaleY;
         }
 
         if (insideCount < pixels.Length * .81)
@@ -325,8 +352,8 @@ public static class FishHeadDetector
         double covariance = 0;
         foreach (var pixel in pixels)
         {
-            var dx = pixel.X - meanX;
-            var dy = pixel.Y - meanY;
+            var dx = pixel.X * analysisScaleX - meanX;
+            var dy = pixel.Y * analysisScaleY - meanY;
             varianceX += dx * dx;
             varianceY += dy * dy;
             covariance += dx * dy;
@@ -352,8 +379,8 @@ public static class FishHeadDetector
         var maximum = double.NegativeInfinity;
         for (var index = 0; index < pixels.Length; index++)
         {
-            var dx = pixels[index].X - meanX;
-            var dy = pixels[index].Y - meanY;
+            var dx = pixels[index].X * analysisScaleX - meanX;
+            var dy = pixels[index].Y * analysisScaleY - meanY;
             var projection = dx * axisX + dy * axisY;
             projections[index] = projection;
             perpendicular[index] = dx * normalX + dy * normalY;
@@ -370,9 +397,10 @@ public static class FishHeadDetector
             Math.Max(spreadX / (double)fishBox.Width, spreadY / (double)fishBox.Height) < .55)
             return false;
 
-        var centerOffset = Math.Abs(axisX * (meanY - (fishBox.Y + fishBox.Height / 2d)) -
-                                    axisY * (meanX - (fishBox.X + fishBox.Width / 2d)));
-        if (centerOffset > AnalysisSize * .21)
+        var centerX = (fishBox.X + fishBox.Width / 2d) * analysisScaleX;
+        var centerY = (fishBox.Y + fishBox.Height / 2d) * analysisScaleY;
+        var centerOffset = Math.Abs(axisX * (meanY - centerY) - axisY * (meanX - centerX));
+        if (centerOffset > AnalysisSize * Math.Min(analysisScaleX, analysisScaleY) * .21)
             return false;
 
         var counts = new int[12];
@@ -408,8 +436,8 @@ public static class FishHeadDetector
             return false;
         var head = directionScore > 0 ? highMean : lowMean;
         var tail = directionScore > 0 ? lowMean : highMean;
-        var directionX = head.X - tail.X;
-        var directionY = head.Y - tail.Y;
+        var directionX = (head.X - tail.X) * analysisScaleX;
+        var directionY = (head.Y - tail.Y) * analysisScaleY;
         var length = Math.Sqrt(directionX * directionX + directionY * directionY);
         if (length < 2)
             return false;

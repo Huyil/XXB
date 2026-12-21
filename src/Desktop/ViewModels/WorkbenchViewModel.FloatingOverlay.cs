@@ -207,12 +207,6 @@ internal sealed partial class WorkbenchViewModel
         }
     }
 
-    public int DanceUpOffsetMilliseconds
-    {
-        get => session.DanceUpOffsetMilliseconds;
-        set => session.SetDanceUpOffsetMilliseconds(value);
-    }
-
     public int DanceKeyPressMilliseconds
     {
         get => session.DanceKeyPressMilliseconds;

@@ -1185,11 +1185,6 @@ internal sealed class ModuleRow : INotifyPropertyChanged
         get => owner.DancePlaybackOffsetMilliseconds;
         set => owner.DancePlaybackOffsetMilliseconds = value;
     }
-    public int DanceUpOffsetMilliseconds
-    {
-        get => owner.DanceUpOffsetMilliseconds;
-        set => owner.DanceUpOffsetMilliseconds = value;
-    }
     public int DanceKeyPressMilliseconds
     {
         get => owner.DanceKeyPressMilliseconds;

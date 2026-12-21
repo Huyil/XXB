@@ -13,7 +13,11 @@ internal enum DanceDirection
     Right
 }
 
-internal readonly record struct DanceAudioMatch(DanceDirection Direction, long Timestamp, double Score);
+internal readonly record struct DanceAudioMatch(
+    DanceDirection Direction,
+    long Timestamp,
+    double Score,
+    long DurationTicks = 0);
 
 internal sealed class DanceAudioRecognizer
 {
@@ -200,7 +204,7 @@ internal sealed class DanceAudioRecognizer
         pendingRecordedMatch = null;
         var template = templates[(int)match.Direction];
         var timestamp = audio.TimestampAt(match.Start) - template.OnsetOffsetTicks;
-        recordedMatches.Enqueue(new(match.Direction, timestamp, match.Score), timestamp);
+        recordedMatches.Enqueue(new(match.Direction, timestamp, match.Score, template.DurationTicks), timestamp);
     }
 
     private void AdvanceRecordedMatches(long timestamp)
@@ -362,9 +366,11 @@ internal sealed class DanceAudioRecognizer
         var earlyEnergy = Energy(templateLeft.AsSpan(0, EarlyTemplateLength)) +
                           Energy(templateRight.AsSpan(0, EarlyTemplateLength));
         var (verificationOffset, verificationEnergy) = FindVerificationWindow(templateLeft, templateRight);
+        var durationTicks = (long)Math.Round(frameCount / (double)SampleRate * Stopwatch.Frequency) +
+                            Stopwatch.Frequency * onsetOffsetMilliseconds / 1000;
         return new Template(direction, templateLeft, templateRight, energy, earlyEnergy,
             verificationOffset, verificationEnergy,
-            Stopwatch.Frequency * onsetOffsetMilliseconds / 1000);
+            Stopwatch.Frequency * onsetOffsetMilliseconds / 1000, durationTicks);
     }
 
     private static (int Offset, double Energy) FindVerificationWindow(float[] left, float[] right)
@@ -447,7 +453,8 @@ internal sealed class DanceAudioRecognizer
         double EarlyEnergy,
         int VerificationOffset,
         double VerificationEnergy,
-        long OnsetOffsetTicks)
+        long OnsetOffsetTicks,
+        long DurationTicks)
     {
         public int Length => Left.Length;
     }

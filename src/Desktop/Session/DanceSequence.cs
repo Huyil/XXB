@@ -21,7 +21,6 @@ internal sealed class DanceSequence
     private long? recordingEndedAt;
     private long analyzedThrough = long.MinValue;
     private long playbackOffsetTicks;
-    private long upOffsetTicks;
 
     internal long PlaybackStartedAt { get; private set; }
     internal bool IsRecording { get; private set; }
@@ -41,7 +40,6 @@ internal sealed class DanceSequence
             recordingEndedAt = null;
             analyzedThrough = long.MinValue;
             playbackOffsetTicks = 0;
-            upOffsetTicks = 0;
             PlaybackStartedAt = 0;
             IsRecording = true;
         }
@@ -68,20 +66,19 @@ internal sealed class DanceSequence
                 match.Timestamp < recordingStartedAt ||
                 recordingEndedAt.HasValue && match.Timestamp >= recordingEndedAt.Value)
                 return false;
-            notes.Add(new(match.Direction, match.Timestamp - recordingStartedAt));
+            var targetTimestamp = match.Timestamp + match.DurationTicks / 2;
+            notes.Add(new(match.Direction, targetTimestamp - recordingStartedAt));
             RefreshNotesSnapshot();
             return true;
         }
     }
 
-    internal void SetPlaybackOffsets(int playbackOffsetMilliseconds, int upOffsetMilliseconds)
+    internal void SetPlaybackOffset(int playbackOffsetMilliseconds)
     {
         lock (gate)
         {
             playbackOffsetTicks = (long)Math.Round(
                 playbackOffsetMilliseconds * (double)Stopwatch.Frequency / 1000);
-            upOffsetTicks = (long)Math.Round(
-                upOffsetMilliseconds * (double)Stopwatch.Frequency / 1000);
             RefreshNotesSnapshot();
         }
     }
@@ -90,8 +87,7 @@ internal sealed class DanceSequence
     {
         notesSnapshot = Array.AsReadOnly(notes.Select(note => note with
         {
-            OffsetTicks = Math.Max(0, note.OffsetTicks + playbackOffsetTicks +
-                (note.Direction == DanceDirection.Up ? upOffsetTicks : 0))
+            OffsetTicks = Math.Max(0, note.OffsetTicks + playbackOffsetTicks)
         }).OrderBy(note => note.OffsetTicks).ToArray());
     }
 

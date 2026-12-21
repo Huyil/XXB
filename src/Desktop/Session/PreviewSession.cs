@@ -35,7 +35,6 @@ internal sealed class PreviewSession : IWorkbenchSession
     private bool danceOverlayEnabled = true;
     private DanceOverlayOptions danceOverlayAppearance = DanceOverlayOptions.Default;
     private int dancePlaybackOffsetMilliseconds;
-    private int danceUpOffsetMilliseconds;
     private int danceKeyPressMilliseconds = 40;
     private int danceKeyReleaseMilliseconds = 20;
     private bool houseFamilyAutomationRunning;
@@ -99,7 +98,6 @@ internal sealed class PreviewSession : IWorkbenchSession
     public bool DanceOverlayEnabled => danceOverlayEnabled;
     public DanceOverlayOptions DanceOverlayAppearance => danceOverlayAppearance;
     public int DancePlaybackOffsetMilliseconds => dancePlaybackOffsetMilliseconds;
-    public int DanceUpOffsetMilliseconds => danceUpOffsetMilliseconds;
     public int DanceKeyPressMilliseconds => danceKeyPressMilliseconds;
     public int DanceKeyReleaseMilliseconds => danceKeyReleaseMilliseconds;
     public string SelectedHouseFamily => SelectedHouseFamilyEntry?.Family ?? HouseFamilyAutomationCatalog.DefaultFamily;
@@ -381,15 +379,6 @@ internal sealed class PreviewSession : IWorkbenchSession
         if (danceKeyPressMilliseconds == milliseconds)
             return;
         danceKeyPressMilliseconds = milliseconds;
-        Changed?.Invoke(this, EventArgs.Empty);
-    }
-
-    public void SetDanceUpOffsetMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, -200, 200);
-        if (danceUpOffsetMilliseconds == milliseconds)
-            return;
-        danceUpOffsetMilliseconds = milliseconds;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
