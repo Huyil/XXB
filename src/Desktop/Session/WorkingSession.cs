@@ -22,9 +22,9 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private static readonly WindowTarget Default = new("default", "默认游戏窗口");
     private static readonly WindowRegion DefaultOcrRegion = new(115, 606, 114, 36);
     private const string SettingsFile = "config/settings.json";
-    private const int LegacyDanceUpLeadMilliseconds = 85;
-    private const int LegacyDanceLeftLeadMilliseconds = 105;
-    private const int LegacyDanceRightLeadMilliseconds = 160;
+    private const int DefaultDancePlaybackOffsetMilliseconds = -80;
+    private const int DefaultDanceKeyPressMilliseconds = 40;
+    private const int DefaultDanceKeyReleaseMilliseconds = 20;
     private const string CountsFile = "stats/creatures.json";
     private const string CatalogFile = "config/creature-catalog.json";
     private readonly PrintWindowCapture windows = new();
@@ -87,21 +87,13 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             settings = document.ValueKind == JsonValueKind.Object ? document.Deserialize<Settings>() ?? Settings.Default : Settings.Default;
             RestoreWoodSettings(document);
             var migrateSettings = false;
-            if (settings is
-                {
-                    DanceUpLeadMilliseconds: LegacyDanceUpLeadMilliseconds,
-                    DanceLeftLeadMilliseconds: LegacyDanceLeftLeadMilliseconds,
-                    DanceRightLeadMilliseconds: LegacyDanceRightLeadMilliseconds
-                } legacyDanceLeads)
-            {
-                settings = legacyDanceLeads with
-                {
-                    DanceUpLeadMilliseconds = 0,
-                    DanceLeftLeadMilliseconds = 0,
-                    DanceRightLeadMilliseconds = 0
-                };
+            if (document.ValueKind == JsonValueKind.Object &&
+                (document.TryGetProperty("DanceKeyPressMilliseconds", out _) ||
+                 document.TryGetProperty("DanceKeyReleaseMilliseconds", out _) ||
+                 document.TryGetProperty("DanceUpLeadMilliseconds", out _) ||
+                 document.TryGetProperty("DanceLeftLeadMilliseconds", out _) ||
+                 document.TryGetProperty("DanceRightLeadMilliseconds", out _)))
                 migrateSettings = true;
-            }
             var fishing = settings.Fishing;
             if (document.ValueKind == JsonValueKind.Object && document.TryGetProperty("Fishing", out var values) &&
                 values.ValueKind == JsonValueKind.Object)
@@ -118,7 +110,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
                 migrateSettings = true;
             }
             if (fishing?.ReelVision is { } oldReel &&
-                oldReel.MonthCardRegion.Normalize() == PreviousDefaultMonthCardRegion)
+                (oldReel.MonthCardRegion.Normalize() == PreviousDefaultMonthCardRegion ||
+                 oldReel.MonthCardRegion.Normalize() == PreviousWideDefaultMonthCardRegion))
             {
                 fishing = fishing with
                 {
@@ -369,13 +362,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     public bool DanceAutoKeyEnabled => settings.DanceAutoKeyEnabled;
     public int DancePlaybackOffsetMilliseconds =>
         Math.Clamp(settings.DancePlaybackOffsetMilliseconds, -500, 500);
-    public int DanceKeyPressMilliseconds =>
-        Math.Clamp(settings.DanceKeyPressMilliseconds, 10, 200);
-    public int DanceKeyReleaseMilliseconds =>
-        Math.Clamp(settings.DanceKeyReleaseMilliseconds, 5, 100);
-    public int DanceUpLeadMilliseconds => Math.Clamp(settings.DanceUpLeadMilliseconds, -200, 200);
-    public int DanceLeftLeadMilliseconds => Math.Clamp(settings.DanceLeftLeadMilliseconds, -200, 200);
-    public int DanceRightLeadMilliseconds => Math.Clamp(settings.DanceRightLeadMilliseconds, -200, 200);
     public RunningOverlayOptions RunningOverlayAppearance =>
         (settings.RunningOverlayAppearance ?? RunningOverlayOptions.Default).Normalize();
     public DanceOverlayOptions DanceOverlayAppearance =>
@@ -598,56 +584,6 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             return;
 
         settings = settings with { DancePlaybackOffsetMilliseconds = milliseconds };
-        SaveSettings();
-    }
-
-    public void SetDanceKeyPressMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, 10, 200);
-        if (DanceKeyPressMilliseconds == milliseconds)
-            return;
-
-        settings = settings with { DanceKeyPressMilliseconds = milliseconds };
-        SaveSettings();
-    }
-
-    public void SetDanceKeyReleaseMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, 5, 100);
-        if (DanceKeyReleaseMilliseconds == milliseconds)
-            return;
-
-        settings = settings with { DanceKeyReleaseMilliseconds = milliseconds };
-        SaveSettings();
-    }
-
-    public void SetDanceUpLeadMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, -200, 200);
-        if (DanceUpLeadMilliseconds == milliseconds)
-            return;
-
-        settings = settings with { DanceUpLeadMilliseconds = milliseconds };
-        SaveSettings();
-    }
-
-    public void SetDanceLeftLeadMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, -200, 200);
-        if (DanceLeftLeadMilliseconds == milliseconds)
-            return;
-
-        settings = settings with { DanceLeftLeadMilliseconds = milliseconds };
-        SaveSettings();
-    }
-
-    public void SetDanceRightLeadMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, -200, 200);
-        if (DanceRightLeadMilliseconds == milliseconds)
-            return;
-
-        settings = settings with { DanceRightLeadMilliseconds = milliseconds };
         SaveSettings();
     }
 
@@ -1631,13 +1567,8 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         bool HouseFamilyOverlayEnabled = false,
         ModuleHotkey? HouseFamilyHotkey = null,
         ModuleHotkey? DanceHotkey = null,
-        int DancePlaybackOffsetMilliseconds = 0,
-        int DanceKeyPressMilliseconds = 40,
-        int DanceKeyReleaseMilliseconds = 20,
-        bool DanceAutoKeyEnabled = false,
-        int DanceUpLeadMilliseconds = 0,
-        int DanceLeftLeadMilliseconds = 0,
-        int DanceRightLeadMilliseconds = 0)
+        int DancePlaybackOffsetMilliseconds = DefaultDancePlaybackOffsetMilliseconds,
+        bool DanceAutoKeyEnabled = false)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));

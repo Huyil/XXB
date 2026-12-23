@@ -2472,21 +2472,33 @@ internal static partial class Program
             using (var firstRun = new WorkingSession(freshStore))
             {
                 var vm = new WorkbenchViewModel(firstRun);
+                Check(firstRun.FishingOptions.ReelVision.MonthCardRegion ==
+                    new WindowRegion(0, 580, WindowRegion.ReferenceWidth, 240),
+                    "fresh fishing config doubles the month/season card search height");
+                Check(firstRun.FishingOptions.ReelVision.ImageSearch(FishingImageSlot.MonthCard).Similarity == 70,
+                    "month-card template similarity is 70");
+                Check(firstRun.FishingOptions.ReelVision.ImageSearch(FishingImageSlot.SeasonCard).Similarity == 70,
+                    "season-card template similarity is 70");
                 Check(firstRun.FishingTemplates.SequenceEqual(["海钓", "湖钓", "仅识别拉线（后台）"]) &&
                     vm.SelectedFishingTemplate == "仅识别拉线（后台）" &&
                     vm.Fishing.SelectedFishingTemplate == "仅识别拉线（后台）" &&
                     !firstRun.FishingOptions.AutoPatrol && !firstRun.FishingOptions.AutoFind &&
-                    !firstRun.FishingOptions.Cast && firstRun.FishingOptions.Reel && firstRun.FishingOptions.Stamina &&
+                    !firstRun.FishingOptions.Cast && firstRun.FishingOptions.Reel && firstRun.FishingOptions.Stamina,
+                    "first launch selects the only-reel preset on both pages");
+                Check(
                     firstRun.ReadFishingTemplate("海钓")!.Options.StaminaVision.Region == new WindowRegion(1528, 833, 27, 46) &&
                     firstRun.ReadFishingTemplate("湖钓")!.Options.StaminaVision.Region == new WindowRegion(1528, 833, 27, 46) &&
                     firstRun.ReadFishingTemplate("仅识别拉线（后台）")!.Options.StaminaVision.Region == new WindowRegion(1528, 833, 27, 46) &&
                     firstRun.ReadFishingTemplate("湖钓")!.Options.CastMotion.DragSpeed == 1200 &&
                     firstRun.BackgroundReel && firstRun.PatrolMethod == PatrolMethod.Coastline &&
                     firstRun.FishingOptions.Coastline.DockRight == 2.3 &&
-                    firstRun.FishingOptions.ReelVision.SegmentPixels == 20 &&
+                    firstRun.FishingOptions.ReelVision.SegmentPixels == 20,
+                    "first launch preserves built-in template defaults");
+                Check(
                     // 内置预设不再绑定模型文件，留空由目录自动选择
                     string.IsNullOrEmpty(firstRun.GetInference(InferenceTask.Detection).Model) &&
-                    vm.TemplateDifferences.Count == 0, "first launch applies the only-reel preset on both pages");
+                    vm.TemplateDifferences.Count == 0,
+                    "first launch keeps built-in settings identical to the only-reel preset");
                 firstRun.SetRegion(new(10, 20, 120, 40));
                 firstRun.SetInference(InferenceTask.Detection, new(Backend.CPU, 53));
                 firstRun.SetInference(InferenceTask.LineSegmentation, new(Backend.DirectML, 57));
@@ -2510,12 +2522,22 @@ internal static partial class Program
                 region["Width"] = 41;
                 region["Height"] = 31;
                 template["params"]!["csharpPreset"]!["Options"]!["CastMotion"]!["DragSpeed"] = 800;
+                var monthCardRegion = template["params"]!["csharpPreset"]!["Options"]!["ReelVision"]!["MonthCardRegion"]!.AsObject();
+                monthCardRegion["X"] = name == "海钓" ? 1100 : 0;
+                monthCardRegion["Y"] = 580;
+                monthCardRegion["Width"] = name == "海钓" ? 130 : WindowRegion.ReferenceWidth;
+                monthCardRegion["Height"] = 120;
             }
             var currentStamina = staleTemplates["Fishing"]!["StaminaVision"]!["Region"]!.AsObject();
             currentStamina["X"] = 1500;
             currentStamina["Y"] = 820;
             currentStamina["Width"] = 30;
             currentStamina["Height"] = 40;
+            var currentMonthCardRegion = staleTemplates["Fishing"]!["ReelVision"]!["MonthCardRegion"]!.AsObject();
+            currentMonthCardRegion["X"] = 0;
+            currentMonthCardRegion["Y"] = 580;
+            currentMonthCardRegion["Width"] = WindowRegion.ReferenceWidth;
+            currentMonthCardRegion["Height"] = 120;
             staleTemplateData["builtinPresetVersion"] = 2;
             freshStore.Write("config/settings.json", staleTemplates);
             using (var restarted = new WorkingSession(freshStore))
@@ -2524,9 +2546,17 @@ internal static partial class Program
                 Check(vm.SelectedFishingTemplate == "湖钓" && vm.Fishing.SelectedFishingTemplate == "湖钓" &&
                     vm.DetectionThreshold == 58 && vm.TemplateDifferences.Count > 0 &&
                     restarted.FishingOptions.StaminaVision.Region == new WindowRegion(1500, 820, 30, 40) &&
+                    restarted.FishingOptions.ReelVision.MonthCardRegion ==
+                        new WindowRegion(0, 580, WindowRegion.ReferenceWidth, 240) &&
                     restarted.ReadFishingTemplate("海钓")!.Options.StaminaVision.Region == new WindowRegion(1528, 833, 27, 46) &&
                     restarted.ReadFishingTemplate("湖钓")!.Options.StaminaVision.Region == new WindowRegion(1528, 833, 27, 46) &&
                     restarted.ReadFishingTemplate("仅识别拉线（后台）")!.Options.StaminaVision.Region == new WindowRegion(1528, 833, 27, 46) &&
+                    restarted.ReadFishingTemplate("海钓")!.Options.ReelVision.MonthCardRegion ==
+                        new WindowRegion(0, 580, WindowRegion.ReferenceWidth, 240) &&
+                    restarted.ReadFishingTemplate("湖钓")!.Options.ReelVision.MonthCardRegion ==
+                        new WindowRegion(0, 580, WindowRegion.ReferenceWidth, 240) &&
+                    restarted.ReadFishingTemplate("仅识别拉线（后台）")!.Options.ReelVision.MonthCardRegion ==
+                        new WindowRegion(0, 580, WindowRegion.ReferenceWidth, 240) &&
                     restarted.ReadFishingTemplate("湖钓")!.Options.CastMotion.DragSpeed == 1200 &&
                     restarted.ReadFishingTemplate("湖钓")!.Options.WhiteLine.OuterRadius == 531 &&
                     freshStore.Read<JsonElement>("config/settings.json").GetProperty("Templates")

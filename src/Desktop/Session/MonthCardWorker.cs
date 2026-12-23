@@ -7,7 +7,7 @@ namespace XXB.Desktop.Session;
 
 /// <summary>
 /// 月/季卡跳过的每日调度与检测。
-/// 到时由钓鱼主循环暂停所有输入后调用搜索；命中或超时后按两次 Esc。
+/// 到时由钓鱼主循环暂停所有输入后调用搜索；命中或超时后按 Esc 并点击。
 /// </summary>
 internal sealed class MonthCardWorker : IDisposable
 {
@@ -27,6 +27,7 @@ internal sealed class MonthCardWorker : IDisposable
     private readonly Func<FishingVision?> visionProvider;
     private readonly Func<bool> safeMode;
     private readonly InputActionGate? inputGate;
+    private readonly FishingInput input = new();
     private readonly Action<string> log;
     private readonly string ocrModelDirectory;
     private readonly CancellationToken cancellationToken;
@@ -116,7 +117,7 @@ internal sealed class MonthCardWorker : IDisposable
             return;
 
         cancellationToken.ThrowIfCancellationRequested();
-        throw new SkipExecutionException("月/季卡跳过按键失败，钓鱼保持暂停。");
+        throw new SkipExecutionException("月/季卡跳过输入失败，钓鱼保持暂停。");
     }
 
     private sealed class OcrScanner : IDisposable
@@ -209,15 +210,15 @@ internal sealed class MonthCardWorker : IDisposable
 
         if (!foreground)
             return false;
-        if (!SendEscape())
+        if (!SendEscapeAndClick())
             return false;
         Wait(1500);
-        if (cancellationToken.IsCancellationRequested || !SendEscape())
+        if (cancellationToken.IsCancellationRequested || !SendEscapeAndClick())
             return false;
 
         var recovery = RecoverToolTab(
             DetectFishingToolTab,
-            SendEscape,
+            SendEscapeAndClick,
             () => Wait(1000));
         if (!recovery.Completed)
             return false;
@@ -259,7 +260,17 @@ internal sealed class MonthCardWorker : IDisposable
         return vision.DetectTool(frame);
     }
 
-    private bool SendEscape()
+    internal static bool PressEscapeAndClick(
+        Func<bool> pressEscape, Action<int> wait, Func<double, double, bool> click)
+    {
+        if (!pressEscape())
+            return false;
+
+        wait(200);
+        return click(1400, 800);
+    }
+
+    private bool SendEscapeAndClick()
     {
         bool Send()
         {
@@ -267,17 +278,30 @@ internal sealed class MonthCardWorker : IDisposable
             if (safeMode() || frameProvider() is not { } frame || !FishingInput.IsForeground(frame))
                 return false;
 
-            if (!FishingInput.SendKey(EscapeScanCode, up: false))
-                return false;
-            try
+            bool PressEscape()
             {
-                Wait(80);
-                return !cancellationToken.IsCancellationRequested;
+                if (!FishingInput.SendKey(EscapeScanCode, up: false))
+                    return false;
+                bool released;
+                try
+                {
+                    Wait(80);
+                }
+                finally
+                {
+                    released = FishingInput.SendKey(EscapeScanCode, up: true);
+                }
+                return released && !cancellationToken.IsCancellationRequested;
             }
-            finally
+
+            bool Click(double x, double y)
             {
-                FishingInput.SendKey(EscapeScanCode, up: true);
+                cancellationToken.ThrowIfCancellationRequested();
+                return frameProvider() is { } current && current.Window == frame.Window &&
+                    current.ProcessId == frame.ProcessId && input.ClickReferencePoint(current, x, y, safeMode());
             }
+
+            return PressEscapeAndClick(PressEscape, Wait, Click);
         }
 
         if (inputGate is null)

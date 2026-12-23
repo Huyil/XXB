@@ -218,51 +218,6 @@ internal sealed partial class WorkbenchViewModel
         }
     }
 
-    public int DanceKeyPressMilliseconds
-    {
-        get => session.DanceKeyPressMilliseconds;
-        set => session.SetDanceKeyPressMilliseconds(value);
-    }
-
-    public int DanceKeyReleaseMilliseconds
-    {
-        get => session.DanceKeyReleaseMilliseconds;
-        set => session.SetDanceKeyReleaseMilliseconds(value);
-    }
-
-    public int DanceUpLeadMilliseconds
-    {
-        get => session.DanceUpLeadMilliseconds;
-        set
-        {
-            session.SetDanceUpLeadMilliseconds(value);
-            PropertyChanged?.Invoke(this,
-                new System.ComponentModel.PropertyChangedEventArgs(nameof(DanceUpLeadMilliseconds)));
-        }
-    }
-
-    public int DanceLeftLeadMilliseconds
-    {
-        get => session.DanceLeftLeadMilliseconds;
-        set
-        {
-            session.SetDanceLeftLeadMilliseconds(value);
-            PropertyChanged?.Invoke(this,
-                new System.ComponentModel.PropertyChangedEventArgs(nameof(DanceLeftLeadMilliseconds)));
-        }
-    }
-
-    public int DanceRightLeadMilliseconds
-    {
-        get => session.DanceRightLeadMilliseconds;
-        set
-        {
-            session.SetDanceRightLeadMilliseconds(value);
-            PropertyChanged?.Invoke(this,
-                new System.ComponentModel.PropertyChangedEventArgs(nameof(DanceRightLeadMilliseconds)));
-        }
-    }
-
     public DanceOverlayOptions DanceOverlayAppearance => session.DanceOverlayAppearance;
     public int DanceOverlayOpacity
     {

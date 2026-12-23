@@ -30,9 +30,11 @@ internal sealed partial class WorkingSession
     private const int PreviousDefaultWhiteLineInnerRadius = 60;
     /// <summary>范围扩张的上一个默认值（182），仅用于把配置与内置模板迁到新的 50。</summary>
     private const int PreviousDefaultWhiteLineRadiusGrowth = 182;
-    /// <summary>月卡搜索区域的旧默认值，仅用于把配置与内置模板迁到整幅宽度。</summary>
+    /// <summary>早期月卡搜索区域默认值，仅用于迁移仍使用默认值的配置。</summary>
     private static readonly WindowRegion PreviousDefaultMonthCardRegion = new(1100, 580, 130, 120);
-    internal const int BuiltinPresetVersion = 23;
+    private static readonly WindowRegion PreviousWideDefaultMonthCardRegion =
+        new(0, 580, WindowRegion.ReferenceWidth, 120);
+    internal const int BuiltinPresetVersion = 25;
     private const string ReelOnlyTemplateName = "仅识别拉线（后台）";
     private const string DefaultFishingTemplateName = ReelOnlyTemplateName;
 
@@ -60,6 +62,7 @@ internal sealed partial class WorkingSession
             templates = MigrateBuiltinWhiteLineRing(templates);
             templates = MigrateBuiltinCenterRange(templates);
             templates = MigrateBuiltinWhiteLineTurn(templates);
+            templates = MigrateBuiltinSeaNoFishNudge(templates);
             templates = MigrateBuiltinLakeDefaults(templates);
             migrateTemplates = true;
         }
@@ -123,7 +126,8 @@ internal sealed partial class WorkingSession
             },
             WhiteLine = lake.WhiteLine with { FeetX = 960, FeetY = 680 },
             ReelVision = lake.ReelVision with { TensionRegion = new(400, 300, 1131, 350) },
-            Coastline = new(TargetX: 43, DockCooldown: 0, TurnSpeed: 1400, MinimumTurnSpeed: 900)
+            Coastline = new(TargetX: 43, DockCooldown: 0, TurnSpeed: 1400, MinimumTurnSpeed: 900,
+                NoFishNudgeSeconds: 7, NoFishNudgePixels: 300)
         };
         // 内置预设不绑定具体模型文件：留空由目录内容自动选择，换模型无需改代码。
         var line = Settings.Default.Line;
@@ -452,6 +456,27 @@ internal sealed partial class WorkingSession
             return changed ? item with { Preset = preset with { Options = options } } : item;
         }).ToArray();
 
+    /// <summary>海钓内置模板：无鱼移鼠间隔 10s → 7s、距离 500px → 300px（只改仍是旧默认的海钓，用户自建模板不动）。</summary>
+    private static FishingTemplateEntry[] MigrateBuiltinSeaNoFishNudge(
+        IReadOnlyList<FishingTemplateEntry> entries) =>
+        entries.Select(item =>
+        {
+            if (item.Name != "海钓" || item.Preset is not { } preset ||
+                preset.Options.Coastline is not { NoFishNudgeSeconds: 10, NoFishNudgePixels: 500 } coast)
+                return item;
+
+            return item with
+            {
+                Preset = preset with
+                {
+                    Options = preset.Options with
+                    {
+                        Coastline = coast with { NoFishNudgeSeconds = 7, NoFishNudgePixels = 300 }
+                    }
+                }
+            };
+        }).ToArray();
+
     private static FishingTemplateEntry[] MigrateBuiltinWhiteLineRing(
         IReadOnlyList<FishingTemplateEntry> entries) =>
         entries.Select(item =>
@@ -507,7 +532,8 @@ internal sealed partial class WorkingSession
             if (item.Name is not ("海钓" or "湖钓" or ReelOnlyTemplateName) ||
                 item.Preset is not { } preset ||
                 preset.Options.ReelVision is not { } reel ||
-                reel.MonthCardRegion.Normalize() != PreviousDefaultMonthCardRegion)
+                (reel.MonthCardRegion.Normalize() != PreviousDefaultMonthCardRegion &&
+                 reel.MonthCardRegion.Normalize() != PreviousWideDefaultMonthCardRegion))
                 return item;
 
             return item with

@@ -104,13 +104,19 @@ public sealed record ReelVisionOptions(int BiteThreshold = 80, int LineSegments 
     public WindowRegion BiteRegion { get; init; } = WindowRegion.Full;
     public WindowRegion TensionRegion { get; init; } = new(400, 300, 1380, 350);
     public WindowRegion NewCatchDialogueRegion { get; init; } = new(1328, 780, 120, 100);
-    /// <summary>月卡和季卡图标共用搜索范围：整幅宽度，纵向 580–700。</summary>
-    public WindowRegion MonthCardRegion { get; init; } = new(0, 580, WindowRegion.ReferenceWidth, 120);
+    /// <summary>月卡和季卡图标共用搜索范围：整幅宽度，纵向 580–820。</summary>
+    public WindowRegion MonthCardRegion { get; init; } = new(0, 580, WindowRegion.ReferenceWidth, 240);
     public Dictionary<FishingImageSlot, ImageSearchOptions>? ImageSearches { get; init; }
 
     public ImageSearchOptions ImageSearch(FishingImageSlot slot)
     {
         var options = ImageSearches?.GetValueOrDefault(slot) ?? new();
-        return slot == FishingImageSlot.Bite ? options with { Similarity = BiteThreshold } : options;
+        return slot switch
+        {
+            FishingImageSlot.Bite => options with { Similarity = BiteThreshold },
+            FishingImageSlot.MonthCard or FishingImageSlot.SeasonCard =>
+                options with { Similarity = 70 },
+            _ => options
+        };
     }
 }

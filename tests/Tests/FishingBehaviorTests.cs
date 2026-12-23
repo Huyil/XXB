@@ -96,6 +96,31 @@ public sealed class FishingBehaviorTests
             staminaDetectedAt, confirmedForStaminaAt: 0, now: twoSecondsLater), Is.False);
     }
 
+    [TestCase(true, true)]
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    public void MonthCardClicks200MillisecondsAfterSuccessfulEscape(bool escapeSent, bool clickSent)
+    {
+        var events = new List<string>();
+        var result = MonthCardWorker.PressEscapeAndClick(
+            () =>
+            {
+                events.Add("escape");
+                return escapeSent;
+            },
+            duration => events.Add($"wait:{duration}"),
+            (x, y) =>
+            {
+                events.Add($"click:{x:0},{y:0}");
+                return clickSent;
+            });
+
+        Assert.That(result, Is.EqualTo(escapeSent && clickSent));
+        Assert.That(events, Is.EqualTo(escapeSent
+            ? new[] { "escape", "wait:200", "click:1400,800" }
+            : new[] { "escape" }));
+    }
+
     [Test]
     public void MonthCardTabRecoveryEndsAsSoonAsTabAppears()
     {

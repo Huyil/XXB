@@ -94,18 +94,8 @@ internal interface IWorkbenchSession
     int DancePerfectCount => 0;
     int DanceGreatCount => 0;
     int DanceWrongCount => 0;
-    int DancePlaybackOffsetMilliseconds => 0;
+    int DancePlaybackOffsetMilliseconds => -80;
     void SetDancePlaybackOffsetMilliseconds(int milliseconds) { }
-    int DanceKeyPressMilliseconds => 40;
-    void SetDanceKeyPressMilliseconds(int milliseconds) { }
-    int DanceKeyReleaseMilliseconds => 20;
-    void SetDanceKeyReleaseMilliseconds(int milliseconds) { }
-    int DanceUpLeadMilliseconds => 0;
-    void SetDanceUpLeadMilliseconds(int milliseconds) { }
-    int DanceLeftLeadMilliseconds => 0;
-    void SetDanceLeftLeadMilliseconds(int milliseconds) { }
-    int DanceRightLeadMilliseconds => 0;
-    void SetDanceRightLeadMilliseconds(int milliseconds) { }
     RunningOverlayOptions RunningOverlayAppearance => RunningOverlayOptions.Default;
     void SetRunningOverlayAppearance(RunningOverlayOptions options) { }
     DanceOverlayOptions DanceOverlayAppearance => DanceOverlayOptions.Default;

@@ -30,14 +30,21 @@
   <img src="docs/images/recognition-statistics.png" width="720" alt="获取识别统计页面">
 </p>
 
-<p align="center">
-  <img src="docs/images/recognition-statistics-overview.png" width="860" alt="本次运行与累计汇总">
-</p>
 
-3、自动砍树。
+3、自动砍树
 
 <p align="center">
   <img src="docs/images/woodcutting-summary.png" width="720" alt="自动砍树停止汇总">
+</p>
+
+4、自动跳舞
+
+<p align="center">
+  <img src="docs/images/dance-result.png" width="720" alt="自动跳舞成绩">
+</p>
+
+<p align="center">
+  <img src="docs/images/dance-sequence.png" width="720" alt="自动跳舞按键提示">
 </p>
 
 ## XXB问题反馈
@@ -56,6 +63,7 @@
 
 3、自动砍树：需按照使用说明步骤树场并启动，平均1分钟砍伐10棵树（已包含拾取时间）。
 
+4、自动跳舞：浮窗会根据第一遍判断出按键时序，可辅助手动跳舞，同时也支持自动按键，全通S评价；需手动参与跳舞匹配，启动自动跳舞后等待阿莱指示即可。
 
 ## 注意事项
 

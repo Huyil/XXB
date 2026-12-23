@@ -35,12 +35,7 @@ internal sealed class PreviewSession : IWorkbenchSession
     private bool danceOverlayEnabled = true;
     private bool danceAutoKeyEnabled;
     private DanceOverlayOptions danceOverlayAppearance = DanceOverlayOptions.Default;
-    private int dancePlaybackOffsetMilliseconds;
-    private int danceKeyPressMilliseconds = 40;
-    private int danceKeyReleaseMilliseconds = 20;
-    private int danceUpLeadMilliseconds;
-    private int danceLeftLeadMilliseconds;
-    private int danceRightLeadMilliseconds;
+    private int dancePlaybackOffsetMilliseconds = -80;
     private bool houseFamilyAutomationRunning;
     private readonly List<HouseFamilyTransferEntry> houseFamilyEntries =
         [new(HouseFamilyTransferEntry.LegacyDefaultId, HouseFamilyAutomationCatalog.PierDestination, string.Empty)];
@@ -107,11 +102,6 @@ internal sealed class PreviewSession : IWorkbenchSession
     public int DanceWrongCount => 0;
     public DanceOverlayOptions DanceOverlayAppearance => danceOverlayAppearance;
     public int DancePlaybackOffsetMilliseconds => dancePlaybackOffsetMilliseconds;
-    public int DanceKeyPressMilliseconds => danceKeyPressMilliseconds;
-    public int DanceKeyReleaseMilliseconds => danceKeyReleaseMilliseconds;
-    public int DanceUpLeadMilliseconds => danceUpLeadMilliseconds;
-    public int DanceLeftLeadMilliseconds => danceLeftLeadMilliseconds;
-    public int DanceRightLeadMilliseconds => danceRightLeadMilliseconds;
     public string SelectedHouseFamily => SelectedHouseFamilyEntry?.Family ?? HouseFamilyAutomationCatalog.DefaultFamily;
     public IReadOnlyList<HouseFamilyTransferEntry> HouseFamilyEntries => houseFamilyEntries;
     public HouseFamilyTransferEntry? SelectedHouseFamilyEntry =>
@@ -390,51 +380,6 @@ internal sealed class PreviewSession : IWorkbenchSession
         if (dancePlaybackOffsetMilliseconds == milliseconds)
             return;
         dancePlaybackOffsetMilliseconds = milliseconds;
-        Changed?.Invoke(this, EventArgs.Empty);
-    }
-
-    public void SetDanceKeyPressMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, 10, 200);
-        if (danceKeyPressMilliseconds == milliseconds)
-            return;
-        danceKeyPressMilliseconds = milliseconds;
-        Changed?.Invoke(this, EventArgs.Empty);
-    }
-
-    public void SetDanceKeyReleaseMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, 5, 100);
-        if (danceKeyReleaseMilliseconds == milliseconds)
-            return;
-        danceKeyReleaseMilliseconds = milliseconds;
-        Changed?.Invoke(this, EventArgs.Empty);
-    }
-
-    public void SetDanceUpLeadMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, -200, 200);
-        if (danceUpLeadMilliseconds == milliseconds)
-            return;
-        danceUpLeadMilliseconds = milliseconds;
-        Changed?.Invoke(this, EventArgs.Empty);
-    }
-
-    public void SetDanceLeftLeadMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, -200, 200);
-        if (danceLeftLeadMilliseconds == milliseconds)
-            return;
-        danceLeftLeadMilliseconds = milliseconds;
-        Changed?.Invoke(this, EventArgs.Empty);
-    }
-
-    public void SetDanceRightLeadMilliseconds(int milliseconds)
-    {
-        milliseconds = Math.Clamp(milliseconds, -200, 200);
-        if (danceRightLeadMilliseconds == milliseconds)
-            return;
-        danceRightLeadMilliseconds = milliseconds;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

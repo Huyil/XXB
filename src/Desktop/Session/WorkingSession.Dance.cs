@@ -144,9 +144,25 @@ internal sealed partial class WorkingSession
         Task? playbackTask = null;
         var pendingJudgments = new ConcurrentQueue<PendingDanceJudgment>();
         var activeJudgments = new List<PendingDanceJudgment>();
-        var slotVotes = new int[4];
-        var playerSlot = -1;
-        var loggedSlot = 0;
+        var playerPosition = new DancePlayerPosition();
+        var hasRememberCue = false;
+
+        async Task StopPlaybackAsync()
+        {
+            if (playbackSource is not { } playback)
+                return;
+
+            playback.Cancel();
+            try { await playbackTask!.ConfigureAwait(false); }
+            catch (OperationCanceledException) when (playback.IsCancellationRequested) { }
+            finally
+            {
+                playback.Dispose();
+                playbackSource = null;
+                playbackTask = null;
+            }
+        }
+
         try
         {
             while (true)
@@ -187,59 +203,45 @@ internal sealed partial class WorkingSession
                         : frame.CapturedAtTimestamp != 0
                             ? frame.CapturedAtTimestamp
                             : Stopwatch.GetTimestamp();
-                    if (playerSlot < 0)
+                    // Check the previous cue's deadline before accepting a cue on this frame.
+                    if (sequence.TryEndSong(timestamp))
                     {
-                        using var slotImage = CapturedFrameMat.Create(frame);
-                        var detectedSlot = DanceJudgeVision.DetectPlayerSlot(slotImage, frame);
-                        if (detectedSlot >= 0 && ++slotVotes[detectedSlot] >= 3)
-                        {
-                            playerSlot = detectedSlot;
-                            if (loggedSlot != detectedSlot + 1)
-                            {
-                                loggedSlot = detectedSlot + 1;
-                                pendingLogs.Enqueue($"人物位置 {loggedSlot} 号（金色数字）");
-                            }
-                        }
+                        await StopPlaybackAsync().ConfigureAwait(false);
+                        pendingJudgments.Clear();
+                        activeJudgments.Clear();
+                        playerPosition.Reset();
+                        hasRememberCue = false;
+                        ClearDanceTimeline(sequence);
+                        pendingLogs.Enqueue("超过10秒未出现新的“记住”，当前歌曲结束。");
+                        SetDancePhase("核对人物位置");
                     }
                     var cue = latch.Observe(vision.Observe(frame, cancellationToken), timestamp);
                     if (cue == DanceCue.Remember)
                     {
-                        if (playbackSource is not null)
-                        {
-                            playbackSource.Cancel();
-                            try { await playbackTask!.ConfigureAwait(false); }
-                            catch (OperationCanceledException) when (playbackSource.IsCancellationRequested) { }
-                            playbackSource.Dispose();
-                            playbackSource = null;
-                            playbackTask = null;
-                        }
+                        await StopPlaybackAsync().ConfigureAwait(false);
                         sequence.BeginRecording(timestamp);
                         Volatile.Write(ref danceTimelineSequence, sequence);
-                        // 每轮（每首歌）开头重新按金色数字确认人物位置。
-                        playerSlot = -1;
-                        Array.Clear(slotVotes);
-                        while (pendingJudgments.TryDequeue(out _)) { }
+                        hasRememberCue = true;
+                        pendingJudgments.Clear();
                         activeJudgments.Clear();
                         pendingLogs.Enqueue(
                             $"预演锚点 帧 {frame.Sequence} +{DanceMilliseconds(timestamp - moduleOrigin)}ms");
-                        SetDancePhase("预演中");
+                        SetDancePhase(playerPosition.Slot < 0 ? "核对人物位置" : "预演中");
+                    }
+                    else if (cue == DanceCue.Start && !playerPosition.IsConfirmed)
+                    {
+                        pendingLogs.Enqueue("人物位置尚未核对，暂不启动正式演出");
                     }
                     else if (cue == DanceCue.Start && sequence.BeginPlayback(timestamp))
                     {
                         playbackSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                         var playbackToken = playbackSource.Token;
                         var playbackOffsetMilliseconds = DancePlaybackOffsetMilliseconds;
-                        var keyPressMilliseconds = DanceKeyPressMilliseconds;
-                        var keyReleaseMilliseconds = DanceKeyReleaseMilliseconds;
-                        var upLeadMilliseconds = DanceUpLeadMilliseconds;
-                        var leftLeadMilliseconds = DanceLeftLeadMilliseconds;
-                        var rightLeadMilliseconds = DanceRightLeadMilliseconds;
+                        var keyPressMilliseconds = DefaultDanceKeyPressMilliseconds;
+                        var keyReleaseMilliseconds = DefaultDanceKeyReleaseMilliseconds;
                         pendingLogs.Enqueue(
                             $"正式锚点 帧 {frame.Sequence} +{DanceMilliseconds(timestamp - moduleOrigin)}ms；" +
                             $"偏移 {DanceSignedMilliseconds(playbackOffsetMilliseconds)} " +
-                            $"上 {DanceSignedMilliseconds(upLeadMilliseconds)} " +
-                            $"左 {DanceSignedMilliseconds(leftLeadMilliseconds)} " +
-                            $"右 {DanceSignedMilliseconds(rightLeadMilliseconds)} " +
                             $"按住 {keyPressMilliseconds} 松开 {keyReleaseMilliseconds}");
                         var autoKeyEnabled = DanceAutoKeyEnabled;
                         var sendKey = SelectDanceKeySender(autoKeyEnabled,
@@ -259,11 +261,22 @@ internal sealed partial class WorkingSession
                             });
                         playbackTask = ReplayDanceAsync(sequence,
                             sendKey, playbackToken,
-                            playbackOffsetMilliseconds, keyPressMilliseconds, keyReleaseMilliseconds,
-                            upLeadMilliseconds, leftLeadMilliseconds, rightLeadMilliseconds);
+                            playbackOffsetMilliseconds, keyPressMilliseconds, keyReleaseMilliseconds);
                         SetDancePhase("正式演出");
                     }
 
+                    if (hasRememberCue && playerPosition.Slot < 0)
+                    {
+                        using var slotImage = CapturedFrameMat.Create(frame);
+                        if (playerPosition.Observe(DanceJudgeVision.DetectPlayerSlot(slotImage, frame)))
+                        {
+                            pendingLogs.Enqueue($"人物位置 {playerPosition.Slot + 1} 号（金色数字）");
+                            if (sequence.IsRecording)
+                                SetDancePhase("预演中");
+                        }
+                    }
+
+                    var playerSlot = playerPosition.Slot;
                     // 判定文字与按键几乎同时出现：按下后延迟取帧，并只认相对按键前基线新出现的字样，
                     // 不占用按键调度线程；多拍重叠时各自按自己的基线/截止时刻处理。
                     Mat? judgeImage = null;
@@ -339,13 +352,7 @@ internal sealed partial class WorkingSession
         finally
         {
             ClearDanceTimeline(sequence);
-            if (playbackSource is not null)
-            {
-                playbackSource.Cancel();
-                try { await playbackTask!.ConfigureAwait(false); }
-                catch (OperationCanceledException) when (playbackSource.IsCancellationRequested) { }
-                finally { playbackSource.Dispose(); }
-            }
+            await StopPlaybackAsync().ConfigureAwait(false);
             FlushDanceLogs(pendingLogs);
         }
     }
@@ -395,12 +402,11 @@ internal sealed partial class WorkingSession
 
     internal static Task ReplayDanceAsync(DanceSequence sequence,
         Action<DanceDirection, bool> sendKey, CancellationToken cancellationToken,
-        int playbackOffsetMilliseconds = 0, int keyPressMilliseconds = 40,
-        int keyReleaseMilliseconds = 20, int upLeadMilliseconds = 0,
-        int leftLeadMilliseconds = 0, int rightLeadMilliseconds = 0)
+        int playbackOffsetMilliseconds = 0,
+        int keyPressMilliseconds = DefaultDanceKeyPressMilliseconds,
+        int keyReleaseMilliseconds = DefaultDanceKeyReleaseMilliseconds)
     {
         sequence.SetPlaybackOffset(playbackOffsetMilliseconds);
-        sequence.SetDirectionLeads(upLeadMilliseconds, leftLeadMilliseconds, rightLeadMilliseconds);
         return Task.Factory.StartNew(() => ReplayDance(sequence, sendKey, cancellationToken,
                 keyPressMilliseconds, keyReleaseMilliseconds),
             cancellationToken, TaskCreationOptions.LongRunning,
