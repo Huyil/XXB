@@ -107,6 +107,10 @@ public sealed class WgcCapture : IWindowCapture, IDisposable
 
             using (frame)
             {
+                // SystemRelativeTime 是该帧呈现给合成器的时间（100ns），比拷贝完成后打点更接近画面实际时刻。
+                var contentTimestamp = frame.SystemRelativeTime > TimeSpan.Zero
+                    ? (long)Math.Round(frame.SystemRelativeTime.TotalSeconds * Stopwatch.Frequency)
+                    : 0;
                 using var bitmap = SoftwareBitmap
                     .CreateCopyFromSurfaceAsync(frame.Surface, BitmapAlphaMode.Ignore)
                     .AsTask()
@@ -131,7 +135,10 @@ public sealed class WgcCapture : IWindowCapture, IDisposable
 
                 WindowFinder.GetProcessId(hwnd, out var processId);
                 var frameSequence = ++sequence;
-                var fullFrame = new CapturedFrame(frameSequence, frameWidth, frameHeight, pixels, hwnd, processId);
+                var fullFrame = new CapturedFrame(frameSequence, frameWidth, frameHeight, pixels, hwnd, processId)
+                {
+                    CapturedContentTimestamp = contentTimestamp
+                };
                 if (contentExceedsSurface)
                     return new(fullFrame with { ClientAreaMappingFailed = true },
                         "WGC 有效画面超出帧缓冲区，客户区坐标暂不可用");

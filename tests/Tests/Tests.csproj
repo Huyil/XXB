@@ -29,5 +29,6 @@
     <None Update="TestAssets/dance-real-right-up-up.wav" CopyToOutputDirectory="PreserveNewest" />
     <None Update="TestAssets/dance-noisy-1.wav" CopyToOutputDirectory="PreserveNewest" />
     <None Update="TestAssets/dance-noisy-2.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="TestAssets/dance-multi-five-recordings.wav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

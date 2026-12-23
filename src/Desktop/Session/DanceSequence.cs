@@ -4,7 +4,7 @@ using XXB.Windows.Inference;
 
 namespace XXB.Desktop.Session;
 
-internal readonly record struct DanceNote(DanceDirection Direction, long OffsetTicks);
+internal readonly record struct DanceNote(DanceDirection Direction, long OffsetTicks, bool IsSupplement = false);
 
 internal sealed record DanceTimelineSnapshot(
     long DurationTicks,
@@ -12,7 +12,7 @@ internal sealed record DanceTimelineSnapshot(
     bool IsRecording,
     IReadOnlyList<DanceNote> Notes);
 
-internal sealed class DanceSequence
+internal sealed class DanceSequence(bool useCompactTemplates = false)
 {
     private readonly object gate = new();
     private readonly List<DanceNote> notes = [];
@@ -20,7 +20,11 @@ internal sealed class DanceSequence
     private long recordingStartedAt;
     private long? recordingEndedAt;
     private long analyzedThrough = long.MinValue;
+    private bool awaitingCompactRound;
     private long playbackOffsetTicks;
+    private long upLeadTicks;
+    private long leftLeadTicks;
+    private long rightLeadTicks;
 
     internal long PlaybackStartedAt { get; private set; }
     internal bool IsRecording { get; private set; }
@@ -39,7 +43,11 @@ internal sealed class DanceSequence
             recordingStartedAt = timestamp;
             recordingEndedAt = null;
             analyzedThrough = long.MinValue;
+            awaitingCompactRound = useCompactTemplates;
             playbackOffsetTicks = 0;
+            upLeadTicks = 0;
+            leftLeadTicks = 0;
+            rightLeadTicks = 0;
             PlaybackStartedAt = 0;
             IsRecording = true;
         }
@@ -66,10 +74,31 @@ internal sealed class DanceSequence
                 match.Timestamp < recordingStartedAt ||
                 recordingEndedAt.HasValue && match.Timestamp >= recordingEndedAt.Value)
                 return false;
-            var targetTimestamp = match.Timestamp + match.DurationTicks / 2;
-            notes.Add(new(match.Direction, targetTimestamp - recordingStartedAt));
+            notes.Add(new(match.Direction, match.Timestamp - recordingStartedAt));
             RefreshNotesSnapshot();
             return true;
+        }
+    }
+
+    internal int? CompleteCompactRound(DanceAudioRecognizer.CompactDiagnostics.RoundResult round)
+    {
+        lock (gate)
+        {
+            if (!awaitingCompactRound || round.Start != recordingStartedAt || round.Cutoff != recordingEndedAt)
+                return null;
+
+            var before = notes.Count;
+            if (round.CompleteHistory)
+            {
+                foreach (var match in round.Supplements)
+                    notes.Add(new(match.Direction, match.Onset - recordingStartedAt, IsSupplement: true));
+            }
+            if (notes.Count != before)
+                RefreshNotesSnapshot();
+            // The compact report is only emitted after the full matcher has drained to this cutoff.
+            analyzedThrough = Math.Max(analyzedThrough, round.Cutoff);
+            awaitingCompactRound = false;
+            return notes.Count - before;
         }
     }
 
@@ -77,18 +106,39 @@ internal sealed class DanceSequence
     {
         lock (gate)
         {
-            playbackOffsetTicks = (long)Math.Round(
-                playbackOffsetMilliseconds * (double)Stopwatch.Frequency / 1000);
+            playbackOffsetTicks = MillisecondsToTicks(playbackOffsetMilliseconds);
             RefreshNotesSnapshot();
         }
     }
+
+    internal void SetDirectionLeads(int upMilliseconds, int leftMilliseconds, int rightMilliseconds)
+    {
+        lock (gate)
+        {
+            upLeadTicks = MillisecondsToTicks(upMilliseconds);
+            leftLeadTicks = MillisecondsToTicks(leftMilliseconds);
+            rightLeadTicks = MillisecondsToTicks(rightMilliseconds);
+            RefreshNotesSnapshot();
+        }
+    }
+
+    private static long MillisecondsToTicks(int milliseconds) =>
+        (long)Math.Round(milliseconds * (double)Stopwatch.Frequency / 1000);
+
+    private long LeadTicks(DanceDirection direction) => direction switch
+    {
+        DanceDirection.Up => upLeadTicks,
+        DanceDirection.Left => leftLeadTicks,
+        DanceDirection.Right => rightLeadTicks,
+        _ => 0
+    };
 
     private void RefreshNotesSnapshot()
     {
         notesSnapshot = Array.AsReadOnly(notes.Select(note => note with
         {
-            OffsetTicks = Math.Max(0, note.OffsetTicks + playbackOffsetTicks)
-        }).OrderBy(note => note.OffsetTicks).ToArray());
+            OffsetTicks = Math.Max(0, note.OffsetTicks + LeadTicks(note.Direction) + playbackOffsetTicks)
+        }).OrderBy(note => note.OffsetTicks).ThenBy(note => note.IsSupplement).ToArray());
     }
 
     internal DanceTimelineSnapshot? GetTimelineSnapshot(long timestamp)
@@ -116,12 +166,15 @@ internal sealed class DanceSequence
             analyzedThrough = Math.Max(analyzedThrough, timestamp);
     }
 
+    private bool IsCompleteLocked =>
+        !awaitingCompactRound && recordingEndedAt.HasValue && analyzedThrough >= recordingEndedAt.Value;
+
     internal bool IsComplete
     {
         get
         {
             lock (gate)
-                return recordingEndedAt.HasValue && analyzedThrough >= recordingEndedAt.Value;
+                return IsCompleteLocked;
         }
     }
 
@@ -129,7 +182,7 @@ internal sealed class DanceSequence
     {
         lock (gate)
         {
-            complete = recordingEndedAt.HasValue && analyzedThrough >= recordingEndedAt.Value;
+            complete = IsCompleteLocked;
             return notesSnapshot;
         }
     }

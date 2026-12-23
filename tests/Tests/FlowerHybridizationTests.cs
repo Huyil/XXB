@@ -15,7 +15,7 @@ using XXB.Desktop.Views;
 
 [TestFixture]
 [Category("Unit")]
-public sealed class FlowerHybridizationCalculatorTests
+public sealed class FlowerHybridizationRecipeTests
 {
     [Test]
     [Apartment(ApartmentState.STA)]
@@ -53,61 +53,6 @@ public sealed class FlowerHybridizationCalculatorTests
             FlowerFamilyId.Daisy,
             FlowerColorId.White).ImagePath;
         Assert.That(resolvedPath, Is.EqualTo(Path.Combine(assetDirectory, "white-daisy.webp")));
-    }
-
-    [Test]
-    public void AlternatingTwoByTwoDoesNotCountWhenEveryCrossCellIsOccupied()
-    {
-        FlowerPlant?[] plants =
-        [
-            new(FlowerFamilyId.Daisy, FlowerColorId.White), new(FlowerFamilyId.Daisy, FlowerColorId.Yellow),
-            new(FlowerFamilyId.Daisy, FlowerColorId.White), new(FlowerFamilyId.Daisy, FlowerColorId.Yellow)
-        ];
-
-        var counts = FlowerHybridizationCalculator.Calculate(2, 2, plants, FlowerHybridizationRules.Recipes);
-
-        Assert.That(counts.TotalJudgments, Is.Zero);
-        Assert.That(counts.PerFlowerJudgments, Is.EqualTo(new[] { 0, 0, 0, 0 }));
-    }
-
-    [Test]
-    public void OpenCrossCellsAllowTheTwoByTwoPatternToPlant()
-    {
-        FlowerPlant?[] plants = new FlowerPlant?[16];
-        plants[5] = new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White);
-        plants[6] = new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.Yellow);
-        plants[9] = new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White);
-        plants[10] = new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.Yellow);
-
-        var counts = FlowerHybridizationCalculator.Calculate(4, 4, plants, FlowerHybridizationRules.Recipes);
-
-        Assert.That(counts.TotalJudgments, Is.EqualTo(8));
-    }
-
-    [Test]
-    public void OnlyListedPairsWithinTheSameFamilyAreCompatible()
-    {
-        FlowerPlant?[] plants = new FlowerPlant?[9];
-        plants[0] = new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White);
-        plants[1] = new FlowerPlant(FlowerFamilyId.Sunflower, FlowerColorId.Yellow);
-
-        var counts = FlowerHybridizationCalculator.Calculate(3, 3, plants, FlowerHybridizationRules.Recipes);
-
-        Assert.That(counts.TotalJudgments, Is.Zero);
-    }
-
-    [Test]
-    public void AdjacentCellsIncludeDiagonalsButDoNotWrapAcrossBoardEdges()
-    {
-        FlowerPlant?[] plants = new FlowerPlant?[9];
-        plants[0] = new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White);
-        plants[4] = new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.Yellow);
-        plants[8] = new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White);
-
-        var counts = FlowerHybridizationCalculator.Calculate(3, 3, plants, FlowerHybridizationRules.Recipes);
-
-        Assert.That(counts.TotalJudgments, Is.EqualTo(4));
-        Assert.That(counts.PerFlowerJudgments, Is.EqualTo(new[] { 1, 0, 0, 0, 2, 0, 0, 0, 1 }));
     }
 
     [Test]
@@ -168,10 +113,12 @@ public sealed class FlowerHybridizationCalculatorTests
         Assert.That(FlowerHybridizationRules.Recipes, Has.Count.EqualTo(48));
         Assert.That(FlowerHybridizationRules.Recipes, Is.EquivalentTo(expected));
     }
+
 }
 
 [TestFixture]
-public sealed class FlowerHybridizationBoardViewModelTests
+[Category("Unit")]
+public sealed class FlowerHybridizationPreviewTests
 {
     [Test]
     [Category("Unit")]
@@ -263,8 +210,8 @@ public sealed class FlowerHybridizationBoardViewModelTests
     {
         var viewModel = new FlowerHybridizationBoardViewModel();
 
-        Assert.That(viewModel.FlowerFamilies, Has.Count.EqualTo(13));
-        Assert.That(viewModel.Cells, Has.Count.EqualTo(64));
+        Assert.That(viewModel.FamilyCards, Has.Count.EqualTo(13));
+        Assert.That(viewModel.CategoryGroups, Has.Count.EqualTo(3));
         Assert.That(viewModel.FamilyCards
             .SelectMany(card => card.Diagram.Nodes)
             .Select(node => node.Color)
@@ -274,7 +221,7 @@ public sealed class FlowerHybridizationBoardViewModelTests
     [Test]
     [Apartment(ApartmentState.STA)]
     [Category("Unit")]
-    public void RecipeCardsUseChineseCategoriesAndTheBoardStartsCollapsed()
+    public void RecipeCardsUseChineseCategoriesAndStartWithoutSelection()
     {
         var viewModel = new FlowerHybridizationBoardViewModel();
 
@@ -288,9 +235,6 @@ public sealed class FlowerHybridizationBoardViewModelTests
             Is.EqualTo(new[] { "小丽花", "风铃草", "百子莲", "美人蕉", "马齿苋", "紫罗兰" }));
         Assert.That(categoriesByName["赛季限定"].Cards.Select(card => card.Family),
             Is.EqualTo(new[] { "冰凌花" }));
-        Assert.That(viewModel.BoardExpanded, Is.False);
-        Assert.That(viewModel.RecipeOverviewVisibility, Is.EqualTo(System.Windows.Visibility.Visible));
-        Assert.That(viewModel.BoardVisibility, Is.EqualTo(System.Windows.Visibility.Collapsed));
         Assert.That(viewModel.SelectedColor, Is.Null);
         Assert.That(viewModel.FamilyCards.SelectMany(card => card.Diagram.Nodes)
             .Any(node => node.Color.IsSelected), Is.False);
@@ -299,7 +243,7 @@ public sealed class FlowerHybridizationBoardViewModelTests
     [Test]
     [Apartment(ApartmentState.STA)]
     [Category("Unit")]
-    public void ChangingFlowerFamilyClearsSelectionWithoutSelectingAColor()
+    public void SelectingAnotherFlowerClearsPreviousHighlightAcrossCards()
     {
         var viewModel = new FlowerHybridizationBoardViewModel();
         var whiteDaisy = viewModel.FamilyCards
@@ -307,50 +251,24 @@ public sealed class FlowerHybridizationBoardViewModelTests
             .Diagram.Nodes.Single(node => node.Depth == 0 && node.Color.Name == "白").Color;
         viewModel.SelectFlower(whiteDaisy);
 
-        viewModel.SelectedFamily = "月季";
+        var mauveMoonRose = viewModel.FamilyCards
+            .Single(card => card.Family == "月季")
+            .Diagram.Nodes.First(node => node.Color.Name == "紫霞").Color;
+        viewModel.SelectFlower(mauveMoonRose);
 
-        Assert.That(viewModel.BoardExpanded, Is.True);
-        Assert.That(viewModel.SelectedFamily, Is.EqualTo("月季"));
-        Assert.That(viewModel.SelectedColor, Is.Null);
+        Assert.That(viewModel.SelectedColor, Is.SameAs(mauveMoonRose));
         Assert.That(whiteDaisy.IsSelected, Is.False);
         Assert.That(viewModel.FamilyCards.SelectMany(card => card.Diagram.Nodes)
-            .Any(node => node.Color.IsSelected), Is.False);
+            .Select(node => node.Color)
+            .Distinct()
+            .Count(color => color.IsSelected), Is.EqualTo(1));
+        Assert.That(mauveMoonRose.IsSelected, Is.True);
     }
 
     [Test]
     [Apartment(ApartmentState.STA)]
     [Category("Unit")]
-    public void CollapsingBoardClearsSelectionAndRetainsPlantedFlowers()
-    {
-        var viewModel = new FlowerHybridizationBoardViewModel();
-        var whiteDaisy = viewModel.FamilyCards
-            .Single(card => card.Family == "雏菊")
-            .Diagram.Nodes.Single(node => node.Depth == 0 && node.Color.Name == "白").Color;
-        viewModel.SelectFlower(whiteDaisy);
-        viewModel.ToggleCell(viewModel.Cells[0]);
-
-        viewModel.BoardExpanded = false;
-
-        Assert.That(viewModel.SelectedColor, Is.Null);
-        Assert.That(whiteDaisy.IsSelected, Is.False);
-        Assert.That(viewModel.FamilyCards.SelectMany(card => card.Diagram.Nodes)
-            .Any(node => node.Color.IsSelected), Is.False);
-        Assert.That(viewModel.Cells[0].Plant,
-            Is.EqualTo(new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White)));
-
-        viewModel.BoardExpanded = true;
-
-        Assert.That(viewModel.SelectedColor, Is.Null);
-        Assert.That(viewModel.FamilyCards.SelectMany(card => card.Diagram.Nodes)
-            .Any(node => node.Color.IsSelected), Is.False);
-        Assert.That(viewModel.Cells[0].Plant,
-            Is.EqualTo(new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White)));
-    }
-
-    [Test]
-    [Apartment(ApartmentState.STA)]
-    [Category("Unit")]
-    public void DaisyRecipeTreeShowsBaseFormulasBeforeTheFinalHybridAndSelectsAPlant()
+    public void DaisyRecipeTreeShowsBaseFormulasBeforeTheFinalHybridAndSelectsAFlower()
     {
         var viewModel = new FlowerHybridizationBoardViewModel();
         var card = viewModel.FamilyCards.Single(item => item.Family == "雏菊");
@@ -374,12 +292,8 @@ public sealed class FlowerHybridizationBoardViewModelTests
 
         var whiteDaisy = diagram.Nodes.Single(node => node.Depth == 0 && node.Color.Name == "白").Color;
         viewModel.SelectFlower(whiteDaisy);
-        viewModel.ToggleCell(viewModel.Cells[0]);
 
-        Assert.That(viewModel.BoardExpanded, Is.True);
         Assert.That(viewModel.SelectedColor, Is.SameAs(whiteDaisy));
-        Assert.That(viewModel.Cells[0].Plant,
-            Is.EqualTo(new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White)));
     }
 
     [Test]
@@ -596,9 +510,6 @@ public sealed class FlowerHybridizationBoardViewModelTests
 
             Assert.That(board, Is.Not.Null);
             Assert.That(board!.ViewModel.CategoryGroups, Has.Count.EqualTo(3));
-            Assert.That(board.ViewModel.BoardExpanded, Is.False);
-            Assert.That(board.ViewModel.RecipeOverviewVisibility, Is.EqualTo(Visibility.Visible));
-            Assert.That(board.ViewModel.BoardVisibility, Is.EqualTo(Visibility.Collapsed));
             var recipeOverview = FindVisualMatching<ItemsControl>(board,
                 control => AutomationProperties.GetAutomationId(control) == "FlowerRecipeCategories")
                 ?? throw new InvalidOperationException("The flower recipe overview was not rendered.");
@@ -607,110 +518,19 @@ public sealed class FlowerHybridizationBoardViewModelTests
             var firstNode = board.ViewModel.FamilyCards
                 .Single(card => card.Family == "雏菊")
                 .Diagram.Nodes.First(node => node.Depth == 0).Color;
-            board.ViewModel.SelectFlower(firstNode);
-            window.UpdateLayout();
-
-            Assert.That(board.ViewModel.BoardExpanded, Is.True);
-            Assert.That(board.ViewModel.BoardVisibility, Is.EqualTo(Visibility.Visible));
-            Assert.That(recipeOverview.IsVisible, Is.False);
-            Assert.That(board.ViewModel.SelectedColor, Is.SameAs(firstNode));
-            var simulationButton = FindVisualMatching<Button>(board,
-                button => AutomationProperties.GetName(button) == "杂交模拟计算")
-                ?? throw new InvalidOperationException("The simulation button was not rendered.");
-            var layout = FindVisualMatching<Grid>(board,
-                grid => AutomationProperties.GetAutomationId(grid) == "FlowerHybridizationResponsiveLayout")
-                ?? throw new InvalidOperationException("The responsive flower layout was not rendered.");
-            var familyPanel = FindVisualMatching<Grid>(board,
-                panel => AutomationProperties.GetAutomationId(panel) == "FlowerFamilyPanel")
-                ?? throw new InvalidOperationException("The flower family panel was not rendered.");
-            var boardPanel = FindVisualMatching<Grid>(board,
-                grid => AutomationProperties.GetAutomationId(grid) == "FlowerSimulationPanel")
-                ?? throw new InvalidOperationException("The simulation board panel was not rendered.");
-            var boardViewport = FindVisualMatching<Grid>(board,
-                grid => AutomationProperties.GetAutomationId(grid) == "FlowerHybridizationBoardViewport")
-                ?? throw new InvalidOperationException("The board viewport was not rendered.");
-            var cells = FindVisualMatching<ItemsControl>(board,
-                control => AutomationProperties.GetAutomationId(control) == "FlowerHybridizationBoard")
-                ?? throw new InvalidOperationException("The hybridization board was not rendered.");
-            var pageScroll = FindVisualMatching<ScrollViewer>(window, scrollViewer => scrollViewer.Name == "PageScroll")
-                ?? throw new InvalidOperationException("The page viewport was not rendered.");
-            var cellButtons = FindVisuals<Button>(cells)
-                .Where(button => button.DataContext is FlowerBoardCell)
-                .ToArray();
-
-            Assert.That(simulationButton.Content, Is.EqualTo("杂交模拟计算"));
-            window.UpdateLayout();
-            Assert.That(layout.ActualWidth, Is.GreaterThan(0));
-            Assert.That(Grid.GetColumn(familyPanel), Is.Zero);
-            Assert.That(Grid.GetColumn(boardPanel), Is.EqualTo(1));
-            var familyPicker = FindVisualMatching<ComboBox>(familyPanel,
-                picker => AutomationProperties.GetAutomationId(picker) == "FlowerFamilyPicker");
-            var familyCardViewport = FindVisualMatching<ScrollViewer>(familyPanel,
-                viewport => AutomationProperties.GetAutomationId(viewport) == "FlowerSelectedFamilyCardViewport");
-            var selectedCard = FindVisualMatching<ContentControl>(familyPanel,
-                content => AutomationProperties.GetAutomationId(content) == "FlowerSelectedFamilyCard");
-            Assert.That(familyPicker, Is.Not.Null);
-            Assert.That(familyPicker!.IsVisible, Is.True);
-            Assert.That(familyCardViewport, Is.Not.Null);
-            Assert.That(familyCardViewport!.IsVisible, Is.True);
-            Assert.That(familyCardViewport.ActualWidth, Is.GreaterThan(0));
-            Assert.That(familyCardViewport.ActualHeight, Is.GreaterThan(0));
-            Assert.That(selectedCard, Is.Not.Null);
-            Assert.That(selectedCard!.IsVisible, Is.True);
-            Assert.That(selectedCard.Content, Is.SameAs(board.ViewModel.SelectedCard));
-            Assert.That(pageScroll.VerticalScrollBarVisibility, Is.EqualTo(ScrollBarVisibility.Disabled));
-            var familyCardViewportBounds = familyCardViewport.TransformToAncestor(layout)
-                .TransformBounds(new Rect(familyCardViewport.RenderSize));
-            var boardPanelBounds = boardPanel.TransformToAncestor(layout)
-                .TransformBounds(new Rect(boardPanel.RenderSize));
-            Assert.That(familyCardViewportBounds.Right, Is.LessThanOrEqualTo(boardPanelBounds.Left + 1));
-            Assert.That(boardViewport.ActualWidth, Is.GreaterThan(0));
-            Assert.That(boardViewport.ActualHeight, Is.GreaterThan(0));
-            Assert.That(cells.ActualWidth, Is.GreaterThan(0));
-            Assert.That(Math.Abs(cells.ActualWidth - cells.ActualHeight), Is.LessThanOrEqualTo(1));
-            Assert.That(cellButtons, Has.Length.EqualTo(64));
-            Assert.That(cellButtons.All(button => button.Margin == new Thickness(0)), Is.True);
-            Assert.That(cellButtons.All(button => button.BorderThickness == new Thickness(0)), Is.True);
-            Assert.That(cellButtons.All(button =>
-                button.HorizontalContentAlignment == HorizontalAlignment.Stretch
-                    && button.VerticalContentAlignment == VerticalAlignment.Stretch), Is.True);
-            var firstCellBounds = cellButtons[0].TransformToAncestor(boardViewport)
-                .TransformBounds(new Rect(cellButtons[0].RenderSize));
-            var nextCellBounds = cellButtons[1].TransformToAncestor(boardViewport)
-                .TransformBounds(new Rect(cellButtons[1].RenderSize));
-            var nextRowCellBounds = cellButtons[8].TransformToAncestor(boardViewport)
-                .TransformBounds(new Rect(cellButtons[8].RenderSize));
-            Assert.That(Math.Abs(nextCellBounds.Left - firstCellBounds.Right), Is.LessThanOrEqualTo(1));
-            Assert.That(Math.Abs(nextRowCellBounds.Top - firstCellBounds.Bottom), Is.LessThanOrEqualTo(1));
-            var firstCellSurface = FindVisualMatching<Border>(cellButtons[0],
-                border => border.BorderThickness == new Thickness(0.5)
-                    && Equals(border.Background, board.ViewModel.Cells[0].FlowerBrush))
-                ?? throw new InvalidOperationException("The cell color surface was not rendered.");
-            var cellSurfaceBounds = firstCellSurface.TransformToAncestor(boardViewport)
-                .TransformBounds(new Rect(firstCellSurface.RenderSize));
-            Assert.That(Math.Abs(cellSurfaceBounds.Left - firstCellBounds.Left), Is.LessThanOrEqualTo(1));
-            Assert.That(Math.Abs(cellSurfaceBounds.Top - firstCellBounds.Top), Is.LessThanOrEqualTo(1));
-            Assert.That(Math.Abs(cellSurfaceBounds.Width - firstCellBounds.Width), Is.LessThanOrEqualTo(1));
-            Assert.That(Math.Abs(cellSurfaceBounds.Height - firstCellBounds.Height), Is.LessThanOrEqualTo(1));
-
-            var totalJudgments = FindVisualMatching<TextBlock>(board,
-                text => AutomationProperties.GetAutomationId(text) == "FlowerHybridizationTotalJudgments")
-                ?? throw new InvalidOperationException("The total judgments statistic was not rendered.");
-            var statisticsBounds = totalJudgments.TransformToAncestor(boardPanel)
-                .TransformBounds(new Rect(totalJudgments.RenderSize));
-            var boardBounds = cells.TransformToAncestor(boardPanel)
-                .TransformBounds(new Rect(cells.RenderSize));
-            Assert.That(statisticsBounds.Bottom, Is.LessThanOrEqualTo(boardBounds.Top));
-            var occupiedCount = FindVisualMatching<TextBlock>(board,
-                text => AutomationProperties.GetAutomationId(text) == "FlowerHybridizationOccupiedCount")
-                ?? throw new InvalidOperationException("The occupied count statistic was not rendered.");
-            var occupiedCountBounds = occupiedCount.TransformToAncestor(boardPanel)
-                .TransformBounds(new Rect(occupiedCount.RenderSize));
-            Assert.That(occupiedCountBounds.Bottom, Is.LessThanOrEqualTo(boardBounds.Top));
-
-            var selectedNodeButton = FindVisualMatching<Button>(selectedCard,
+            var selectedNodeButton = FindVisualMatching<Button>(recipeOverview,
                 button => ReferenceEquals(button.DataContext, firstNode))
-                ?? throw new InvalidOperationException("The selected flower node was not rendered in its card.");
+                ?? throw new InvalidOperationException("The flower recipe node was not rendered.");
+            selectedNodeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+
+            Assert.That(board.ViewModel.SelectedColor, Is.SameAs(firstNode));
+            Assert.That(recipeOverview.IsVisible, Is.True);
+            Assert.That(FindVisuals<Button>(board).Any(button =>
+                AutomationProperties.GetName(button) is "杂交模拟计算" or "自动布置" or "清空棋盘"), Is.False);
+            Assert.That(FindVisuals<ItemsControl>(board).Any(control =>
+                AutomationProperties.GetAutomationId(control) == "FlowerHybridizationBoard"), Is.False);
+
             var selectedRing = FindVisualMatching<Border>(selectedNodeButton,
                 border => border.CornerRadius == new CornerRadius(17))
                 ?? throw new InvalidOperationException("The selected flower highlight was not rendered.");
@@ -721,10 +541,10 @@ public sealed class FlowerHybridizationBoardViewModelTests
             Assert.That(selectedRing.BorderBrush, Is.EqualTo(board.FindResource("Accent")));
             Assert.That(selectedName.FontWeight, Is.EqualTo(FontWeights.SemiBold));
 
-            var otherColor = board.ViewModel.SelectedCard.Diagram.Nodes
+            var otherColor = board.ViewModel.FamilyCards.Single(card => card.Family == "雏菊").Diagram.Nodes
                 .Select(node => node.Color)
                 .First(color => !ReferenceEquals(color, firstNode));
-            var otherNodeButton = FindVisualMatching<Button>(selectedCard,
+            var otherNodeButton = FindVisualMatching<Button>(recipeOverview,
                 button => ReferenceEquals(button.DataContext, otherColor))
                 ?? throw new InvalidOperationException("An unselected flower node was not rendered in its card.");
             var otherRing = FindVisualMatching<Border>(otherNodeButton,
@@ -734,91 +554,6 @@ public sealed class FlowerHybridizationBoardViewModelTests
             window.UpdateLayout();
             Assert.That(selectedRing.BorderThickness, Is.EqualTo(new Thickness(1)));
             Assert.That(otherRing.BorderThickness, Is.EqualTo(new Thickness(3)));
-            board.ViewModel.SelectFlower(firstNode);
-            window.UpdateLayout();
-
-            var firstCell = board.ViewModel.Cells[0];
-            board.ViewModel.ToggleCell(firstCell);
-            firstCell.JudgmentCount = 1;
-            window.UpdateLayout();
-
-            Assert.That(window.IsVisible, Is.True);
-            Assert.That(Application.Current!.Windows.Count, Is.EqualTo(1));
-            Assert.That(firstCell.Plant,
-                Is.EqualTo(new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White)));
-
-            var countText = FindVisualMatching<TextBlock>(cellButtons[0], text => text.FontSize == 13)
-                ?? throw new InvalidOperationException("The cell judgment label was not rendered.");
-            Assert.That(countText.Visibility, Is.EqualTo(Visibility.Visible));
-            var normalCountTextBounds = countText.TransformToAncestor(window)
-                .TransformBounds(new Rect(countText.RenderSize));
-            var normalBoardWidth = cells.ActualWidth;
-            var normalCellBounds = cellButtons[0].TransformToAncestor(boardViewport)
-                .TransformBounds(new Rect(cellButtons[0].RenderSize));
-
-            window.Width = 1360;
-            window.Height = 820;
-            window.UpdateLayout();
-
-            var expandedCellBounds = cellButtons[0].TransformToAncestor(boardViewport)
-                .TransformBounds(new Rect(cellButtons[0].RenderSize));
-            Assert.That(layout.ActualWidth, Is.GreaterThan(792));
-            Assert.That(cells.ActualWidth, Is.GreaterThan(normalBoardWidth));
-            Assert.That(expandedCellBounds.Width, Is.GreaterThan(normalCellBounds.Width));
-            Assert.That(Math.Abs(cells.ActualWidth - cells.ActualHeight), Is.LessThanOrEqualTo(1));
-            Assert.That(cells.ActualWidth, Is.LessThanOrEqualTo(boardViewport.ActualWidth + 1));
-            Assert.That(cells.ActualHeight, Is.LessThanOrEqualTo(boardViewport.ActualHeight + 1));
-            AssertBoardWithinPageViewport(cells, pageScroll);
-            var expandedCountTextBounds = countText.TransformToAncestor(window)
-                .TransformBounds(new Rect(countText.RenderSize));
-            Assert.That(Math.Abs(expandedCountTextBounds.Height - normalCountTextBounds.Height),
-                Is.LessThanOrEqualTo(0.1));
-            Assert.That(familyPicker.IsVisible, Is.True);
-            Assert.That(familyCardViewport.IsVisible, Is.True);
-            Assert.That(selectedCard.IsVisible, Is.True);
-
-            var wideCellWidth = expandedCellBounds.Width;
-            window.Height = window.MinHeight;
-            window.UpdateLayout();
-            var shortCellBounds = cellButtons[0].TransformToAncestor(boardViewport)
-                .TransformBounds(new Rect(cellButtons[0].RenderSize));
-            Assert.That(shortCellBounds.Width, Is.LessThan(wideCellWidth));
-            Assert.That(Math.Abs(cells.ActualWidth - cells.ActualHeight), Is.LessThanOrEqualTo(1));
-            Assert.That(cells.ActualHeight, Is.LessThanOrEqualTo(boardViewport.ActualHeight + 1));
-            AssertBoardWithinPageViewport(cells, pageScroll);
-            var shortCountTextBounds = countText.TransformToAncestor(window)
-                .TransformBounds(new Rect(countText.RenderSize));
-            Assert.That(Math.Abs(shortCountTextBounds.Height - normalCountTextBounds.Height),
-                Is.LessThanOrEqualTo(0.1));
-
-            window.Height = 820;
-            window.Width = window.MinWidth;
-            window.UpdateLayout();
-            var narrowTallCellBounds = cellButtons[0].TransformToAncestor(boardViewport)
-                .TransformBounds(new Rect(cellButtons[0].RenderSize));
-            Assert.That(narrowTallCellBounds.Width, Is.LessThan(wideCellWidth));
-            AssertBoardWithinPageViewport(cells, pageScroll);
-
-            window.Height = window.MinHeight;
-            window.UpdateLayout();
-            Assert.That(Grid.GetColumn(familyPanel), Is.Zero);
-            Assert.That(Grid.GetColumn(boardPanel), Is.EqualTo(1));
-            Assert.That(familyPicker.IsVisible, Is.True);
-            Assert.That(familyCardViewport.IsVisible, Is.True);
-            Assert.That(selectedCard.IsVisible, Is.True);
-            Assert.That(cells.ActualWidth, Is.GreaterThan(0));
-            var compactCellBounds = cellButtons[0].TransformToAncestor(boardViewport)
-                .TransformBounds(new Rect(cellButtons[0].RenderSize));
-            Assert.That(compactCellBounds.Width, Is.LessThan(wideCellWidth));
-            Assert.That(Math.Abs(cells.ActualWidth - cells.ActualHeight), Is.LessThanOrEqualTo(1));
-            Assert.That(cells.ActualWidth, Is.LessThanOrEqualTo(boardViewport.ActualWidth + 1));
-            Assert.That(cells.ActualHeight, Is.LessThanOrEqualTo(boardViewport.ActualHeight + 1));
-            AssertBoardWithinPageViewport(cells, pageScroll);
-            var compactCountTextBounds = countText.TransformToAncestor(window)
-                .TransformBounds(new Rect(countText.RenderSize));
-            Assert.That(Math.Abs(compactCountTextBounds.Height - normalCountTextBounds.Height),
-                Is.LessThanOrEqualTo(0.1));
-
             viewModel.Navigate.Execute("Run");
             window.UpdateLayout();
             Assert.That(board.IsVisible, Is.False);
@@ -827,25 +562,14 @@ public sealed class FlowerHybridizationBoardViewModelTests
             window.UpdateLayout();
             Assert.That(FindVisual<FlowerHybridizationBoard>(window), Is.SameAs(board));
             Assert.That(board.IsVisible, Is.True);
-            Assert.That(board.ViewModel.SelectedColor, Is.SameAs(firstNode));
-            Assert.That(board.ViewModel.Cells[0].Plant,
-                Is.EqualTo(new FlowerPlant(FlowerFamilyId.Daisy, FlowerColorId.White)));
+            Assert.That(board.ViewModel.SelectedColor, Is.SameAs(otherColor));
+            Assert.That(recipeOverview.IsVisible, Is.True);
         }
         finally
         {
             window.Close();
             app.Shutdown();
         }
-    }
-
-    private static void AssertBoardWithinPageViewport(ItemsControl board, ScrollViewer pageScroll)
-    {
-        var boardBounds = board.TransformToAncestor(pageScroll)
-            .TransformBounds(new Rect(board.RenderSize));
-        Assert.That(boardBounds.Left, Is.GreaterThanOrEqualTo(-1));
-        Assert.That(boardBounds.Top, Is.GreaterThanOrEqualTo(-1));
-        Assert.That(boardBounds.Right, Is.LessThanOrEqualTo(pageScroll.ActualWidth + 1));
-        Assert.That(boardBounds.Bottom, Is.LessThanOrEqualTo(pageScroll.ActualHeight + 1));
     }
 
     private static IEnumerable<T> FindVisuals<T>(DependencyObject root) where T : DependencyObject

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
@@ -24,12 +23,6 @@ public partial class FlowerHybridizationBoard : UserControl
         DataContext = ViewModel;
     }
 
-    private void OnCellClicked(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is FlowerBoardCell cell)
-            ViewModel.ToggleCell(cell);
-    }
-
     private void OnRecipeNodeSelected(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is FlowerColorOption color)
@@ -40,35 +33,11 @@ public partial class FlowerHybridizationBoard : UserControl
     {
         if ((sender as FrameworkElement)?.DataContext is FlowerColorOption color)
             _ = color.LoadImageAsync();
-        else if ((sender as FrameworkElement)?.DataContext is FlowerBoardCell { Placement: { } placement })
-            _ = placement.Color.LoadImageAsync();
-    }
-
-    private void OnToggleBoard(object sender, RoutedEventArgs e) =>
-        ViewModel.BoardExpanded = !ViewModel.BoardExpanded;
-
-    private void OnClearBoard(object sender, RoutedEventArgs e) => ViewModel.ClearBoard();
-
-    private void OnBoardViewportSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (!double.IsFinite(e.NewSize.Width) || !double.IsFinite(e.NewSize.Height))
-            return;
-
-        var side = Math.Min(e.NewSize.Width, e.NewSize.Height);
-        if (side <= 0)
-            return;
-
-        if (Math.Abs(BoardGrid.Width - side) < 0.1 && Math.Abs(BoardGrid.Height - side) < 0.1)
-            return;
-
-        BoardGrid.Width = side;
-        BoardGrid.Height = side;
     }
 }
 
-internal sealed class FlowerHybridizationBoardViewModel : INotifyPropertyChanged
+internal sealed class FlowerHybridizationBoardViewModel
 {
-    private const int BoardSize = 8;
     private static readonly IReadOnlyDictionary<FlowerColorId, string> ColorHex =
         new Dictionary<FlowerColorId, string>
     {
@@ -112,19 +81,11 @@ internal sealed class FlowerHybridizationBoardViewModel : INotifyPropertyChanged
     };
 
     private readonly IReadOnlyDictionary<FlowerFamilyId, IReadOnlyList<FlowerColorOption>> colorsByFamily;
-    private readonly IReadOnlyDictionary<FlowerFamilyId, FlowerFamilyCard> cardsByFamily;
-    private FlowerFamilyId selectedFamily;
     private FlowerColorOption? selectedColor;
-    private int totalJudgments;
-    private int occupiedCount;
-    private bool boardExpanded;
 
     public FlowerHybridizationBoardViewModel()
     {
         var recipes = FlowerHybridizationRules.Recipes;
-        FlowerFamilies = FlowerCatalog.Families
-            .Select(family => family.Name)
-            .ToArray();
         var colorsByFamilyAndId = recipes
             .SelectMany(recipe => new[]
             {
@@ -148,7 +109,6 @@ internal sealed class FlowerHybridizationBoardViewModel : INotifyPropertyChanged
         var familyCards = FlowerCatalog.Families
             .Select(family => CreateFamilyCard(family.Id, recipes, colorsByFamilyAndId))
             .ToArray();
-        cardsByFamily = familyCards.ToDictionary(card => card.FamilyId);
         CategoryGroups = FlowerCatalog.Categories
             .Select(category => new FlowerRecipeCategory(
                 category.Name,
@@ -156,53 +116,10 @@ internal sealed class FlowerHybridizationBoardViewModel : INotifyPropertyChanged
             .Where(category => category.Cards.Count > 0)
             .ToArray();
         FamilyCards = familyCards;
-        Cells = new ObservableCollection<FlowerBoardCell>(
-            Enumerable.Range(0, BoardSize * BoardSize)
-                .Select(index => new FlowerBoardCell(index / BoardSize, index % BoardSize)));
-        SelectedFamily = FlowerFamilies[0];
     }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
-    public IReadOnlyList<string> FlowerFamilies { get; }
     public IReadOnlyList<FlowerFamilyCard> FamilyCards { get; }
     public IReadOnlyList<FlowerRecipeCategory> CategoryGroups { get; }
-    public IReadOnlyList<FlowerColorOption> ColorOptions => colorsByFamily[selectedFamily];
-    public ObservableCollection<FlowerBoardCell> Cells { get; }
-    public FlowerFamilyCard SelectedCard => cardsByFamily[selectedFamily];
-    public Visibility RecipeOverviewVisibility => boardExpanded ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility BoardVisibility => boardExpanded ? Visibility.Visible : Visibility.Collapsed;
-    public bool BoardExpanded
-    {
-        get => boardExpanded;
-        set
-        {
-            if (boardExpanded == value)
-                return;
-            boardExpanded = value;
-            if (!boardExpanded)
-                SelectedColor = null;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BoardExpanded)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BoardVisibility)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RecipeOverviewVisibility)));
-        }
-    }
-
-    public string SelectedFamily
-    {
-        get => FlowerCatalog.GetFamily(selectedFamily).Name;
-        set
-        {
-            var family = FlowerCatalog.Families.FirstOrDefault(item => item.Name == value);
-            if (family is null || selectedFamily == family.Id)
-                return;
-
-            selectedFamily = family.Id;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedFamily)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ColorOptions)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedCard)));
-            SelectedColor = null;
-        }
-    }
 
     public FlowerColorOption? SelectedColor
     {
@@ -215,74 +132,16 @@ internal sealed class FlowerHybridizationBoardViewModel : INotifyPropertyChanged
             selectedColor?.SetSelected(false);
             selectedColor = value;
             selectedColor?.SetSelected(true);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedColor)));
         }
     }
 
     public void SelectFlower(FlowerColorOption color)
     {
-        if (!colorsByFamily.ContainsKey(color.FamilyId))
+        if (!colorsByFamily.TryGetValue(color.FamilyId, out var familyColors) ||
+            !familyColors.Contains(color))
             return;
 
-        if (selectedFamily != color.FamilyId)
-            SelectedFamily = FlowerCatalog.GetFamily(color.FamilyId).Name;
         SelectedColor = color;
-        BoardExpanded = true;
-    }
-
-    public int TotalJudgments
-    {
-        get => totalJudgments;
-        private set => SetValue(ref totalJudgments, value);
-    }
-
-    public string OccupiedLabel => $"{occupiedCount} / {BoardSize * BoardSize}";
-
-    private void SetValue(ref int field, int value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
-    {
-        if (field == value)
-            return;
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    }
-
-    public void ToggleCell(FlowerBoardCell cell)
-    {
-        if (cell.Placement is not null)
-        {
-            cell.Placement = null;
-        }
-        else if (SelectedColor is { } color)
-        {
-            cell.Placement = new FlowerPlacement(
-                new FlowerPlant(selectedFamily, color.ColorId),
-                color);
-        }
-
-        Recalculate();
-    }
-
-    public void ClearBoard()
-    {
-        foreach (var cell in Cells)
-            cell.Placement = null;
-        Recalculate();
-    }
-
-    private void Recalculate()
-    {
-        var plants = Cells.Select(cell => cell.Plant).ToArray();
-        var counts = FlowerHybridizationCalculator.Calculate(
-            BoardSize,
-            BoardSize,
-            plants,
-            FlowerHybridizationRules.Recipes);
-
-        TotalJudgments = counts.TotalJudgments;
-        occupiedCount = plants.Count(plant => plant is not null);
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OccupiedLabel)));
-        for (var index = 0; index < Cells.Count; index++)
-            Cells[index].JudgmentCount = counts.PerFlowerJudgments[index];
     }
 
     private static FlowerFamilyCard CreateFamilyCard(
@@ -516,77 +375,6 @@ internal sealed class FlowerColorOption(
             return;
         isSelected = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
-    }
-}
-
-internal sealed class FlowerPlacement(FlowerPlant plant, FlowerColorOption color)
-{
-    public FlowerPlant Plant => plant;
-    public FlowerColorOption Color => color;
-}
-
-internal sealed class FlowerBoardCell(int row, int column) : INotifyPropertyChanged
-{
-    private int judgmentCount;
-    private FlowerPlacement? placement;
-    private static readonly Brush EmptyBrush = CreateEmptyBrush();
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-    public FlowerPlant? Plant => placement?.Plant;
-    public string FlowerLabel => placement?.Color.Name ?? "";
-    public ImageSource? FlowerImage => placement?.Color.Image;
-    public Brush FlowerBrush => placement?.Color.Backplate ?? EmptyBrush;
-    public Brush FlowerTextBrush => placement?.Color.TextBrush ?? Brushes.Transparent;
-    public Visibility FallbackVisibility => placement?.Color.FallbackVisibility ?? Visibility.Collapsed;
-    public string CountLabel => judgmentCount.ToString();
-    public Visibility CountVisibility => placement is not null && judgmentCount > 0
-        ? Visibility.Visible
-        : Visibility.Collapsed;
-    public string AccessibleName => placement is null
-        ? $"第{row + 1}行第{column + 1}列，空格"
-        : $"第{row + 1}行第{column + 1}列，"
-            + $"{FlowerCatalog.GetFamily(placement.Plant.Family).Name}"
-            + $"{FlowerCatalog.GetColorName(placement.Plant.Family, placement.Plant.Color)}，"
-            + $"判定{judgmentCount}次";
-
-    public FlowerPlacement? Placement
-    {
-        get => placement;
-        set
-        {
-            if (ReferenceEquals(placement, value))
-                return;
-            placement = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Plant)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowerLabel)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowerImage)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowerBrush)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FlowerTextBrush)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FallbackVisibility)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CountVisibility)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AccessibleName)));
-        }
-    }
-
-    public int JudgmentCount
-    {
-        get => judgmentCount;
-        set
-        {
-            if (judgmentCount == value)
-                return;
-            judgmentCount = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CountLabel)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CountVisibility)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AccessibleName)));
-        }
-    }
-
-    private static Brush CreateEmptyBrush()
-    {
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#EEF0F2")!);
-        brush.Freeze();
-        return brush;
     }
 }
 

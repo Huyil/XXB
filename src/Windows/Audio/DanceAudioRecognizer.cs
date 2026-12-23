@@ -16,22 +16,18 @@ internal enum DanceDirection
 internal readonly record struct DanceAudioMatch(
     DanceDirection Direction,
     long Timestamp,
-    double Score,
-    long DurationTicks = 0);
+    double Score);
 
-internal sealed class DanceAudioRecognizer
+internal sealed partial class DanceAudioRecognizer
 {
     private const int SampleRate = 48_000;
     private const int Channels = 2;
     private const int Decimation = 4;
     private const int EarlyDetectionMilliseconds = 30;
     private const double HighPassFrequency = 900;
-    private const double MinimumScore = 0.40;
+    private const double MinimumScore = 0.57;
     private const double MinimumClassMargin = 0.08;
-    private const double MinimumVerifiedScore = 0.35;
-    private const double MinimumVerificationScore = 0.70;
-    private const double MinimumVerificationClassMargin = 0.20;
-    private const int VerificationTemplateLength = SampleRate / Decimation * 60 / 1000;
+    private const double MinimumWindowEnergyPerSample = 0.0015 * 0.0015;
     private const double MinimumEarlyScore = 0.90;
     private const double MinimumEarlyClassMargin = 0.25;
     private const int DuplicateWindowMilliseconds = 10;
@@ -58,7 +54,8 @@ internal sealed class DanceAudioRecognizer
     private bool silencePadded;
     private RecordedCandidate? pendingRecordedMatch;
 
-    private readonly record struct RecordedCandidate(DanceDirection Direction, long Start, double Score);
+    private readonly record struct RecordedCandidate(
+        DanceDirection Direction, Template Template, long Start, double Score);
 
     private DanceAudioRecognizer()
     {
@@ -153,26 +150,29 @@ internal sealed class DanceAudioRecognizer
             if (pendingRecordedMatch.HasValue && start - pendingWindowStart >= duplicateWindow)
                 PublishRecordedMatch();
 
-            var scores = default(MatchScores);
+            var scores = MatchScores.Empty;
             foreach (var template in templates)
                 if (audio.TryGetNormalizedCorrelation(template, start, out var score))
-                    scores = scores.With(template.Direction, score);
+                    scores = scores.With(template, score);
 
-            var (direction, bestScore, runnerUp) = scores.Winner;
-            if (bestScore < MinimumVerifiedScore || bestScore - runnerUp < MinimumClassMargin)
+            var winner = scores.Winner;
+            if (winner.Score.Template is null)
                 continue;
-            if (bestScore < MinimumScore && !VerifyRecordedCandidate(direction, start))
+            var direction = winner.Direction;
+            var bestScore = winner.Score.Score;
+            var runnerUp = winner.RunnerUp;
+            if (bestScore < MinimumScore || bestScore - runnerUp < MinimumClassMargin)
                 continue;
 
             if (!pendingRecordedMatch.HasValue)
             {
                 pendingWindowStart = start;
-                pendingRecordedMatch = new(direction, start, bestScore);
+                pendingRecordedMatch = new(direction, winner.Score.Template, start, bestScore);
             }
             else if (bestScore > pendingRecordedMatch.Value.Score)
             {
                 pendingWindowStart = start;
-                pendingRecordedMatch = new(direction, start, bestScore);
+                pendingRecordedMatch = new(direction, winner.Score.Template, start, bestScore);
             }
         }
 
@@ -181,30 +181,12 @@ internal sealed class DanceAudioRecognizer
                 maximumOnsetOffsetTicks);
     }
 
-    private bool VerifyRecordedCandidate(DanceDirection direction, long start)
-    {
-        // A strong central fragment can survive music that masks the rest of the cue.
-        var scores = default(MatchScores);
-        foreach (var template in templates)
-        {
-            if (audio.TryGetNormalizedCorrelation(template, start + template.VerificationOffset,
-                    VerificationTemplateLength, template.VerificationEnergy, out var score,
-                    template.VerificationOffset))
-                scores = scores.With(template.Direction, score);
-        }
-
-        var (verifiedDirection, bestScore, runnerUp) = scores.Winner;
-        return verifiedDirection == direction && bestScore >= MinimumVerificationScore &&
-               bestScore - runnerUp >= MinimumVerificationClassMargin;
-    }
-
     private void PublishRecordedMatch()
     {
         var match = pendingRecordedMatch!.Value;
         pendingRecordedMatch = null;
-        var template = templates[(int)match.Direction];
-        var timestamp = audio.TimestampAt(match.Start) - template.OnsetOffsetTicks;
-        recordedMatches.Enqueue(new(match.Direction, timestamp, match.Score, template.DurationTicks), timestamp);
+        var timestamp = audio.TimestampAt(match.Start) - match.Template.OnsetOffsetTicks;
+        recordedMatches.Enqueue(new(match.Direction, timestamp, match.Score), timestamp);
     }
 
     private void AdvanceRecordedMatches(long timestamp)
@@ -236,8 +218,9 @@ internal sealed class DanceAudioRecognizer
                     continue;
 
                 scoresByStart ??= [];
-                scoresByStart.TryGetValue(start, out var scores);
-                scores = scores.With(template.Direction, score);
+                if (!scoresByStart.TryGetValue(start, out var scores))
+                    scores = MatchScores.Empty;
+                scores = scores.With(template, score);
                 scoresByStart[start] = scores;
             }
         }
@@ -246,7 +229,12 @@ internal sealed class DanceAudioRecognizer
         {
             foreach (var entry in scoresByStart.OrderBy(entry => entry.Key))
             {
-                var (direction, score, runnerUp) = entry.Value.Winner;
+                var winner = entry.Value.Winner;
+                if (winner.Score.Template is null)
+                    continue;
+                var direction = winner.Direction;
+                var score = winner.Score.Score;
+                var runnerUp = winner.RunnerUp;
                 if (score < MinimumScore || score - runnerUp < MinimumClassMargin)
                     continue;
 
@@ -269,15 +257,20 @@ internal sealed class DanceAudioRecognizer
         while (nextEarlyStart <= latestStart)
         {
             var start = nextEarlyStart++;
-            var scores = default(MatchScores);
+            var scores = MatchScores.Empty;
             foreach (var template in templates)
             {
                 if (audio.TryGetNormalizedCorrelation(
                         template, start, EarlyTemplateLength, template.EarlyEnergy, out var templateScore))
-                    scores = scores.With(template.Direction, templateScore);
+                    scores = scores.With(template, templateScore);
             }
 
-            var (direction, score, runnerUp) = scores.Winner;
+            var winner = scores.Winner;
+            if (winner.Score.Template is null)
+                continue;
+            var direction = winner.Direction;
+            var score = winner.Score.Score;
+            var runnerUp = winner.RunnerUp;
             if (score < MinimumEarlyScore || score - runnerUp < MinimumEarlyClassMargin)
                 continue;
 
@@ -317,12 +310,21 @@ internal sealed class DanceAudioRecognizer
     private static Template[] LoadTemplates()
     {
         var assembly = typeof(DanceAudioRecognizer).Assembly;
-        return
-        [
-            LoadTemplate(assembly, "Up.wav", DanceDirection.Up, 0),
-            LoadTemplate(assembly, "Left.wav", DanceDirection.Left, 40),
-            LoadTemplate(assembly, "Right.wav", DanceDirection.Right, 60)
-        ];
+        var templates = new List<Template>();
+        AddMultiTemplates(templates, assembly, DanceDirection.Up, 0);
+        AddMultiTemplates(templates, assembly, DanceDirection.Left, 0);
+        AddMultiTemplates(templates, assembly, DanceDirection.Right, 0);
+        return templates.ToArray();
+
+        static void AddMultiTemplates(
+            List<Template> templates, Assembly assembly, DanceDirection direction,
+            int onsetOffsetMilliseconds)
+        {
+            var name = direction.ToString();
+            for (var index = 1; index <= 5; index++)
+                templates.Add(LoadTemplate(assembly, $"DanceMulti{name}{index:00}.wav",
+                    direction, onsetOffsetMilliseconds));
+        }
     }
 
     private static Template LoadTemplate(Assembly assembly, string fileName, DanceDirection direction,
@@ -361,36 +363,12 @@ internal sealed class DanceAudioRecognizer
         var templateLeft = leftSamples.ToArray();
         var templateRight = rightSamples.ToArray();
         var energy = Energy(templateLeft) + Energy(templateRight);
-        if (templateLeft.Length < VerificationTemplateLength || energy < 1e-6)
+        if (templateLeft.Length < EarlyTemplateLength || energy < 1e-6)
             throw new InvalidDataException($"音频模板过短或静音：{fileName}");
         var earlyEnergy = Energy(templateLeft.AsSpan(0, EarlyTemplateLength)) +
                           Energy(templateRight.AsSpan(0, EarlyTemplateLength));
-        var (verificationOffset, verificationEnergy) = FindVerificationWindow(templateLeft, templateRight);
-        var durationTicks = (long)Math.Round(frameCount / (double)SampleRate * Stopwatch.Frequency) +
-                            Stopwatch.Frequency * onsetOffsetMilliseconds / 1000;
         return new Template(direction, templateLeft, templateRight, energy, earlyEnergy,
-            verificationOffset, verificationEnergy,
-            Stopwatch.Frequency * onsetOffsetMilliseconds / 1000, durationTicks);
-    }
-
-    private static (int Offset, double Energy) FindVerificationWindow(float[] left, float[] right)
-    {
-        var energy = Energy(left.AsSpan(0, VerificationTemplateLength)) +
-                     Energy(right.AsSpan(0, VerificationTemplateLength));
-        var bestEnergy = energy;
-        var bestOffset = 0;
-        for (var offset = 1; offset <= left.Length - VerificationTemplateLength; offset++)
-        {
-            var end = offset + VerificationTemplateLength - 1;
-            energy += left[end] * left[end] + right[end] * right[end] -
-                      left[offset - 1] * left[offset - 1] - right[offset - 1] * right[offset - 1];
-            if (energy > bestEnergy)
-            {
-                bestEnergy = energy;
-                bestOffset = offset;
-            }
-        }
-        return (bestOffset, bestEnergy);
+            Stopwatch.Frequency * onsetOffsetMilliseconds / 1000);
     }
 
     private static (byte[] Data, ushort Channels, uint SampleRate, ushort BitsPerSample, ushort FormatTag)
@@ -451,38 +429,48 @@ internal sealed class DanceAudioRecognizer
         float[] Right,
         double Energy,
         double EarlyEnergy,
-        int VerificationOffset,
-        double VerificationEnergy,
-        long OnsetOffsetTicks,
-        long DurationTicks)
+        long OnsetOffsetTicks)
     {
         public int Length => Left.Length;
     }
 
-    private readonly record struct MatchScores(double Up, double Left, double Right)
+    private readonly record struct DirectionScore(double Score, Template? Template)
     {
-        public MatchScores With(DanceDirection direction, double score) => direction switch
-        {
-            DanceDirection.Up => this with { Up = score },
-            DanceDirection.Left => this with { Left = score },
-            DanceDirection.Right => this with { Right = score },
-            _ => this
-        };
+        public static DirectionScore Empty => new(0, null);
+    }
 
-        public (DanceDirection Direction, double Score, double RunnerUp) Winner
+    private readonly record struct MatchScores(
+        DirectionScore Up, DirectionScore Left, DirectionScore Right)
+    {
+        public static MatchScores Empty =>
+            new(DirectionScore.Empty, DirectionScore.Empty, DirectionScore.Empty);
+
+        public MatchScores With(Template template, double score)
+        {
+            var candidate = new DirectionScore(score, template);
+            return template.Direction switch
+            {
+                DanceDirection.Up => candidate.Score > Up.Score ? this with { Up = candidate } : this,
+                DanceDirection.Left => candidate.Score > Left.Score ? this with { Left = candidate } : this,
+                DanceDirection.Right => candidate.Score > Right.Score ? this with { Right = candidate } : this,
+                _ => this
+            };
+        }
+
+        public (DanceDirection Direction, DirectionScore Score, double RunnerUp) Winner
         {
             get
             {
                 var first = (Direction: DanceDirection.Up, Score: Up);
                 var second = (Direction: DanceDirection.Left, Score: Left);
                 var third = (Direction: DanceDirection.Right, Score: Right);
-                if (first.Score < second.Score)
+                if (first.Score.Score < second.Score.Score)
                     (first, second) = (second, first);
-                if (second.Score < third.Score)
+                if (second.Score.Score < third.Score.Score)
                     (second, third) = (third, second);
-                if (first.Score < second.Score)
+                if (first.Score.Score < second.Score.Score)
                     (first, second) = (second, first);
-                return (first.Direction, first.Score, second.Score);
+                return (first.Direction, first.Score, second.Score.Score);
             }
         }
     }
@@ -536,7 +524,7 @@ internal sealed class DanceAudioRecognizer
             var end = start + length;
             var inputEnergy = energyPrefix[(int)(end % energyPrefix.Length)] -
                               energyPrefix[(int)(start % energyPrefix.Length)];
-            if (inputEnergy < 1e-9)
+            if (inputEnergy < length * MinimumWindowEnergyPerSample)
                 return true;
 
             var slot = (int)(start % capacity);

@@ -14,7 +14,7 @@ internal enum DanceCue
 
 internal sealed class DanceVision : IDisposable
 {
-    internal static readonly WindowRegion SearchRegion = WindowRegion.FromEdges(890, 280, 990, 370);
+    internal static readonly WindowRegion SearchRegion = WindowRegion.FromEdges(900, 0, 1000, 40);
     private readonly FishingImageSearch remember;
     private readonly FishingImageSearch start;
 

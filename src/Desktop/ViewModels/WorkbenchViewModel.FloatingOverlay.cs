@@ -230,6 +230,39 @@ internal sealed partial class WorkbenchViewModel
         set => session.SetDanceKeyReleaseMilliseconds(value);
     }
 
+    public int DanceUpLeadMilliseconds
+    {
+        get => session.DanceUpLeadMilliseconds;
+        set
+        {
+            session.SetDanceUpLeadMilliseconds(value);
+            PropertyChanged?.Invoke(this,
+                new System.ComponentModel.PropertyChangedEventArgs(nameof(DanceUpLeadMilliseconds)));
+        }
+    }
+
+    public int DanceLeftLeadMilliseconds
+    {
+        get => session.DanceLeftLeadMilliseconds;
+        set
+        {
+            session.SetDanceLeftLeadMilliseconds(value);
+            PropertyChanged?.Invoke(this,
+                new System.ComponentModel.PropertyChangedEventArgs(nameof(DanceLeftLeadMilliseconds)));
+        }
+    }
+
+    public int DanceRightLeadMilliseconds
+    {
+        get => session.DanceRightLeadMilliseconds;
+        set
+        {
+            session.SetDanceRightLeadMilliseconds(value);
+            PropertyChanged?.Invoke(this,
+                new System.ComponentModel.PropertyChangedEventArgs(nameof(DanceRightLeadMilliseconds)));
+        }
+    }
+
     public DanceOverlayOptions DanceOverlayAppearance => session.DanceOverlayAppearance;
     public int DanceOverlayOpacity
     {
@@ -348,6 +381,7 @@ internal sealed partial class WorkbenchViewModel
         var activeModule = Fishing.IsRunning ? Fishing
             : Wood.IsRunning ? Wood
             : Cooking.IsRunning ? Cooking
+            : Dance.IsRunning ? Dance
             : null;
         var familyAutomationRunning = session.HouseFamilyAutomationRunning;
         houseFamilyRunningOverlay?.Refresh(familyAutomationRunning, HouseFamilyAutomationStatus);
@@ -392,8 +426,11 @@ internal sealed partial class WorkbenchViewModel
 
     private void OnRunningStatusOverlayTick(object? sender, EventArgs e)
     {
+        Cooking.RefreshCookingElapsedTime();
         RefreshRunningStatusOverlayFrame();
     }
+
+    private void OnDanceJudgmentCountsChanged() => Dance.RefreshDanceJudgmentCounts();
 
     private void OnDanceTimelineOverlayTick(object? sender, EventArgs e) =>
         UpdateDanceTimelineOverlay();
@@ -421,7 +458,7 @@ internal sealed partial class WorkbenchViewModel
 
     private void RefreshRunningStatusOverlayFrame()
     {
-        var hasActiveModule = Fishing.IsRunning || Wood.IsRunning || Cooking.IsRunning;
+        var hasActiveModule = Fishing.IsRunning || Wood.IsRunning || Cooking.IsRunning || Dance.IsRunning;
         var familyAutomationRunning = session.HouseFamilyAutomationRunning;
         if (!session.RunningStatusOverlayEnabled ||
             !session.RunningOverlayAppearance.ShowWhenIdle &&
@@ -505,6 +542,10 @@ internal sealed partial class WorkbenchViewModel
         public string WoodCompletionSummary => string.Empty;
         public bool ShowCookingOverlayDetails => false;
         public string CookingBatchSummary => string.Empty;
+        public bool ShowDanceOverlayDetails => false;
+        public int DancePerfectCount => 0;
+        public int DanceGreatCount => 0;
+        public int DanceWrongCount => 0;
         public bool ShowOverlayPhase => false;
         public string OverlayPhase => string.Empty;
 

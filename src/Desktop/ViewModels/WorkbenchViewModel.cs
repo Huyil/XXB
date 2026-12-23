@@ -267,6 +267,7 @@ internal sealed partial class WorkbenchViewModel : INotifyPropertyChanged
         InitializeFishingLayout();
         InitializeHouseFamilyEntryRows();
         session.Changed += (_, _) => Refresh();
+        session.DanceJudgmentCountsChanged += OnDanceJudgmentCountsChanged;
         session.LogAdded += OnLogAdded;
         InitializeChildControl();
         InitializeRunningStatusOverlay();
@@ -1065,6 +1066,9 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     private readonly IWorkbenchSession session;
     private readonly ModuleId id;
     private readonly UiCommand toggle;
+    private long? cookingStartedTimestamp;
+    private TimeSpan cookingElapsedAtStop;
+    private bool cookingWasRunning;
 
     public ModuleRow(WorkbenchViewModel owner, IWorkbenchSession session, ModuleId id, string name, string glyph)
     {
@@ -1089,6 +1093,10 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public bool IsWood => id == ModuleId.Wood;
     public bool IsCooking => id == ModuleId.Cooking;
     public bool IsDance => id == ModuleId.Dance;
+    public bool ShowDanceOverlayDetails => IsDance;
+    public int DancePerfectCount => session.DancePerfectCount;
+    public int DanceGreatCount => session.DanceGreatCount;
+    public int DanceWrongCount => session.DanceWrongCount;
     public string OverlayModuleName => id switch
     {
         ModuleId.Fishing => "自动钓鱼",
@@ -1118,7 +1126,8 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     public bool HasOverlayDetails => ShowFishingOverlayDetails ||
                                      ShowRecognitionOverlayDetails ||
                                      ShowWoodOverlayDetails ||
-                                     ShowCookingOverlayDetails;
+                                     ShowCookingOverlayDetails ||
+                                     ShowDanceOverlayDetails;
     public bool ShowOverlayPhase => !IsWood || Phase != CurrentWoodPosition;
     public string CurrentWoodPosition
     {
@@ -1145,6 +1154,16 @@ internal sealed class ModuleRow : INotifyPropertyChanged
             var count = session.GetModule(id).CookingBatchCount;
             var target = session.CookingOptions.CookingCount;
             return target > 0 ? $"已批量烹饪 {count} / {target} 次" : $"已批量烹饪 {count} 次";
+        }
+    }
+    public string CookingElapsedSummary
+    {
+        get
+        {
+            var elapsed = cookingStartedTimestamp is { } started && IsRunning
+                ? Stopwatch.GetElapsedTime(started)
+                : cookingElapsedAtStop;
+            return $"本次用时：{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
         }
     }
     public string OverlayPhase => IsWood && Phase == CurrentWoodPosition ? "砍树路线进行中" : Phase;
@@ -1204,6 +1223,21 @@ internal sealed class ModuleRow : INotifyPropertyChanged
     {
         get => owner.DanceKeyReleaseMilliseconds;
         set => owner.DanceKeyReleaseMilliseconds = value;
+    }
+    public int DanceUpLeadMilliseconds
+    {
+        get => owner.DanceUpLeadMilliseconds;
+        set => owner.DanceUpLeadMilliseconds = value;
+    }
+    public int DanceLeftLeadMilliseconds
+    {
+        get => owner.DanceLeftLeadMilliseconds;
+        set => owner.DanceLeftLeadMilliseconds = value;
+    }
+    public int DanceRightLeadMilliseconds
+    {
+        get => owner.DanceRightLeadMilliseconds;
+        set => owner.DanceRightLeadMilliseconds = value;
     }
     /// <summary>运行页「批量烹饪」的说明：直接写清启动前提与退出条件，X 就是下方的等待参数。</summary>
     public string CookingSummary =>
@@ -1367,8 +1401,37 @@ internal sealed class ModuleRow : INotifyPropertyChanged
 
     public void Refresh()
     {
+        if (IsCooking)
+        {
+            var isRunning = IsRunning;
+            if (isRunning && !cookingWasRunning)
+            {
+                cookingStartedTimestamp = Stopwatch.GetTimestamp();
+                cookingElapsedAtStop = TimeSpan.Zero;
+            }
+            else if (!isRunning && cookingWasRunning && cookingStartedTimestamp is { } started)
+            {
+                cookingElapsedAtStop = Stopwatch.GetElapsedTime(started);
+                cookingStartedTimestamp = null;
+            }
+            cookingWasRunning = isRunning;
+        }
+
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
         toggle.Requery();
+    }
+
+    public void RefreshCookingElapsedTime()
+    {
+        if (IsCooking && IsRunning && cookingStartedTimestamp is not null)
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CookingElapsedSummary)));
+    }
+
+    public void RefreshDanceJudgmentCounts()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DancePerfectCount)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DanceGreatCount)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DanceWrongCount)));
     }
 
     public void RefreshTemplateProperties()

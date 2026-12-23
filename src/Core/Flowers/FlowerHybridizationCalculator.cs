@@ -194,10 +194,6 @@ public static class FlowerCatalog
             : colorNames[color];
 }
 
-public sealed record FlowerHybridizationCounts(
-    int TotalJudgments,
-    IReadOnlyList<int> PerFlowerJudgments);
-
 public static class FlowerHybridizationRules
 {
     private static readonly IReadOnlyList<FlowerHybridRecipe> recipes = Array.AsReadOnly<FlowerHybridRecipe>(
@@ -253,97 +249,4 @@ public static class FlowerHybridizationRules
     ]);
 
     public static IReadOnlyList<FlowerHybridRecipe> Recipes => recipes;
-}
-
-public static class FlowerHybridizationCalculator
-{
-    public static FlowerHybridizationCounts Calculate(
-        int rows,
-        int columns,
-        IReadOnlyList<FlowerPlant?> plants,
-        IReadOnlyList<FlowerHybridRecipe> recipes)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
-        ArgumentNullException.ThrowIfNull(plants);
-        ArgumentNullException.ThrowIfNull(recipes);
-
-        var cellCount = checked(rows * columns);
-        if (plants.Count != cellCount)
-            throw new ArgumentException("The plant list must contain one entry per grid cell.", nameof(plants));
-
-        var perFlower = new int[cellCount];
-        var totalJudgments = 0;
-
-        // Count from each source flower so one compatible pair contributes once per parent.
-        for (var index = 0; index < cellCount; index++)
-        {
-            var source = plants[index];
-            if (source is null)
-                continue;
-
-            var row = index / columns;
-            var column = index % columns;
-            var hasOpenCrossCell = HasOpenCrossCell(row, column, rows, columns, plants);
-            if (!hasOpenCrossCell)
-                continue;
-
-            for (var rowOffset = -1; rowOffset <= 1; rowOffset++)
-            {
-                for (var columnOffset = -1; columnOffset <= 1; columnOffset++)
-                {
-                    if (rowOffset == 0 && columnOffset == 0)
-                        continue;
-
-                    var neighborRow = row + rowOffset;
-                    var neighborColumn = column + columnOffset;
-                    if (neighborRow < 0 || neighborRow >= rows ||
-                        neighborColumn < 0 || neighborColumn >= columns)
-                        continue;
-
-                    var neighbor = plants[neighborRow * columns + neighborColumn];
-                    if (neighbor is null || !CanHybridize(source, neighbor, recipes))
-                        continue;
-
-                    totalJudgments++;
-                    perFlower[index]++;
-                }
-            }
-        }
-
-        return new FlowerHybridizationCounts(
-            totalJudgments,
-            Array.AsReadOnly(perFlower));
-    }
-
-    private static bool CanHybridize(
-        FlowerPlant first,
-        FlowerPlant second,
-        IReadOnlyList<FlowerHybridRecipe> recipes) =>
-        recipes.Any(recipe =>
-            recipe.Family == first.Family &&
-            recipe.Family == second.Family &&
-            ((recipe.ParentA == first.Color && recipe.ParentB == second.Color) ||
-             (recipe.ParentA == second.Color && recipe.ParentB == first.Color)));
-
-    private static bool HasOpenCrossCell(
-        int row,
-        int column,
-        int rows,
-        int columns,
-        IReadOnlyList<FlowerPlant?> plants) =>
-        IsEmpty(row - 1, column, rows, columns, plants) ||
-        IsEmpty(row + 1, column, rows, columns, plants) ||
-        IsEmpty(row, column - 1, rows, columns, plants) ||
-        IsEmpty(row, column + 1, rows, columns, plants);
-
-    private static bool IsEmpty(
-        int row,
-        int column,
-        int rows,
-        int columns,
-        IReadOnlyList<FlowerPlant?> plants) =>
-        row >= 0 && row < rows &&
-        column >= 0 && column < columns &&
-        plants[row * columns + column] is null;
 }

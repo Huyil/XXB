@@ -22,6 +22,9 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
     private static readonly WindowTarget Default = new("default", "默认游戏窗口");
     private static readonly WindowRegion DefaultOcrRegion = new(115, 606, 114, 36);
     private const string SettingsFile = "config/settings.json";
+    private const int LegacyDanceUpLeadMilliseconds = 85;
+    private const int LegacyDanceLeftLeadMilliseconds = 105;
+    private const int LegacyDanceRightLeadMilliseconds = 160;
     private const string CountsFile = "stats/creatures.json";
     private const string CatalogFile = "config/creature-catalog.json";
     private readonly PrintWindowCapture windows = new();
@@ -84,10 +87,28 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             settings = document.ValueKind == JsonValueKind.Object ? document.Deserialize<Settings>() ?? Settings.Default : Settings.Default;
             RestoreWoodSettings(document);
             var migrateSettings = false;
-            var fishing = document.ValueKind == JsonValueKind.Object && document.TryGetProperty("Fishing", out var values) &&
-                values.ValueKind == JsonValueKind.Object
-                ? FishingRegionMigration.Restore(settings.Fishing ?? new(), values, out migrateSettings)
-                : settings.Fishing;
+            if (settings is
+                {
+                    DanceUpLeadMilliseconds: LegacyDanceUpLeadMilliseconds,
+                    DanceLeftLeadMilliseconds: LegacyDanceLeftLeadMilliseconds,
+                    DanceRightLeadMilliseconds: LegacyDanceRightLeadMilliseconds
+                } legacyDanceLeads)
+            {
+                settings = legacyDanceLeads with
+                {
+                    DanceUpLeadMilliseconds = 0,
+                    DanceLeftLeadMilliseconds = 0,
+                    DanceRightLeadMilliseconds = 0
+                };
+                migrateSettings = true;
+            }
+            var fishing = settings.Fishing;
+            if (document.ValueKind == JsonValueKind.Object && document.TryGetProperty("Fishing", out var values) &&
+                values.ValueKind == JsonValueKind.Object)
+            {
+                fishing = FishingRegionMigration.Restore(settings.Fishing ?? new(), values, out var fishingMigrated);
+                migrateSettings |= fishingMigrated;
+            }
             if (fishing is { BiteCaptureIntervalMilliseconds: PreviousDefaultBiteCaptureIntervalMilliseconds } oldDefault)
             {
                 fishing = oldDefault with
@@ -352,6 +373,9 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         Math.Clamp(settings.DanceKeyPressMilliseconds, 10, 200);
     public int DanceKeyReleaseMilliseconds =>
         Math.Clamp(settings.DanceKeyReleaseMilliseconds, 5, 100);
+    public int DanceUpLeadMilliseconds => Math.Clamp(settings.DanceUpLeadMilliseconds, -200, 200);
+    public int DanceLeftLeadMilliseconds => Math.Clamp(settings.DanceLeftLeadMilliseconds, -200, 200);
+    public int DanceRightLeadMilliseconds => Math.Clamp(settings.DanceRightLeadMilliseconds, -200, 200);
     public RunningOverlayOptions RunningOverlayAppearance =>
         (settings.RunningOverlayAppearance ?? RunningOverlayOptions.Default).Normalize();
     public DanceOverlayOptions DanceOverlayAppearance =>
@@ -594,6 +618,36 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
             return;
 
         settings = settings with { DanceKeyReleaseMilliseconds = milliseconds };
+        SaveSettings();
+    }
+
+    public void SetDanceUpLeadMilliseconds(int milliseconds)
+    {
+        milliseconds = Math.Clamp(milliseconds, -200, 200);
+        if (DanceUpLeadMilliseconds == milliseconds)
+            return;
+
+        settings = settings with { DanceUpLeadMilliseconds = milliseconds };
+        SaveSettings();
+    }
+
+    public void SetDanceLeftLeadMilliseconds(int milliseconds)
+    {
+        milliseconds = Math.Clamp(milliseconds, -200, 200);
+        if (DanceLeftLeadMilliseconds == milliseconds)
+            return;
+
+        settings = settings with { DanceLeftLeadMilliseconds = milliseconds };
+        SaveSettings();
+    }
+
+    public void SetDanceRightLeadMilliseconds(int milliseconds)
+    {
+        milliseconds = Math.Clamp(milliseconds, -200, 200);
+        if (DanceRightLeadMilliseconds == milliseconds)
+            return;
+
+        settings = settings with { DanceRightLeadMilliseconds = milliseconds };
         SaveSettings();
     }
 
@@ -888,6 +942,10 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         else if (module == ModuleId.Cooking)
         {
             cookingBatchCount = 0;
+        }
+        else if (module == ModuleId.Dance)
+        {
+            ResetDanceJudgmentCounts();
         }
         running.Add(module, run);
         phases[module] = "正在初始化";
@@ -1576,7 +1634,10 @@ internal sealed partial class WorkingSession : IWorkbenchSession, IDisposable
         int DancePlaybackOffsetMilliseconds = 0,
         int DanceKeyPressMilliseconds = 40,
         int DanceKeyReleaseMilliseconds = 20,
-        bool DanceAutoKeyEnabled = false)
+        bool DanceAutoKeyEnabled = false,
+        int DanceUpLeadMilliseconds = 0,
+        int DanceLeftLeadMilliseconds = 0,
+        int DanceRightLeadMilliseconds = 0)
     {
         public static Settings Default { get; } = new(null, false, DefaultOcrRegion,
             new(Backend.DirectML, 50), new(Backend.DirectML, 50));

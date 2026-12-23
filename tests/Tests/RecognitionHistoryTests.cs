@@ -13,7 +13,8 @@ public sealed class RecognitionHistoryTests
     private static readonly string[] Names =
     [
         "黑珍珠鳉", "酢漿灰蝶", "彩虹鱥", "彩虹鳟", "彩虹鲷",
-        "蜣螂", "螳螂", "鳇鱼", "彩石鳑鲏", "脊尾齿指虾蛄", "电蛱蝶", "鲫鱼", "河鲀"
+        "蜣螂", "螳螂", "鳇鱼", "彩石鳑鲏", "脊尾齿指虾蛄", "电蛱蝶", "鲫鱼", "河鲀",
+        "鳀鱼", "赤红", "黄脚立"
     ];
 
     [TestCase("黑珍珠鱂", "黑珍珠鳉")]
@@ -34,6 +35,36 @@ public sealed class RecognitionHistoryTests
         Assert.That(history.Observe(reading), Is.Null);
         Assert.That(history.Observe(reading), Is.EqualTo(expected));
         Assert.That(history.Total, Does.ContainKey(expected));
+    }
+
+    [TestCase("醍鱼", "鳀鱼")]
+    [TestCase("赤紅", "赤红")]
+    [TestCase("黄脚立1", "黄脚立")]
+    public void Corrects_explicit_alias_variants(string reading, string expected)
+    {
+        var history = CreateHistory();
+        Assert.That(history.Observe(reading), Is.Null);
+        Assert.That(history.Observe(reading), Is.Null);
+        Assert.That(history.Observe(reading), Is.EqualTo(expected));
+        Assert.That(history.Total, Does.ContainKey(expected));
+    }
+
+    [Test]
+    public void Merges_existing_counts_for_explicit_alias_variants()
+    {
+        var existing = new Dictionary<string, int>
+        {
+            ["醍鱼"] = 2, ["鳀鱼"] = 1,
+            ["赤紅"] = 3, ["赤红"] = 1,
+            ["黄脚立1"] = 4, ["黄脚立"] = 1
+        };
+        var history = new RecognitionHistory(
+            Names.ToDictionary(name => name, _ => "图鉴"), existing);
+
+        Assert.That(history.Total, Is.EquivalentTo(new Dictionary<string, int>
+        {
+            ["鳀鱼"] = 3, ["赤红"] = 4, ["黄脚立"] = 5
+        }));
     }
 
     [TestCase("彩虹鳟")]

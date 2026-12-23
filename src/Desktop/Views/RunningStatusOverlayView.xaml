@@ -263,6 +263,29 @@
                                 <TextBlock Text="{Binding CookingBatchSummary, Mode=OneWay}"
                                            Foreground="#FF4A3F35" FontSize="12"
                                            Visibility="{Binding ShowCookingOverlayDetails, Converter={StaticResource BooleanToVisibility}}" />
+                                <TextBlock Text="{Binding CookingElapsedSummary, Mode=OneWay}"
+                                           Foreground="#FF4A3F35" FontSize="12" Margin="0,5,0,0"
+                                           Visibility="{Binding ShowCookingOverlayDetails, Converter={StaticResource BooleanToVisibility}}" />
+
+                                <StackPanel Orientation="Horizontal"
+                                            AutomationProperties.AutomationId="DanceJudgeSummary"
+                                            Visibility="{Binding ShowDanceOverlayDetails, Converter={StaticResource BooleanToVisibility}}">
+                                    <TextBlock Text="完美×" Foreground="#FF756656" FontSize="12"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DancePerfectCount, Mode=OneWay}"
+                                               Foreground="#FF4A3F35" FontSize="12" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="优秀×" Foreground="#FF756656" FontSize="12"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DanceGreatCount, Mode=OneWay}"
+                                               Foreground="#FF4A3F35" FontSize="12" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBlock Text="错失×" Foreground="#FF756656" FontSize="12"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DanceWrongCount, Mode=OneWay}"
+                                               Foreground="#FF4A3F35" FontSize="12" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
                             </StackPanel>
                         </Grid>
                     </Border>

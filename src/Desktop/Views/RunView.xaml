@@ -288,6 +288,51 @@
                                 <TextBlock Grid.Column="2" Text="ms" VerticalAlignment="Center"
                                            Style="{StaticResource Supporting}" Margin="6,0,0,0" />
                             </Grid>
+                            <Grid AutomationProperties.AutomationId="DanceUpLeadRow"
+                                  Margin="{StaticResource FormRowMargin}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="上方向微调" VerticalAlignment="Center" />
+                                <controls:IntegerBox Grid.Column="1" Minimum="-200" Maximum="200"
+                                                     AutomationProperties.Name="跳舞上方向微调"
+                                                     ToolTip="负数提前，正数延后，与整体偏移叠加；每轮正式演出开始时应用。"
+                                                     Value="{Binding DanceUpLeadMilliseconds, Mode=TwoWay}" />
+                                <TextBlock Grid.Column="2" Text="ms" VerticalAlignment="Center"
+                                           Style="{StaticResource Supporting}" Margin="6,0,0,0" />
+                            </Grid>
+                            <Grid AutomationProperties.AutomationId="DanceLeftLeadRow"
+                                  Margin="{StaticResource FormRowMargin}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="左方向微调" VerticalAlignment="Center" />
+                                <controls:IntegerBox Grid.Column="1" Minimum="-200" Maximum="200"
+                                                     AutomationProperties.Name="跳舞左方向微调"
+                                                     ToolTip="负数提前，正数延后，与整体偏移叠加；每轮正式演出开始时应用。"
+                                                     Value="{Binding DanceLeftLeadMilliseconds, Mode=TwoWay}" />
+                                <TextBlock Grid.Column="2" Text="ms" VerticalAlignment="Center"
+                                           Style="{StaticResource Supporting}" Margin="6,0,0,0" />
+                            </Grid>
+                            <Grid AutomationProperties.AutomationId="DanceRightLeadRow"
+                                  Margin="{StaticResource FormRowMargin}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{StaticResource FormLabelColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormValueColumn}" />
+                                    <ColumnDefinition Width="{StaticResource FormUnitColumn}" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="右方向微调" VerticalAlignment="Center" />
+                                <controls:IntegerBox Grid.Column="1" Minimum="-200" Maximum="200"
+                                                     AutomationProperties.Name="跳舞右方向微调"
+                                                     ToolTip="负数提前，正数延后，与整体偏移叠加；每轮正式演出开始时应用。"
+                                                     Value="{Binding DanceRightLeadMilliseconds, Mode=TwoWay}" />
+                                <TextBlock Grid.Column="2" Text="ms" VerticalAlignment="Center"
+                                           Style="{StaticResource Supporting}" Margin="6,0,0,0" />
+                            </Grid>
                             <Grid Margin="{StaticResource FormRowMargin}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="{StaticResource FormLabelColumn}" />

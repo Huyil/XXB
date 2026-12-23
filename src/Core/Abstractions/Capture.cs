@@ -5,6 +5,8 @@ public sealed record CapturedFrame(long Sequence, int Width, int Height, ReadOnl
     nint Window = 0, uint ProcessId = 0)
 {
     public long CapturedAtTimestamp { get; init; }
+    /// <summary>画面内容出现时刻的最佳估计（Stopwatch 刻度）；截屏后端能给出时由后端填写，否则由共享截屏用调用前时间补齐。</summary>
+    public long CapturedContentTimestamp { get; init; }
     public FrameBounds? ClientAreaInFrame { get; init; }
     public bool ClientAreaMappingFailed { get; init; }
 }

@@ -225,7 +225,10 @@ public sealed class SharedCapture : IDisposable, IAsyncDisposable
                             Frame = frame with
                             {
                                 Sequence = ++publishedSequence,
-                                CapturedAtTimestamp = capturedAt
+                                CapturedAtTimestamp = capturedAt,
+                                CapturedContentTimestamp = frame.CapturedContentTimestamp != 0
+                                    ? frame.CapturedContentTimestamp
+                                    : captureStartedAt
                             }
                         };
                         Volatile.Write(ref lastFrame, result.Frame);
